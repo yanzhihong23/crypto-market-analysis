@@ -53,7 +53,12 @@ export default function TopBar() {
         >
           <Box
             component={Logo}
-            sx={{ color: 'primary.main', width: 24, height: 24 }}
+            sx={(theme) => ({
+              color: 'primary.main',
+              '--logo-accent': theme.vars.palette.secondary.main,
+              width: 24,
+              height: 24,
+            })}
           />
           {/* Sized down from 20px/700: the wordmark was the heaviest text on
               a page whose whole job is to make prices the heaviest text. */}
