@@ -13,7 +13,7 @@ import { Backdrop, collectBackdrop } from '../utils/backdrop'
 import { MIN_BOARD_SYMBOLS, medianOf } from '../utils/signals'
 import type { Messages } from '../i18n/en'
 
-import { getOkxTickerSnapshot } from './okxRealtimeTicker'
+import { getOkxLatestTicker } from './okxRealtimeTicker'
 import { peerInstIdsOf, useTickerStore } from './useTickerStore'
 
 /**
@@ -46,7 +46,7 @@ export function readBackdrop(
   { boardExcess }: { boardExcess?: number | null } = {},
 ): Backdrop {
   const state = useTickerStore.getState()
-  const ticker = getOkxTickerSnapshot(instId)
+  const ticker = getOkxLatestTicker(instId)
 
   return collectBackdrop(
     {

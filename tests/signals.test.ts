@@ -12,10 +12,17 @@ import {
 } from '../src/utils/signals'
 import { betaBaselineOf, klineStatsOf } from '../src/utils/klineStats'
 import {
+  openInterestSignal,
   strengthSignal,
   volatilitySignal,
   volumeSignal,
 } from '../src/utils/detectors'
+import {
+  getEmptyTicker,
+  getOkxLatestTicker,
+  removeOkxTicker,
+  updateOkxTicker,
+} from '../src/store/okxRealtimeTicker'
 import {
   evaluateAlertOutcomes,
   memoryOfFlag,
@@ -299,7 +306,7 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.deepEqual(flowKinds, ['liquidation', 'volume'])
   })
 
-  it('elevates a standard ring to high tier when backed by high-conviction backdrop', () => {
+  it('elevates price+flow to high on structural backdrop, but not on oi-percentile alone', () => {
     const signals: Signal[] = [
       {
         kind: 'momentum',
@@ -320,11 +327,44 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.ok(standard)
     assert.equal(standard.tier, 'standard')
 
+    // oi-percentile alone should NOT dilute high tier
+    const oiBackdrop = flagStateOf(signals, en, [
+      { kind: 'oi-percentile', label: 'OI high', detail: 'OI high' },
+    ])
+    assert.ok(oiBackdrop)
+    assert.equal(oiBackdrop.tier, 'standard')
+
+    // daily-coil + price + flow DOES elevate to high tier
     const amplified = flagStateOf(signals, en, [
       { kind: 'daily-coil', label: '3d coil', detail: '3d coil' },
     ])
     assert.ok(amplified)
     assert.equal(amplified.tier, 'high')
+  })
+
+  it('keeps openInterestSignal neutral on sub-0.15% price jitter and exposes latest ticker before rAF', () => {
+    const base = { mean: 0, sigma: 0.05 }
+    const jitter = openInterestSignal(
+      { oiPercent: 0.3, pricePercent: 0.02, baseline: base },
+      en,
+    )
+    assert.ok(jitter)
+    assert.equal(jitter.direction, 'neutral')
+
+    const realMove = openInterestSignal(
+      { oiPercent: 0.3, pricePercent: -0.25, baseline: base },
+      en,
+    )
+    assert.ok(realMove)
+    assert.equal(realMove.direction, 'down')
+
+    // Background tab regression: getOkxLatestTicker must reflect pending updates before rAF
+    const instId = 'TEST-BG-SWAP'
+    removeOkxTicker(instId)
+    const tick = { ...getEmptyTicker(instId), last: '61234.5', percent: '1.2' }
+    updateOkxTicker(instId, tick)
+    assert.equal(getOkxLatestTicker(instId)?.last, '61234.5')
+    removeOkxTicker(instId)
   })
 })
 
@@ -356,7 +396,7 @@ describe('escalation cooldown and outcome tracking', () => {
     ...overrides,
   })
 
-  it('breaks cooldown on tier upgrade or direction flip after 60s floor', () => {
+  it('breaks cooldown on tier upgrade after 60s and substantiated direction flip after 5m', () => {
     const t0 = 1_700_000_000_000
     const initial = makeFlag()
     const memory = memoryOfFlag(initial, t0)
@@ -380,11 +420,46 @@ describe('escalation cooldown and outcome tracking', () => {
       true,
     )
 
-    // Direction reversal after 2 minutes -> breaks cooldown
+    // Direction reversal at 2 minutes -> suppressed by 5m flip floor
     const flipped = makeFlag({ direction: 'down' })
     assert.equal(
       shouldEmitAlert(memory, flipped, t0 + 2 * 60_000, { wasFlagged: true }),
+      false,
+    )
+
+    // Direction reversal with real price momentum after 6 minutes -> breaks cooldown
+    assert.equal(
+      shouldEmitAlert(memory, flipped, t0 + 6 * 60_000, { wasFlagged: true }),
       true,
+    )
+
+    // Non-price OI+divergence direction flip even after 10 minutes -> suppressed (prevents ping-pong)
+    const oiDivUp = makeFlag({
+      families: ['flow', 'positioning'],
+      reasons: [
+        {
+          kind: 'open-interest',
+          deviation: 4,
+          direction: 'up',
+          label: 'OI',
+          detail: 'OI',
+        },
+        {
+          kind: 'divergence',
+          deviation: 3.2,
+          direction: 'up',
+          label: 'div',
+          detail: 'div',
+        },
+      ],
+      direction: 'up',
+    })
+    const oiDivDown = { ...oiDivUp, direction: 'down' as const }
+    assert.equal(
+      shouldEmitAlert(memoryOfFlag(oiDivUp, t0), oiDivDown, t0 + 10 * 60_000, {
+        wasFlagged: true,
+      }),
+      false,
     )
   })
 

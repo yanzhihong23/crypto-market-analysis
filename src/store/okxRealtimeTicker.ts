@@ -1,4 +1,4 @@
-import { OkxTickerFormatted } from '../types/okx'
+import type { OkxTickerFormatted } from '../types/okx'
 
 import { removeOkxSeries } from './okxRealtimeSeries'
 import { removeOkxSpread } from './okxRealtimeSpread'
@@ -90,6 +90,16 @@ export const subscribeOkxLivePrice = (listener: LivePriceListener) => {
 }
 
 export const getOkxTickerSnapshot = (instId: string) => tickers.get(instId)
+
+/**
+ * Unthrottled latest ticker off the websocket, falling back to the committed
+ * snapshot. Unlike `getOkxTickerSnapshot` (which only updates on animation
+ * frames so hidden tabs skip React redraws), this stays fresh in background
+ * tabs — required by signal evaluation (`basis`, `breakout`, `range-break`)
+ * and alert `triggerPrice` recording.
+ */
+export const getOkxLatestTicker = (instId: string) =>
+  pendingTickers.get(instId) ?? tickers.get(instId)
 
 export const getOkxOpenInterestSnapshot = (instId: string) =>
   openInterest.get(instId)
@@ -195,7 +205,11 @@ const scheduleTickerFlush = () => {
   if (tickerFlushTimer || tickerFlushFrame !== undefined) return
   tickerFlushTimer = setTimeout(() => {
     tickerFlushTimer = undefined
-    tickerFlushFrame = requestAnimationFrame(flushTickers)
+    if (typeof requestAnimationFrame === 'function') {
+      tickerFlushFrame = requestAnimationFrame(flushTickers)
+    } else {
+      flushTickers()
+    }
   }, TICKER_FLUSH_MS)
 }
 

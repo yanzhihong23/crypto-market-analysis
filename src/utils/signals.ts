@@ -347,14 +347,13 @@ const SIGNAL_PRIORITY: Record<SignalKind, number> = {
 }
 
 /**
- * Slow backdrop states that never ring on their own, but elevate an active
- * intraday ring to `high` tier because the event is landing on a stretched or
- * wound-up structure.
+ * Structural price-setup backdrop states that never ring on their own, and
+ * elevate an active `price + flow` ring to `high` tier. Persistent positioning
+ * states like `oi-percentile` stay true across 20% of the board all day and
+ * diluted `high` tier when allowed to upgrade any routine 2-family alert.
  */
 const HIGH_CONVICTION_BACKDROP = new Set<BackdropKind>([
   'daily-coil',
-  'oi-percentile',
-  'funding-carry',
   'range-position',
 ])
 
@@ -577,11 +576,15 @@ export function flagStateOf(
   const headline = headlineOf(families, regime, direction, t)
 
   const kinds = new Set(reasons.map((signal) => signal.kind))
-  const hasHighBackdrop = Boolean(
-    backdropReadings?.some((reading) =>
-      HIGH_CONVICTION_BACKDROP.has(reading.kind),
-    ),
-  )
+  const hasPriceAndFlow =
+    families.includes('price') && families.includes('flow')
+  const hasHighBackdrop =
+    hasPriceAndFlow &&
+    Boolean(
+      backdropReadings?.some((reading) =>
+        HIGH_CONVICTION_BACKDROP.has(reading.kind),
+      ),
+    )
   const tier: FlagTier =
     families.length >= 3 ||
     kinds.has('liquidation') ||

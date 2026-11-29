@@ -648,6 +648,13 @@ export function liquidationSignal(
  * chip twice in different words, once hedged and once not, with the hedged one
  * first.
  */
+/**
+ * Minimum 5m price move before an open-interest spike claims a directional
+ * lean. Without a deadband, tiny ±0.01% price jitter around zero flips OI's
+ * direction back and forth and triggers repeated escalation alerts.
+ */
+const MIN_OI_DIRECTION_PRICE_PERCENT = 0.15
+
 export function openInterestSignal(
   {
     oiPercent,
@@ -684,7 +691,8 @@ export function openInterestSignal(
     kind: 'open-interest',
     deviation,
     direction:
-      pricePercent != null && pricePercent !== 0
+      pricePercent != null &&
+      Math.abs(pricePercent) >= MIN_OI_DIRECTION_PRICE_PERCENT
         ? pricePercent > 0
           ? 'up'
           : 'down'

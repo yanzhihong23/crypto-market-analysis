@@ -11,7 +11,7 @@ import {
 } from '../store/okxRealtimeSeries'
 import { subscribeOkxLiquidationAny } from '../store/okxRealtimeLiquidation'
 import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
-import { getOkxTickerSnapshot } from '../store/okxRealtimeTicker'
+import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
 import { putJournalSample } from '../store/signalJournalDb'
 import { beep, isAway, showNotification } from '../utils/alarm'
 import {
@@ -118,7 +118,7 @@ export default function useOkxAlerts() {
 
         lastAlert.set(instId, memoryOfFlag(flag, now))
 
-        const livePrice = Number(getOkxTickerSnapshot(instId)?.last)
+        const livePrice = Number(getOkxLatestTicker(instId)?.last)
         const triggerPrice =
           Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
         const alertId = `${instId}-${now}`
@@ -225,7 +225,7 @@ export default function useOkxAlerts() {
       const store = useAlertStore.getState()
       const updates = evaluateAlertOutcomes(
         store.alerts,
-        (instId) => Number(getOkxTickerSnapshot(instId)?.last),
+        (instId) => Number(getOkxLatestTicker(instId)?.last),
         Date.now(),
       )
       if (Object.keys(updates).length) {

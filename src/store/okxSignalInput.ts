@@ -20,8 +20,8 @@ import {
 import { getOkxLiquidation } from './okxRealtimeLiquidation'
 import { getOkxSpread } from './okxRealtimeSpread'
 import {
+  getOkxLatestTicker,
   getOkxOpenInterestSnapshot,
-  getOkxTickerSnapshot,
 } from './okxRealtimeTicker'
 import { peerInstIdsOf, useTickerStore } from './useTickerStore'
 
@@ -33,7 +33,7 @@ export function readSignalInput(
   }: { boardPercent?: number | null; now?: number } = {},
 ): SignalInput {
   const state = useTickerStore.getState()
-  const ticker = getOkxTickerSnapshot(instId)
+  const ticker = getOkxLatestTicker(instId)
   const change = getOkxSeriesChange(instId)
   const spread = getOkxSpread(instId)
 

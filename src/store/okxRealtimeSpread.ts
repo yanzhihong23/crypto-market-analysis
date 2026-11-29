@@ -16,7 +16,7 @@
  * the book looked like before it got here.
  */
 
-import { Baseline, baselineOf, medianOf } from '../utils/signals'
+import { type Baseline, baselineOf, medianOf } from '../utils/signals'
 
 /**
  * How much of its own recent behaviour a spread is judged against. Half an hour

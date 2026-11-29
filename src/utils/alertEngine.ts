@@ -10,13 +10,25 @@ export const DEFAULT_COOLDOWN_MS = 1000 * 60 * 30
 /** Short anti-flap floor even when an escalation would break cooldown. */
 export const DEFAULT_ESCALATION_FLOOR_MS = 1000 * 60
 
+/** Longer floor for direction flips so noisy oscillations do not ping-pong. */
+export const DEFAULT_FLIP_FLOOR_MS = 1000 * 60 * 5
+
 const CRITICAL_KINDS = new Set<SignalKind>(['liquidation', 'range-break'])
+/** Signals representing a genuine directional price/forcing event (not subtle OI/ratio drift). */
+const DIRECTIONAL_EVENT_KINDS = new Set<SignalKind>([
+  'momentum',
+  'breakout',
+  'range-break',
+  'liquidation',
+  'rejection',
+])
 
 export interface AlertMemory {
   at: number
   tier: FlagTier
   familiesCount: number
   direction: SignalDirection
+  hasDirectionalEvent: boolean
   criticalKinds: SignalKind[]
 }
 
@@ -26,6 +38,9 @@ export function memoryOfFlag(flag: FlagState, at: number): AlertMemory {
     tier: flag.tier,
     familiesCount: flag.families.length,
     direction: flag.direction,
+    hasDirectionalEvent: flag.reasons.some((reason) =>
+      DIRECTIONAL_EVENT_KINDS.has(reason.kind),
+    ),
     criticalKinds: flag.reasons
       .map((reason) => reason.kind)
       .filter((kind) => CRITICAL_KINDS.has(kind)),
@@ -35,8 +50,8 @@ export function memoryOfFlag(flag: FlagState, at: number): AlertMemory {
 /**
  * Decides whether a currently ringing flag should emit an alert, allowing
  * genuine escalations (tier upgrade, 3-family convergence, newly fired
- * liquidation/range-break, or direction reversal) to break through the 30m
- * per-symbol cooldown instead of being silently swallowed.
+ * liquidation/range-break, or substantiated direction reversal) to break
+ * through the 30m per-symbol cooldown instead of being silently swallowed.
  */
 export function shouldEmitAlert(
   previous: AlertMemory | undefined,
@@ -46,10 +61,12 @@ export function shouldEmitAlert(
     wasFlagged,
     cooldownMs = DEFAULT_COOLDOWN_MS,
     escalationFloorMs = DEFAULT_ESCALATION_FLOOR_MS,
+    flipFloorMs = DEFAULT_FLIP_FLOOR_MS,
   }: {
     wasFlagged: boolean
     cooldownMs?: number
     escalationFloorMs?: number
+    flipFloorMs?: number
   },
 ): boolean {
   if (!previous) return !wasFlagged
@@ -64,7 +81,13 @@ export function shouldEmitAlert(
 
   const tierUpgraded = previous.tier !== 'high' && flag.tier === 'high'
   const familiesExpanded = flag.families.length > previous.familiesCount
+  const currentHasDirectionalEvent = flag.reasons.some((reason) =>
+    DIRECTIONAL_EVENT_KINDS.has(reason.kind),
+  )
   const directionFlipped =
+    elapsed >= flipFloorMs &&
+    previous.hasDirectionalEvent &&
+    currentHasDirectionalEvent &&
     previous.direction !== 'neutral' &&
     flag.direction !== 'neutral' &&
     previous.direction !== flag.direction
