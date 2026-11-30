@@ -16,6 +16,8 @@
 
 import { MIN_BOARD_SYMBOLS } from '../utils/signals'
 
+import { scheduleUiFlush } from './uiFrameScheduler'
+
 /** The window a change is taken over. Also what its baseline is a sigma of. */
 export const SERIES_WINDOW_MS = 1000 * 60 * 5
 
@@ -71,6 +73,34 @@ const indexPrices = new Map<string, number>()
 const seriesListeners = new Map<string, Set<Listener>>()
 const indexListeners = new Map<string, Set<Listener>>()
 const anyListeners = new Set<Listener>()
+const dirtySeriesUi = new Set<string>()
+const dirtyIndexUi = new Set<string>()
+
+const flushSeriesUi = () => {
+  const batch = [...dirtySeriesUi]
+  dirtySeriesUi.clear()
+  for (const instId of batch) {
+    notifyKey(seriesListeners, instId)
+  }
+}
+
+const flushIndexUi = () => {
+  const batch = [...dirtyIndexUi]
+  dirtyIndexUi.clear()
+  for (const indexInstId of batch) {
+    notifyKey(indexListeners, indexInstId)
+  }
+}
+
+const scheduleSeriesUi = (instId: string) => {
+  dirtySeriesUi.add(instId)
+  scheduleUiFlush(flushSeriesUi)
+}
+
+const scheduleIndexUi = (indexInstId: string) => {
+  dirtyIndexUi.add(indexInstId)
+  scheduleUiFlush(flushIndexUi)
+}
 
 const subscribeByKey = (
   registry: Map<string, Set<Listener>>,
@@ -158,7 +188,7 @@ const recompute = (instId: string, now: number) => {
   })
   version++
 
-  notifyKey(seriesListeners, instId)
+  scheduleSeriesUi(instId)
   scheduleAnyNotify()
 }
 
@@ -273,10 +303,16 @@ export const indexInstIdOf = (instId: string) =>
 
 export const setOkxIndexPrice = (indexInstId: string, idxPx: number) => {
   if (!Number.isFinite(idxPx) || indexPrices.get(indexInstId) === idxPx) return
+  const hadPrevious = indexPrices.has(indexInstId)
   indexPrices.set(indexInstId, idxPx)
-  notifyKey(indexListeners, indexInstId)
-  // Basis signals depend on the live spot index; wake the board alert pass.
-  scheduleAnyNotify()
+  scheduleIndexUi(indexInstId)
+  // Basis signals use the smoothed rolling basis store once its first sample
+  // lands (which has its own alert hook). Only wake the board alert pass on
+  // the initial index reading so high-frequency index ticks do not run full
+  // board evaluations every second in the background.
+  if (!hadPrevious) {
+    scheduleAnyNotify()
+  }
 }
 
 export const getOkxIndexPrice = (indexInstId: string) =>
@@ -336,7 +372,10 @@ export const removeOkxSeries = (instId: string) => {
   priceSamples.delete(instId)
   oiSamples.delete(instId)
   changes.delete(instId)
-  indexPrices.delete(indexInstIdOf(instId))
+  const indexInstId = indexInstIdOf(instId)
+  indexPrices.delete(indexInstId)
+  dirtySeriesUi.delete(instId)
+  dirtyIndexUi.delete(indexInstId)
   version++
   notifyKey(seriesListeners, instId)
   scheduleAnyNotify()

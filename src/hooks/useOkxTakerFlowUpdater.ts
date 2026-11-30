@@ -38,9 +38,9 @@ const totalOf = ([, sell, buy]: OkxTakerVolumeRow) => Number(sell) + Number(buy)
  */
 export default function useOkxTakerFlowUpdater() {
   const setTakerFlow = useTickerStore((state) => state.setTakerFlow)
-  const instIds = useTickerStore((state) => state.instIds)
 
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const mountedRef = useRef(true)
   const updateAllRef = useRef<() => Promise<void>>(async () => {})
 
   const updateByInstId = useCallback(
@@ -90,13 +90,15 @@ export default function useOkxTakerFlowUpdater() {
 
   const updateAll = useCallback(async () => {
     try {
-      for (const instId of instIds) {
+      for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateByInstId(instId)
       }
     } catch (error) {
       console.error('Failed to fetch taker volume:', error)
     }
 
+    if (!mountedRef.current) return
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -104,14 +106,16 @@ export default function useOkxTakerFlowUpdater() {
     timerRef.current = setTimeout(() => {
       void updateAllRef.current()
     }, POLL_INTERVAL_MS)
-  }, [instIds, updateByInstId])
+  }, [updateByInstId])
 
   updateAllRef.current = updateAll
 
   useEffect(() => {
+    mountedRef.current = true
     void updateAllRef.current()
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }

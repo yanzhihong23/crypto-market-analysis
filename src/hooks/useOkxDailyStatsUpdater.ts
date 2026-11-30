@@ -64,10 +64,10 @@ const BENCHMARK_INST_ID = 'BTC-USDT-SWAP'
  */
 export default function useOkxDailyStatsUpdater() {
   const setDailyStats = useTickerStore((state) => state.setDailyStats)
-  const instIds = useTickerStore((state) => state.instIds)
   const openTime = useTickerStore((state) => state.openTime)
 
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const mountedRef = useRef(true)
   const updateAllRef = useRef<() => Promise<void>>(async () => {})
   // Read through a ref for the same reason the open interest walk does: the
   // walk is a loop of awaits, and a setting changed halfway through it should
@@ -133,13 +133,15 @@ export default function useOkxDailyStatsUpdater() {
       // First, so that a board whose symbols land one at a time has something
       // to be measured against by the time the first of them arrives.
       await updateBenchmark()
-      for (const instId of instIds) {
+      for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateByInstId(instId)
       }
     } catch (error) {
       console.error('Failed to fetch daily candles:', error)
     }
 
+    if (!mountedRef.current) return
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -147,7 +149,7 @@ export default function useOkxDailyStatsUpdater() {
     timerRef.current = setTimeout(() => {
       void updateAllRef.current()
     }, POLL_INTERVAL_MS)
-  }, [instIds, updateByInstId, updateBenchmark])
+  }, [updateByInstId, updateBenchmark])
 
   updateAllRef.current = updateAll
 
@@ -167,6 +169,7 @@ export default function useOkxDailyStatsUpdater() {
   // fetch immediately, which is the one thing the delay is for.
   const lastOpenTimeRef = useRef<OpenTime | null>(null)
   useEffect(() => {
+    mountedRef.current = true
     const changed =
       lastOpenTimeRef.current !== null && lastOpenTimeRef.current !== openTime
     lastOpenTimeRef.current = openTime
@@ -183,6 +186,7 @@ export default function useOkxDailyStatsUpdater() {
     }
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }

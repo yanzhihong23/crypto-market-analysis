@@ -29,6 +29,7 @@ const sessionVolumeOf = (klines: OkxKline[], openTime: OpenTime) =>
 
 export default function useOkxKlinesUpdater() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mountedRef = useRef(true)
   const instIds = useTickerStore((state) => state.instIds)
   const openTime = useTickerStore((state) => state.openTime)
   const setKlines = useTickerStore((state) => state.setKlines)
@@ -54,23 +55,24 @@ export default function useOkxKlinesUpdater() {
   const updateAllRef = useRef<() => Promise<void>>(async () => {})
 
   const updateAllKlines = useCallback(async () => {
-    // There is one chain and the ref holds its only timer. This used to be
-    // started from two effects at once, which left a second chain running that
-    // nothing held a handle to: every symbol was fetched twice a minute and
-    // written to the persisted store twice as often, forever.
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(() => {
-      void updateAllRef.current()
-    }, POLL_INTERVAL_MS)
-
     try {
       // Read off the store rather than closed over, so the loop follows the
       // watchlist without having to be restarted when it changes.
       for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateKlinesByInstId(instId)
       }
     } catch (error) {
       console.error('Failed to fetch klines:', error)
+    } finally {
+      // Schedule after the pass completes rather than before: a slow network or
+      // wake from display sleep can no longer stack overlapping 40-symbol loops.
+      if (mountedRef.current) {
+        if (timerRef.current) clearTimeout(timerRef.current)
+        timerRef.current = setTimeout(() => {
+          void updateAllRef.current()
+        }, POLL_INTERVAL_MS)
+      }
     }
   }, [updateKlinesByInstId])
 
@@ -97,9 +99,11 @@ export default function useOkxKlinesUpdater() {
   }, [instIds, updateKlinesByInstId])
 
   useEffect(() => {
+    mountedRef.current = true
     void updateAllRef.current()
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
         timerRef.current = null

@@ -140,24 +140,24 @@ function OkxBoardBreadth({
         >
           {up > 0 && (
             <Box
+              style={{ width: `${upShare}%` }}
               sx={{
                 position: 'absolute',
                 left: 0,
                 top: 0,
                 bottom: 0,
-                width: `${upShare}%`,
                 backgroundColor: 'market.up',
               }}
             />
           )}
           {down > 0 && (
             <Box
+              style={{ width: `${downShare}%` }}
               sx={{
                 position: 'absolute',
                 right: 0,
                 top: 0,
                 bottom: 0,
-                width: `${downShare}%`,
                 backgroundColor: 'market.down',
               }}
             />

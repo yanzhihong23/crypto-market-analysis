@@ -5,6 +5,10 @@ import {
   getLastFeedMessage,
   useConnectionStore,
 } from '../store/useConnectionStore'
+import {
+  isDocumentVisible,
+  onVisibilityChange,
+} from '../store/uiFrameScheduler'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
@@ -21,33 +25,59 @@ const STALE_AFTER_MS = 10_000
  */
 export default function FeedStatus() {
   const status = useConnectionStore((state) => state.status)
-  const [staleFor, setStaleFor] = useState(0)
+  /** Zero while healthy, or rounded stale seconds once past `STALE_AFTER_MS`. */
+  const [staleSeconds, setStaleSeconds] = useState(0)
   const t = useMessages()
 
   useEffect(() => {
     if (status !== 'live') {
-      setStaleFor(0)
+      setStaleSeconds(0)
       return
     }
+    let interval: ReturnType<typeof setInterval> | null = null
+
     const tick = () => {
       const last = getLastFeedMessage()
-      setStaleFor(last ? Date.now() - last : 0)
+      const elapsed = last ? Date.now() - last : 0
+      // Holding 0 while healthy avoids a React state change and re-render
+      // every second when the feed is live and the label stays identical.
+      const next = elapsed > STALE_AFTER_MS ? Math.round(elapsed / 1000) : 0
+      setStaleSeconds(next)
     }
-    tick()
-    const interval = setInterval(tick, 1000)
-    return () => clearInterval(interval)
+    const start = () => {
+      if (interval !== null) return
+      tick()
+      interval = setInterval(tick, 1000)
+    }
+    const stop = () => {
+      if (interval !== null) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    if (isDocumentVisible()) start()
+    const unsubscribe = onVisibilityChange((visible) => {
+      if (visible) start()
+      else stop()
+    })
+
+    return () => {
+      unsubscribe()
+      stop()
+    }
   }, [status])
 
   // Nothing is subscribed on this page, so there is nothing to report.
   if (status === 'idle') return null
 
-  const stale = status === 'live' && staleFor > STALE_AFTER_MS
+  const stale = status === 'live' && staleSeconds > 0
   const healthy = status === 'live' && !stale
 
   const label = {
     connecting: t.feed.connecting,
     reconnecting: t.feed.reconnecting,
-    live: stale ? t.feed.stale(Math.round(staleFor / 1000)) : t.feed.live,
+    live: stale ? t.feed.stale(staleSeconds) : t.feed.live,
   }[status]
 
   return (

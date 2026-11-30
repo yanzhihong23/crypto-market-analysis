@@ -31,6 +31,12 @@ import type { PersistStorage, StorageValue } from 'zustand/middleware'
  * rate is not.
  */
 const WRITE_INTERVAL_MS = 3000
+/**
+ * Hidden tabs already flush synchronously on `visibilitychange` and `pagehide`,
+ * so slow background polls do not need to serialise the store to synchronous
+ * `localStorage` every three seconds while the tab is unattended.
+ */
+const HIDDEN_WRITE_INTERVAL_MS = 30_000
 
 /**
  * Resolved once, because reaching for it is itself what can fail: a browser
@@ -75,7 +81,13 @@ const flush = () => {
  * interval instead of never.
  */
 const schedule = () => {
-  timer ??= setTimeout(flush, WRITE_INTERVAL_MS)
+  if (timer) return
+  const hidden =
+    typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  timer = setTimeout(
+    flush,
+    hidden ? HIDDEN_WRITE_INTERVAL_MS : WRITE_INTERVAL_MS,
+  )
 }
 
 if (typeof window !== 'undefined') {

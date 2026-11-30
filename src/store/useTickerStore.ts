@@ -1,14 +1,19 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-import { OkxInstrument, OkxKline, OpenTime, SortBy } from '../types/okx'
 import {
-  BetaBaseline,
-  Coil,
-  DailyStats,
+  type OkxInstrument,
+  type OkxKline,
+  OpenTime,
+  SortBy,
+} from '../types/okx'
+import {
+  type BetaBaseline,
+  type Coil,
+  type DailyStats,
   isDailyStats,
 } from '../utils/klineStats'
-import { Baseline } from '../utils/signals'
+import type { Baseline } from '../utils/signals'
 import {
   DEFAULT_GROUP_ID,
   groupIdOf,
@@ -518,11 +523,22 @@ export const useTickerStore = create<TickerStore>()(
       fundingRate: {},
       fundingTime: {},
       // Both off the same message, so both in one write rather than two.
+      // Guarded against unchanged values: the funding channel republishes
+      // identical rounded rates continuously, and unguarded writes triggered
+      // persisted localStorage flushes and board alert passes on no-op ticks.
       setFunding: (instId: string, fundingRate: string, fundingTime: string) =>
-        set((state) => ({
-          fundingRate: { ...state.fundingRate, [instId]: fundingRate },
-          fundingTime: { ...state.fundingTime, [instId]: fundingTime },
-        })),
+        set((state) => {
+          if (
+            state.fundingRate[instId] === fundingRate &&
+            state.fundingTime[instId] === fundingTime
+          ) {
+            return state
+          }
+          return {
+            fundingRate: { ...state.fundingRate, [instId]: fundingRate },
+            fundingTime: { ...state.fundingTime, [instId]: fundingTime },
+          }
+        }),
       openTime: OpenTime.UTC0,
       setOpenTime: (openTime: OpenTime) => set({ openTime }),
       sortBy: SortBy.VOLUME,

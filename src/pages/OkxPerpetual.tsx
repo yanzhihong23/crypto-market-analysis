@@ -15,7 +15,6 @@ import AddIcon from '@mui/icons-material/Add'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded'
 import { memo, useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 
 import { SortBy } from '../types/okx'
 import {
@@ -44,6 +43,7 @@ import SymbolAvatar from '../components/SymbolAvatar'
 import EmptyWatchlist from '../components/EmptyWatchlist'
 import useOkxSignals from '../hooks/useOkxSignals'
 import useOkxTickerPercents from '../hooks/useOkxTickerPercents'
+import { useTickerSortValues } from '../hooks/useTickerField'
 import { useMessages } from '../i18n'
 
 /**
@@ -141,17 +141,7 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
   const [newGroupOpen, setNewGroupOpen] = useState(false)
   const [renamingGroup, setRenamingGroup] = useState<TickerGroup | null>(null)
 
-  const sortValues = useTickerStore(
-    useShallow((state) => {
-      if (sortBy === SortBy.VOLUME) {
-        return instIds.map((id) => state.volCcyQuote[id] ?? '0')
-      }
-      if (sortBy === SortBy.RATIO) {
-        return instIds.map((id) => state.ratio[id]?.value ?? '0')
-      }
-      return null
-    }),
-  )
+  const sortValues = useTickerSortValues(sortBy, instIds)
   const byChange = sortBy === SortBy.GAINERS || sortBy === SortBy.LOSERS
   const percentValues = useOkxTickerPercents(byChange ? instIds : NO_INST_IDS)
 

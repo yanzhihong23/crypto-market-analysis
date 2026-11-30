@@ -1,4 +1,5 @@
 import { Box } from '@mui/material'
+import type { CSSProperties } from 'react'
 
 const MARKER_WIDTH = 3
 const TRACK_HEIGHT = 3
@@ -57,12 +58,17 @@ export default function PositionTrack({
         }}
       />
       <Box
+        style={
+          {
+            '--marker-left': `calc(${ratio * 100}% - ${ratio * MARKER_WIDTH}px)`,
+          } as CSSProperties
+        }
         sx={{
           position: 'absolute',
           top: -(MARKER_HEIGHT - TRACK_HEIGHT) / 2,
-          // Nudged back by its own width at the far end, so a marker at the top
-          // of the range stays inside the track it belongs to.
-          left: `calc(${ratio * 100}% - ${ratio * MARKER_WIDTH}px)`,
+          // Nudged back by its own width at the far end, passed via custom
+          // property so live ticks do not mint a new Emotion rule per ratio.
+          left: 'var(--marker-left)',
           width: MARKER_WIDTH,
           height: MARKER_HEIGHT,
           borderRadius: 1,

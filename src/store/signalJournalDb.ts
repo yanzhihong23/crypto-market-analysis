@@ -29,8 +29,24 @@ function openDb(): Promise<IDBDatabase | null> {
           store.createIndex('at', 'at')
         }
       }
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => resolve(null)
+      request.onsuccess = () => {
+        const db = request.result
+        // Safari may close IndexedDB handles across sleep or memory pressure;
+        // clearing the cached promise lets the next call reopen cleanly instead
+        // of throwing InvalidStateError indefinitely.
+        db.onclose = () => {
+          dbPromise = null
+        }
+        db.onversionchange = () => {
+          db.close()
+          dbPromise = null
+        }
+        resolve(db)
+      }
+      request.onerror = () => {
+        dbPromise = null
+        resolve(null)
+      }
     } catch {
       resolve(null)
     }

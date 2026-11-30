@@ -10,12 +10,17 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { formatDistanceToNowStrict } from 'date-fns'
 
 import { Alert, useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
+import {
+  isDocumentVisible,
+  onVisibilityChange,
+} from '../store/uiFrameScheduler'
 import { numericFont } from '../fonts'
 import { useDateLocale, useMessages } from '../i18n'
 
@@ -115,13 +120,39 @@ function useRecentAlerts(): Alert[] {
   const dismissedAt = useAlertStore((state) => state.tapeDismissedAt)
   const [now, setNow] = useState(() => Date.now())
 
+  const hasCandidate = enabled && alerts.length > 0
+
   // One clock for two jobs: an entry ageing out of the window, and the "2m ago"
-  // on the ones still in it. Neither is worth a second of anybody's attention,
-  // so neither is worth a timer of its own.
+  // on the ones still in it. Paused while hidden or when nothing is queued so
+  // background tabs never wake React on a 30s clock.
   useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), TICK)
-    return () => clearInterval(interval)
-  }, [])
+    if (!hasCandidate) return
+    let interval: ReturnType<typeof setInterval> | null = null
+
+    const sync = () => setNow(Date.now())
+    const start = () => {
+      if (interval !== null) return
+      sync()
+      interval = setInterval(sync, TICK)
+    }
+    const stop = () => {
+      if (interval !== null) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    if (isDocumentVisible()) start()
+    const unsubscribe = onVisibilityChange((visible) => {
+      if (visible) start()
+      else stop()
+    })
+
+    return () => {
+      unsubscribe()
+      stop()
+    }
+  }, [hasCandidate])
 
   return useMemo(
     () =>
@@ -366,11 +397,20 @@ export default function AlertTape() {
       >
         <Box
           data-tape-track
+          style={
+            duration
+              ? ({ '--tape-duration': `${duration}s` } as CSSProperties)
+              : undefined
+          }
           sx={{
             display: 'flex',
             width: 'max-content',
+            // Duration rides in on a CSS custom property rather than in `sx`:
+            // `duration` is a float derived from text width, so interpolating
+            // it into `sx` minted a new permanent Emotion stylesheet rule on
+            // every alert batch.
             animation: duration
-              ? `${scroll} ${duration}s linear infinite`
+              ? `${scroll} var(--tape-duration) linear infinite`
               : 'none',
             '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
           }}

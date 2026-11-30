@@ -18,6 +18,8 @@
 
 import { type Baseline, baselineOf, medianOf } from '../utils/signals'
 
+import { scheduleUiFlush } from './uiFrameScheduler'
+
 /**
  * How much of its own recent behaviour a spread is judged against. Half an hour
  * covers the regime the book is currently in — spreads widen for a session and
@@ -40,6 +42,8 @@ const SAMPLE_INTERVAL_MS = 5000
  * minute is the book, and it is still current enough to be worth saying.
  */
 const CURRENT_SAMPLES = 6
+/** Recompute the 30-minute rolling baseline every ~30s instead of every 5s. */
+const BASELINE_RECOMPUTE_EVERY = 6
 
 const RETAIN_MS = SPREAD_WINDOW_MS + SAMPLE_INTERVAL_MS
 
@@ -70,12 +74,27 @@ const samples = new Map<string, Sample[]>()
  * forever.
  */
 const reads = new Map<string, SpreadRead>()
+const baselineTicks = new Map<string, number>()
 
 const listeners = new Map<string, Set<Listener>>()
 const anyListeners = new Set<Listener>()
+const dirtyUi = new Set<string>()
 
-const ANY_FLUSH_MS = 500
+const ANY_FLUSH_MS = 2000
 let anyFlushTimer: ReturnType<typeof setTimeout> | undefined
+
+const flushUi = () => {
+  const batch = [...dirtyUi]
+  dirtyUi.clear()
+  for (const instId of batch) {
+    listeners.get(instId)?.forEach((listener) => listener())
+  }
+}
+
+const scheduleUiNotify = (instId: string) => {
+  dirtyUi.add(instId)
+  scheduleUiFlush(flushUi)
+}
 
 const scheduleAnyNotify = () => {
   if (anyFlushTimer) return
@@ -89,18 +108,36 @@ const recompute = (instId: string) => {
   const buffer = samples.get(instId)
   if (!buffer?.length) return
 
-  const current = buffer.slice(-CURRENT_SAMPLES)
-  const history = buffer.slice(0, -CURRENT_SAMPLES)
+  const currentStart = Math.max(0, buffer.length - CURRENT_SAMPLES)
+  const currentValues: number[] = []
+  for (let i = currentStart; i < buffer.length; i++) {
+    currentValues.push(buffer[i].value)
+  }
 
-  const bps = medianOf(current.map((sample) => sample.value))
+  const bps = medianOf(currentValues)
   if (bps === null) return
 
-  reads.set(instId, {
-    bps,
-    baseline: baselineOf(history.map((sample) => sample.value)),
-  })
+  const prevRead = reads.get(instId)
+  const ticks = (baselineTicks.get(instId) ?? 0) + 1
+  const historyLen = currentStart
+  let baseline: Baseline | null = prevRead?.baseline ?? null
 
-  listeners.get(instId)?.forEach((listener) => listener())
+  if (historyLen < 20) {
+    baseline = null
+    baselineTicks.set(instId, 0)
+  } else if (baseline === null || ticks >= BASELINE_RECOMPUTE_EVERY) {
+    const historyValues: number[] = []
+    for (let i = 0; i < currentStart; i++) {
+      historyValues.push(buffer[i].value)
+    }
+    baseline = baselineOf(historyValues)
+    baselineTicks.set(instId, 0)
+  } else {
+    baselineTicks.set(instId, ticks)
+  }
+
+  reads.set(instId, { bps, baseline })
+  scheduleUiNotify(instId)
   scheduleAnyNotify()
 }
 
@@ -163,5 +200,7 @@ export const subscribeOkxSpreadAny = (listener: Listener) => {
 export const removeOkxSpread = (instId: string) => {
   samples.delete(instId)
   reads.delete(instId)
+  baselineTicks.delete(instId)
+  dirtyUi.delete(instId)
   listeners.get(instId)?.forEach((listener) => listener())
 }

@@ -31,3 +31,25 @@ export function boundUserTimingBuffer() {
 
   setInterval(() => performance.clearMeasures(), CLEAR_INTERVAL_MS)
 }
+
+/**
+ * Keep the native Resource Timing buffer tiny across long-running sessions.
+ *
+ * The board runs thousands of background `fetch()` polls per hour across all
+ * watched symbols; capping and draining the buffer prevents Safari's WebContent
+ * process from holding stale native `PerformanceResourceTiming` objects.
+ */
+const RESOURCE_BUFFER_SIZE = 50
+
+export function boundResourceTimingBuffer() {
+  if (typeof performance === 'undefined') return
+
+  performance.setResourceTimingBufferSize?.(RESOURCE_BUFFER_SIZE)
+  const clear = () => performance.clearResourceTimings?.()
+
+  if (typeof performance.addEventListener === 'function') {
+    performance.addEventListener('resourcetimingbufferfull', clear)
+  } else if (typeof performance.clearResourceTimings === 'function') {
+    setInterval(clear, 60_000)
+  }
+}

@@ -2,7 +2,10 @@ import * as React from 'react'
 import * as ReactDOM from 'react-dom/client'
 
 import App from './App'
-import { boundUserTimingBuffer } from './utils/devUserTiming'
+import {
+  boundResourceTimingBuffer,
+  boundUserTimingBuffer,
+} from './utils/devUserTiming'
 import { isChunkLoadError, reloadOnceForStaleChunk } from './utils/staleChunk'
 import './fonts'
 import './index.css'
@@ -11,6 +14,7 @@ import './index.css'
 if (import.meta.env.DEV) {
   boundUserTimingBuffer()
 }
+boundResourceTimingBuffer()
 
 // Catches a stale chunk that was asked for outside React.lazy — shared async
 // splits, for example — so those also reload instead of blanking the page.

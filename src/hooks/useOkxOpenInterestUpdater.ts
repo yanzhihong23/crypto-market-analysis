@@ -34,6 +34,7 @@ export default function useOkxOpenInterestUpdater() {
   const openTime = useTickerStore((state) => state.openTime)
 
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const mountedRef = useRef(true)
   const updateAllRef = useRef<() => Promise<void>>(async () => {})
   const openTimeRef = useRef(openTime)
   openTimeRef.current = openTime
@@ -94,12 +95,14 @@ export default function useOkxOpenInterestUpdater() {
   const updateAll = useCallback(async () => {
     try {
       for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateByInstId(instId)
       }
     } catch (error) {
       console.error('Failed to fetch open interest history:', error)
     }
 
+    if (!mountedRef.current) return
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -114,9 +117,11 @@ export default function useOkxOpenInterestUpdater() {
   // Refetches on an open change as well as on mount: every stored reference is
   // stamped with the session it belongs to, so they all miss at once.
   useEffect(() => {
+    mountedRef.current = true
     void updateAllRef.current()
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }

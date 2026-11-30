@@ -46,9 +46,9 @@ export default function useOkxMomentumBaselineUpdater() {
   const setMomentumBaseline = useTickerStore(
     (state) => state.setMomentumBaseline,
   )
-  const instIds = useTickerStore((state) => state.instIds)
 
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const mountedRef = useRef(true)
   const updateAllRef = useRef<() => Promise<void>>(async () => {})
   const benchmarkRef = useRef<{ klines: OkxKline[]; fetchedAt: number } | null>(
     null,
@@ -122,13 +122,15 @@ export default function useOkxMomentumBaselineUpdater() {
   const updateAll = useCallback(async () => {
     try {
       const benchmark = await getBenchmarkKlines()
-      for (const instId of instIds) {
+      for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateByInstId(instId, benchmark)
       }
     } catch (error) {
       console.error('Failed to fetch momentum baseline candles:', error)
     }
 
+    if (!mountedRef.current) return
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -136,14 +138,16 @@ export default function useOkxMomentumBaselineUpdater() {
     timerRef.current = setTimeout(() => {
       void updateAllRef.current()
     }, POLL_INTERVAL_MS)
-  }, [getBenchmarkKlines, instIds, updateByInstId])
+  }, [getBenchmarkKlines, updateByInstId])
 
   updateAllRef.current = updateAll
 
   useEffect(() => {
+    mountedRef.current = true
     void updateAllRef.current()
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }

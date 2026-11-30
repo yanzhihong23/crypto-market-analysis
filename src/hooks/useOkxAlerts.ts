@@ -40,7 +40,7 @@ const STARTUP_GRACE_MS = 1000 * 60
  * realtime buffers republish several instruments at once — so collapsing a
  * burst into one board pass saves redundant work at negligible latency.
  */
-const PASS_DEBOUNCE_MS = 250
+const PASS_DEBOUNCE_MS = 500
 
 /** How often realized +5m/+15m/+1h outcomes are checked for recent alerts. */
 const OUTCOME_TICK_MS = 1000 * 30

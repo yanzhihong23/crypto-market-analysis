@@ -47,6 +47,12 @@ export function showNotification(
 }
 
 let audioContext: AudioContext | null = null
+let audioCompressor: DynamicsCompressorNode | null = null
+let suspendTimer: ReturnType<typeof setTimeout> | null = null
+let resumePending = false
+
+/** Suspend the AudioContext shortly after a chime so CoreAudio stays idle in background. */
+const AUDIO_IDLE_SUSPEND_MS = 5000
 
 export type AlertTone = 'signal' | 'price'
 
@@ -138,10 +144,32 @@ function scheduleNote(
   fundamental.connect(fundGain).connect(destination)
   overtone.connect(overGain).connect(destination)
 
+  fundamental.onended = () => {
+    fundamental.disconnect()
+    fundGain.disconnect()
+  }
+  overtone.onended = () => {
+    overtone.disconnect()
+    overGain.disconnect()
+  }
+
   fundamental.start(t0)
   overtone.start(t0)
   fundamental.stop(tEnd + 0.02)
   overtone.stop(tEnd + 0.02)
+}
+
+function scheduleAudioSuspend(ctx: AudioContext, durationSec: number) {
+  if (suspendTimer) clearTimeout(suspendTimer)
+  suspendTimer = setTimeout(
+    () => {
+      suspendTimer = null
+      if (ctx.state === 'running') {
+        void ctx.suspend().catch(() => {})
+      }
+    },
+    Math.ceil(durationSec * 1000) + AUDIO_IDLE_SUSPEND_MS,
+  )
 }
 
 /**
@@ -151,22 +179,40 @@ function scheduleNote(
  */
 export function beep(tone: AlertTone = 'signal') {
   try {
-    audioContext ??= new AudioContext()
+    if (!audioContext || audioContext.state === 'closed') {
+      audioContext = new AudioContext()
+      audioCompressor = audioContext.createDynamicsCompressor()
+      audioCompressor.connect(audioContext.destination)
+    }
     const ctx = audioContext
+    const compressor = audioCompressor!
     const profile = CHIMES[tone]
 
     const play = () => {
-      // Soft compressor prevents clipping if multiple symbols fire together.
-      const compressor = ctx.createDynamicsCompressor()
-      compressor.connect(ctx.destination)
       const now = ctx.currentTime + 0.01
+      let maxEnd = 0
       for (const note of profile.notes) {
         scheduleNote(ctx, compressor, now, profile, note)
+        const end = note.at + note.duration + 0.05
+        if (end > maxEnd) maxEnd = end
       }
+      scheduleAudioSuspend(ctx, maxEnd)
     }
 
     if (ctx.state === 'suspended') {
-      void ctx.resume().then(play)
+      // Never stack queued `.then(play)` closures while Safari holds audio
+      // suspended during display sleep or background lock.
+      if (resumePending) return
+      resumePending = true
+      void ctx
+        .resume()
+        .then(() => {
+          resumePending = false
+          if (ctx.state === 'running') play()
+        })
+        .catch(() => {
+          resumePending = false
+        })
     } else {
       play()
     }

@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { fetchOkxHistoryKlines, fetchOkxKlines } from '../apis'
 import {
   getAllJournalSamples,
+  subscribeJournal,
   updateJournalOutcomes,
 } from '../store/signalJournalDb'
 import { useAlertStore } from '../store/useAlertStore'
@@ -66,6 +67,19 @@ async function fetchCandlesForRange(
   return rows
 }
 
+function nextMaturityOf(samples: SignalSample[]): number {
+  let earliest = Infinity
+  for (const sample of samples) {
+    if (!(sample.triggerPrice > 0)) continue
+    for (const horizon of ALL_HORIZONS) {
+      if (sample.outcomes?.[horizon] !== undefined) continue
+      const matureAt = sample.at + HORIZON_MS[horizon] + BAR_5M_MS
+      if (matureAt < earliest) earliest = matureAt
+    }
+  }
+  return earliest
+}
+
 /**
  * Fetches closed 5m OKX candles for any journal samples with matured but
  * missing +5m/+15m/+1h/+4h outcomes (including windows missed while the tab
@@ -74,9 +88,18 @@ async function fetchCandlesForRange(
 export async function backfillJournalOutcomes(
   now = Date.now(),
 ): Promise<number> {
+  const result = await backfillJournalWithSchedule(now)
+  return result.updated
+}
+
+async function backfillJournalWithSchedule(
+  now = Date.now(),
+): Promise<{ updated: number; nextMatureAt: number }> {
   const samples = await getAllJournalSamples()
   const pending = samples.filter((sample) => needsBackfill(sample, now))
-  if (!pending.length) return 0
+  if (!pending.length) {
+    return { updated: 0, nextMatureAt: nextMaturityOf(samples) }
+  }
 
   const byInst = new Map<string, SignalSample[]>()
   for (const sample of pending) {
@@ -126,7 +149,23 @@ export async function backfillJournalOutcomes(
   if (Object.keys(alertUpdates).length) {
     useAlertStore.getState().recordOutcomes(alertUpdates)
   }
-  return updatedCount
+
+  // Recompute the next maturity timestamp in-memory from what we just updated
+  // so quiet periods avoid reading all 2,000 IDB records every five minutes.
+  let earliest = Infinity
+  for (const sample of samples) {
+    if (!(sample.triggerPrice > 0)) continue
+    const mergedOutcomes = journalUpdates[sample.id]
+      ? { ...sample.outcomes, ...journalUpdates[sample.id] }
+      : sample.outcomes
+    for (const horizon of ALL_HORIZONS) {
+      if (mergedOutcomes?.[horizon] !== undefined) continue
+      const matureAt = sample.at + HORIZON_MS[horizon] + BAR_5M_MS
+      if (matureAt < earliest) earliest = matureAt
+    }
+  }
+
+  return { updated: updatedCount, nextMatureAt: earliest }
 }
 
 /**
@@ -137,25 +176,59 @@ export default function useOkxJournalBackfill() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null
     let cancelled = false
+    /** Earliest timestamp at which any incomplete sample matures, or 0 if unknown. */
+    let nextMatureAt = 0
+
+    const schedule = (delayMs: number) => {
+      if (cancelled) return
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        void run()
+      }, delayMs)
+    }
 
     const run = async () => {
+      if (cancelled) return
+      if (nextMatureAt > Date.now()) {
+        if (Number.isFinite(nextMatureAt)) {
+          schedule(Math.max(BACKFILL_INTERVAL_MS, nextMatureAt - Date.now()))
+        }
+        return
+      }
+
       try {
-        await backfillJournalOutcomes()
+        const result = await backfillJournalWithSchedule()
+        nextMatureAt = result.nextMatureAt
+      } catch (error) {
+        console.error('Failed to backfill journal outcomes:', error)
+        nextMatureAt = 0
       } finally {
-        if (!cancelled) {
-          timer = setTimeout(() => {
-            void run()
-          }, BACKFILL_INTERVAL_MS)
+        if (!cancelled && Number.isFinite(nextMatureAt)) {
+          const waitMs = Math.max(
+            BACKFILL_INTERVAL_MS,
+            nextMatureAt - Date.now(),
+          )
+          schedule(waitMs)
         }
       }
     }
 
-    timer = setTimeout(() => {
-      void run()
-    }, FIRST_RUN_DELAY_MS)
+    const unsubscribe = subscribeJournal(() => {
+      // A newly recorded alert will mature at +5m (+ 5m candle buffer). Only
+      // re-arm if we were completely idle or scheduled further out.
+      const soonest = Date.now() + HORIZON_MS.m5 + BAR_5M_MS
+      if (soonest < nextMatureAt || !Number.isFinite(nextMatureAt)) {
+        nextMatureAt = soonest
+        schedule(BACKFILL_INTERVAL_MS)
+      }
+    })
+
+    schedule(FIRST_RUN_DELAY_MS)
 
     return () => {
       cancelled = true
+      unsubscribe()
       if (timer) clearTimeout(timer)
     }
   }, [])

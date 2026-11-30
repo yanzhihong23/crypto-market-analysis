@@ -12,6 +12,7 @@ import { useTickerStore } from '../store/useTickerStore'
 import {
   getEmptyTicker,
   getOkxLatestTicker,
+  ingestOkxRawTicker,
   setOkxOpenInterest,
   setOkxPercent,
   updateOkxTicker,
@@ -27,15 +28,20 @@ import { recordOkxBasis } from '../store/okxRealtimeBasis'
 import { recordOkxSpread } from '../store/okxRealtimeSpread'
 import { recordOkxLiquidations } from '../store/okxRealtimeLiquidation'
 import {
+  getLastFeedMessage,
   markFeedMessage,
   resetFeed,
   setFeedStatus,
   useConnectionStore,
 } from '../store/useConnectionStore'
+import { onVisibilityChange } from '../store/uiFrameScheduler'
 
 import useOkxTickerFormat from './useOkxTickerFormat'
 
 const RECONNECT_DELAY_MS = 3000
+const PING_IDLE_MS = 20_000
+const PONG_TIMEOUT_MS = 10_000
+const WAKE_STALE_MS = 25_000
 
 interface TickerResponse {
   arg: {
@@ -94,11 +100,23 @@ export const useOkxTickers = () => {
   const mountedRef = useRef(true)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const watchedRef = useRef<{ instIds: string[]; set: Set<string> } | null>(
+    null,
+  )
   const formatTickerRef = useRef(formatTicker)
   const setFundingRef = useRef(setFunding)
 
   formatTickerRef.current = formatTicker
   setFundingRef.current = setFunding
+
+  const getWatchedSet = () => {
+    const instIds = useTickerStore.getState().instIds
+    if (watchedRef.current?.instIds === instIds) return watchedRef.current.set
+    const set = new Set(instIds)
+    watchedRef.current = { instIds, set }
+    return set
+  }
 
   const clearReconnectTimer = () => {
     if (reconnectTimerRef.current) {
@@ -112,6 +130,24 @@ export const useOkxTickers = () => {
       clearTimeout(pingTimerRef.current)
       pingTimerRef.current = null
     }
+    if (pongTimerRef.current) {
+      clearTimeout(pongTimerRef.current)
+      pongTimerRef.current = null
+    }
+  }
+
+  const sendPingWithDeadline = (ws: WebSocket) => {
+    if (ws.readyState !== WebSocket.OPEN) return
+    ws.send('ping')
+    if (pongTimerRef.current) clearTimeout(pongTimerRef.current)
+    pongTimerRef.current = setTimeout(() => {
+      pongTimerRef.current = null
+      if (wsRef.current === ws && ws.readyState === WebSocket.OPEN) {
+        // Half-open socket (common after macOS/iOS display sleep): force a
+        // close so `onclose` drives the normal reconnect path.
+        ws.close()
+      }
+    }, PONG_TIMEOUT_MS)
   }
 
   const connectRef = useRef<() => void>(() => {})
@@ -175,10 +211,9 @@ export const useOkxTickers = () => {
       markFeedMessage()
       clearPingTimer()
       pingTimerRef.current = setTimeout(() => {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send('ping')
-        }
-      }, 20000)
+        pingTimerRef.current = null
+        if (isCurrent()) sendPingWithDeadline(ws)
+      }, PING_IDLE_MS)
 
       if (data === 'pong') return
       const res = JSON.parse(data) as TickerResponse
@@ -191,7 +226,7 @@ export const useOkxTickers = () => {
         // on the arg, and the only one that arrives for symbols nobody is
         // watching: this is the whole exchange, so it is filtered down to the
         // board before anything is kept.
-        const watched = new Set(useTickerStore.getState().instIds)
+        const watched = getWatchedSet()
         for (const order of res.data as OkxLiquidationOrder[]) {
           // A row without an instrument is a back-reference. The exchange's
           // serialiser collapses a repeated object into `{"$ref": "$.data[0]"}`
@@ -214,7 +249,7 @@ export const useOkxTickers = () => {
 
       if (res.arg.channel === OkxChannel.TICKERS) {
         const ticker = res.data[0] as OkxTicker
-        updateOkxTicker(ticker.instId, formatTickerRef.current({ ticker }))
+        ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
         // The card only ever needed the newest price; a five-minute move needs
         // to know what it was five minutes ago, and this is the only place that
         // sees each one before it is overwritten.
@@ -341,8 +376,26 @@ export const useOkxTickers = () => {
     mountedRef.current = true
     connectRef.current()
 
+    const checkLivenessOnWake = () => {
+      const ws = wsRef.current
+      if (!ws) return
+      if (ws.readyState === WebSocket.OPEN) {
+        const last = getLastFeedMessage()
+        if (last && Date.now() - last >= WAKE_STALE_MS) {
+          sendPingWithDeadline(ws)
+        }
+      }
+    }
+
+    const unsubscribeVisibility = onVisibilityChange((visible) => {
+      if (visible) checkLivenessOnWake()
+    })
+    window.addEventListener('online', checkLivenessOnWake)
+
     return () => {
       mountedRef.current = false
+      unsubscribeVisibility()
+      window.removeEventListener('online', checkLivenessOnWake)
       clearReconnectTimer()
       clearPingTimer()
       const ws = wsRef.current

@@ -17,13 +17,28 @@ const directBase = 'https://www.okx.com/api/v5'
  */
 const proxyBase = '/okx'
 
+/**
+ * Guard against sockets half-closed during display sleep hanging a FetchLimiter
+ * queue indefinitely. Uses AbortController rather than AbortSignal.timeout for
+ * Safari 15 compatibility.
+ */
+const FETCH_TIMEOUT_MS = 15_000
+
 const get = async (base: string, path: string, params?: Params) => {
-  const res = await fetch(pathcat(base, path, params ?? {}))
-  const data = await res.json()
-  if (data.code === '0') {
-    return data.data
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetch(pathcat(base, path, params ?? {}), {
+      signal: controller.signal,
+    })
+    const data = await res.json()
+    if (data.code === '0') {
+      return data.data
+    }
+    return data
+  } finally {
+    clearTimeout(timeoutId)
   }
-  return data
 }
 
 export const okxGet = (path: string, params?: Params) =>

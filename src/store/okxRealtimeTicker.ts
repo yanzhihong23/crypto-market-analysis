@@ -1,12 +1,20 @@
-import type { OkxTickerFormatted } from '../types/okx'
+import type { OkxTicker, OkxTickerFormatted } from '../types/okx'
 
 import { removeOkxSeries } from './okxRealtimeSeries'
 import { removeOkxBasis } from './okxRealtimeBasis'
 import { removeOkxSpread } from './okxRealtimeSpread'
 import { removeOkxLiquidation } from './okxRealtimeLiquidation'
+import { isDocumentVisible, scheduleUiFlush } from './uiFrameScheduler'
 
 type Listener = () => void
 type LivePriceListener = (instId: string, last: number) => void
+type TickerFormatter = (input: { ticker: OkxTicker }) => OkxTickerFormatted
+
+interface PendingRawTicker {
+  raw: OkxTicker
+  isUp: boolean
+  format: TickerFormatter
+}
 
 const tickers = new Map<string, OkxTickerFormatted>()
 const percent = new Map<string, number>()
@@ -94,21 +102,37 @@ export const getOkxTickerSnapshot = (instId: string) => tickers.get(instId)
 
 /**
  * Unthrottled latest ticker off the websocket, falling back to the committed
- * snapshot. Unlike `getOkxTickerSnapshot` (which only updates on animation
- * frames so hidden tabs skip React redraws), this stays fresh in background
- * tabs — required by signal evaluation (`basis`, `breakout`, `range-break`)
- * and alert `triggerPrice` recording.
+ * snapshot. Unlike `getOkxTickerSnapshot` (which only updates on visible
+ * animation frames so hidden tabs skip React redraws and display formatting),
+ * this stays fresh in background tabs — required by signal evaluation (`basis`,
+ * `breakout`, `range-break`) and alert `triggerPrice` recording.
  */
-export const getOkxLatestTicker = (instId: string) =>
-  pendingTickers.get(instId) ?? tickers.get(instId)
+export const getOkxLatestTicker = (
+  instId: string,
+): OkxTicker | OkxTickerFormatted | undefined =>
+  pendingRawTickers.get(instId)?.raw ??
+  pendingTickers.get(instId) ??
+  tickers.get(instId)
 
 export const getOkxOpenInterestSnapshot = (instId: string) =>
   openInterest.get(instId)
 
+const dirtyOpenInterest = new Set<string>()
+const flushOpenInterest = () => {
+  const batch = [...dirtyOpenInterest]
+  dirtyOpenInterest.clear()
+  for (const instId of batch) {
+    notify(openInterestListeners, instId)
+  }
+}
+
 export const setOkxOpenInterest = (instId: string, oi: string) => {
   if (openInterest.get(instId) === oi) return
   openInterest.set(instId, oi)
-  notify(openInterestListeners, instId)
+  // Snapshot is updated immediately for background alerts; UI notification
+  // waits for a visible animation frame so hidden tabs do zero React work.
+  dirtyOpenInterest.add(instId)
+  scheduleUiFlush(flushOpenInterest)
 }
 
 export const getOkxPercentSnapshot = (instId: string) =>
@@ -130,43 +154,51 @@ export const setOkxPercent = (instId: string, value: number) => {
  * shared by every instrument rather than owned per instrument: one timer means
  * the board reorders once, as a whole, instead of a card at a time.
  *
- * This used to be a single lodash throttle called with the instId as an
- * argument, which kept only the last caller's arguments — so out of however
- * many instruments ticked inside a window, all but two had their update thrown
- * away, and a fresh sort took a minute to settle.
+ * Gated on visibility/rAF so background tabs neither wake timers nor re-sort
+ * an invisible grid.
  */
 const PERCENT_FLUSH_MS = 3000
 const pendingPercent = new Map<string, number>()
 let percentFlushTimer: ReturnType<typeof setTimeout> | undefined
 
-const flushPercent = () => {
-  percentFlushTimer = undefined
+const commitPercent = () => {
+  if (!pendingPercent.size) return
   const flushing = [...pendingPercent]
   pendingPercent.clear()
-  flushing.forEach(([instId, value]) => setOkxPercent(instId, value))
+  for (const [instId, value] of flushing) {
+    setOkxPercent(instId, value)
+  }
+}
+
+const flushPercent = () => {
+  percentFlushTimer = undefined
+  if (!pendingPercent.size) return
+  scheduleUiFlush(commitPercent)
 }
 
 const schedulePercentUpdate = (instId: string, value: number) => {
   if (percent.get(instId) === value) {
     pendingPercent.delete(instId)
+    if (!pendingPercent.size && percentFlushTimer) {
+      clearTimeout(percentFlushTimer)
+      percentFlushTimer = undefined
+    }
     return
   }
   pendingPercent.set(instId, value)
+  if (!isDocumentVisible()) {
+    if (percentFlushTimer) {
+      clearTimeout(percentFlushTimer)
+      percentFlushTimer = undefined
+    }
+    scheduleUiFlush(commitPercent)
+    return
+  }
   percentFlushTimer ??= setTimeout(flushPercent, PERCENT_FLUSH_MS)
 }
 
 /**
  * How long a price may sit unpublished.
- *
- * The tickers channel pushes as fast as the book moves — measured on a quiet
- * market with sixteen symbols, fifty-five messages a second, and the exchange
- * will send ten a second per instrument when one is actually moving. Every one
- * of them used to republish on arrival, and a republish is a card's whole
- * subtree re-rendered: on a busy board that is several thousand components a
- * second, nearly all of it producing no visible change at all. Nobody can read
- * a price that redraws ten times a second, and a browser asked to allocate at
- * that rate for hours is a browser that reloads the tab for using significant
- * memory, which is what Safari was doing.
  *
  * Seven a second is still live to look at, and it is a ceiling rather than a
  * rate: a storm on a watchlist of forty costs exactly what a quiet market on a
@@ -174,77 +206,133 @@ const schedulePercentUpdate = (instId: string, value: number) => {
  */
 const TICKER_FLUSH_MS = 150
 
-/** Newest arrival per instrument, waiting for the flush. */
+/** Newest raw arrival per instrument, formatted lazily on a visible frame. */
+const pendingRawTickers = new Map<string, PendingRawTicker>()
+/** Pre-formatted arrivals (placeholders and direct test inputs). */
 const pendingTickers = new Map<string, OkxTickerFormatted>()
 let tickerFlushTimer: ReturnType<typeof setTimeout> | undefined
-let tickerFlushFrame: number | undefined
 
 /**
  * One pass for every instrument that ticked inside the window, so React commits
- * the board once rather than once per message.
+ * the board once rather than once per message — and formatting (`Intl`) runs
+ * only for the snapshot that will actually be painted.
  */
 const flushTickers = () => {
-  tickerFlushFrame = undefined
-  const flushing = [...pendingTickers]
+  const rawBatch = [...pendingRawTickers]
+  pendingRawTickers.clear()
+  const formattedBatch = [...pendingTickers]
   pendingTickers.clear()
-  for (const [instId, ticker] of flushing) {
+
+  for (const [instId, { raw, isUp, format }] of rawBatch) {
+    const formatted = format({ ticker: raw })
+    formatted.isUp = isUp
+    tickers.set(instId, formatted)
+    notify(tickerListeners, instId)
+    const pct = Number(formatted.percent)
+    if (Number.isFinite(pct)) {
+      schedulePercentUpdate(instId, pct)
+    }
+  }
+
+  for (const [instId, ticker] of formattedBatch) {
     tickers.set(instId, ticker)
     notify(tickerListeners, instId)
   }
 }
 
 /**
- * The interval says how often at most; the frame says whether at all. A hidden
- * tab is handed no frames, so a board left open behind something else records
- * everything the socket sends and renders none of it — which is the state it
- * spends most of its life in, and the one where redrawing was pure waste. The
- * map holds one entry per instrument meanwhile, so the backlog is the size of
- * the watchlist however long the tab is away, and the next frame after it comes
- * back publishes the board as it stands.
+ * The interval says how often at most; visibility + frame say whether at all.
+ * While hidden, no timer is armed and `flushTickers` simply waits in the shared
+ * visibility scheduler until the tab returns to the foreground.
  */
 const scheduleTickerFlush = () => {
-  if (tickerFlushTimer || tickerFlushFrame !== undefined) return
+  if (!isDocumentVisible()) {
+    if (tickerFlushTimer) {
+      clearTimeout(tickerFlushTimer)
+      tickerFlushTimer = undefined
+    }
+    scheduleUiFlush(flushTickers)
+    return
+  }
+  if (tickerFlushTimer) return
   tickerFlushTimer = setTimeout(() => {
     tickerFlushTimer = undefined
-    if (typeof requestAnimationFrame === 'function') {
-      tickerFlushFrame = requestAnimationFrame(flushTickers)
-    } else {
-      flushTickers()
+    if (pendingRawTickers.size || pendingTickers.size) {
+      scheduleUiFlush(flushTickers)
     }
   }, TICKER_FLUSH_MS)
 }
 
-export const updateOkxTicker = (instId: string, ticker: OkxTickerFormatted) => {
-  // Against the previous *arrival* rather than the previous publication, so
-  // the colour still means what it has always meant: the direction of the last
-  // print against the one before it. Taken here because this is the only place
-  // that sees every message, and a flush that only sees the newest would read
-  // the direction over however many prints it collapsed.
+const computeIsUp = (instId: string, nextLast: string): boolean => {
+  const prevRaw = pendingRawTickers.get(instId)
+  if (prevRaw) {
+    return +nextLast === +prevRaw.raw.last
+      ? prevRaw.isUp
+      : +nextLast > +prevRaw.raw.last
+  }
   const lastTicker = pendingTickers.get(instId) ?? tickers.get(instId)
-  ticker.isUp = !lastTicker
-    ? true
-    : +ticker.last === +lastTicker.last
-      ? lastTicker.isUp
-      : +ticker.last > +lastTicker.last
+  if (!lastTicker) return true
+  return +nextLast === +lastTicker.last
+    ? Boolean(lastTicker.isUp)
+    : +nextLast > +lastTicker.last
+}
 
+const notifyLivePrice = (instId: string, rawLast: string) => {
+  if (livePriceListeners.size === 0) return
+  const last = Number(rawLast)
+  if (Number.isFinite(last) && last > 0) {
+    livePriceListeners.forEach((listener) => listener(instId, last))
+  }
+}
+
+/**
+ * Hot websocket path: records the raw ticker with zero `Intl.NumberFormat`
+ * calls or display-string allocations. While the tab is hidden or the display
+ * is asleep, millions of arriving ticks overwrite one map slot per symbol and
+ * allocate nothing for the UI until a visible animation frame flushes.
+ */
+export const ingestOkxRawTicker = (
+  instId: string,
+  raw: OkxTicker,
+  format: TickerFormatter,
+) => {
+  const isUp = computeIsUp(instId, raw.last)
+  pendingTickers.delete(instId)
+  pendingRawTickers.set(instId, { raw, isUp, format })
+  scheduleTickerFlush()
+  notifyLivePrice(instId, raw.last)
+}
+
+export const updateOkxTicker = (instId: string, ticker: OkxTickerFormatted) => {
+  ticker.isUp = computeIsUp(instId, ticker.last)
+  pendingRawTickers.delete(instId)
   pendingTickers.set(instId, ticker)
   scheduleTickerFlush()
-  schedulePercentUpdate(instId, Number(ticker.percent))
-
-  if (livePriceListeners.size > 0) {
-    const last = Number(ticker.last)
-    if (Number.isFinite(last) && last > 0) {
-      livePriceListeners.forEach((listener) => listener(instId, last))
-    }
+  if (ticker.percent !== '') {
+    const pct = Number(ticker.percent)
+    if (Number.isFinite(pct)) schedulePercentUpdate(instId, pct)
   }
+  notifyLivePrice(instId, ticker.last)
 }
 
 export const removeOkxTicker = (instId: string) => {
   tickers.delete(instId)
   pendingTickers.delete(instId)
+  pendingRawTickers.delete(instId)
   percent.delete(instId)
   pendingPercent.delete(instId)
   openInterest.delete(instId)
+  dirtyOpenInterest.delete(instId)
+
+  if (!pendingTickers.size && !pendingRawTickers.size && tickerFlushTimer) {
+    clearTimeout(tickerFlushTimer)
+    tickerFlushTimer = undefined
+  }
+  if (!pendingPercent.size && percentFlushTimer) {
+    clearTimeout(percentFlushTimer)
+    percentFlushTimer = undefined
+  }
+
   // Everything realtime about this symbol goes at once, so a symbol added back
   // later starts from nothing rather than from a five-minute-old buffer that
   // brackets a window it was not on the board for.

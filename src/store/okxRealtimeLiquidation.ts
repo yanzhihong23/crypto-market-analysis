@@ -18,6 +18,8 @@
  * every write through the persisted store is handed to localStorage.
  */
 
+import { scheduleUiFlush } from './uiFrameScheduler'
+
 /** The window liquidations are counted over, matching the price and OI moves. */
 export const LIQUIDATION_WINDOW_MS = 1000 * 60 * 5
 
@@ -50,9 +52,18 @@ const reads = new Map<string, LiquidationRead>()
 const expiryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const listeners = new Map<string, Set<Listener>>()
 const anyListeners = new Set<Listener>()
+const dirtyUi = new Set<string>()
 
 const ANY_FLUSH_MS = 250
 let anyFlushTimer: ReturnType<typeof setTimeout> | undefined
+
+const flushUi = () => {
+  const batch = [...dirtyUi]
+  dirtyUi.clear()
+  for (const instId of batch) {
+    listeners.get(instId)?.forEach((listener) => listener())
+  }
+}
 
 const scheduleAnyNotify = () => {
   if (anyFlushTimer) return
@@ -63,7 +74,8 @@ const scheduleAnyNotify = () => {
 }
 
 const notify = (instId: string) => {
-  listeners.get(instId)?.forEach((listener) => listener())
+  dirtyUi.add(instId)
+  scheduleUiFlush(flushUi)
   scheduleAnyNotify()
 }
 
@@ -189,5 +201,7 @@ export const removeOkxLiquidation = (instId: string) => {
   expiryTimers.delete(instId)
   events.delete(instId)
   reads.delete(instId)
-  notify(instId)
+  dirtyUi.delete(instId)
+  listeners.get(instId)?.forEach((listener) => listener())
+  scheduleAnyNotify()
 }

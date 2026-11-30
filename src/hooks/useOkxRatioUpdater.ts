@@ -6,9 +6,9 @@ import { baselineOf, deviationFrom } from '../utils/signals'
 
 export default function useOkxRatioUpdater() {
   const setRatio = useTickerStore((state) => state.setRatio)
-  const instIds = useTickerStore((state) => state.instIds)
 
   const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
+  const mountedRef = useRef(true)
   const updateAllRatioRef = useRef<() => Promise<void>>(async () => {})
 
   const updateRatioByInstId = useCallback(
@@ -42,13 +42,15 @@ export default function useOkxRatioUpdater() {
 
   const updateAllRatio = useCallback(async () => {
     try {
-      for (const instId of instIds) {
+      for (const instId of useTickerStore.getState().instIds) {
+        if (!mountedRef.current) return
         await updateRatioByInstId(instId)
       }
     } catch (error) {
       console.error('Failed to fetch ratio:', error)
     }
 
+    if (!mountedRef.current) return
     if (timerRef.current) {
       clearTimeout(timerRef.current)
     }
@@ -59,14 +61,16 @@ export default function useOkxRatioUpdater() {
       },
       1000 * 60 * 5,
     ) // 5 minutes
-  }, [instIds, updateRatioByInstId])
+  }, [updateRatioByInstId])
 
   updateAllRatioRef.current = updateAllRatio
 
   useEffect(() => {
+    mountedRef.current = true
     void updateAllRatioRef.current()
 
     return () => {
+      mountedRef.current = false
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }

@@ -1,9 +1,13 @@
 import { AppBar, Box, Divider, Stack, Toolbar, Typography } from '@mui/material'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { format } from 'date-fns'
 
 import Logo from '../assets/logo.svg?react'
 import { numericFont } from '../fonts'
+import {
+  isDocumentVisible,
+  onVisibilityChange,
+} from '../store/uiFrameScheduler'
 
 import NavMenu from './NavMenu'
 import MobileNavMenu from './MobileNavMenu'
@@ -12,16 +16,61 @@ import AlertBell from './AlertBell'
 import ColorSchemeToggle from './ColorSchemeToggle'
 import LanguageToggle from './LanguageToggle'
 
-export default function TopBar() {
-  const [time, setTime] = useState('')
+/**
+ * Isolated so the one-second tick never re-renders the whole TopBar (including
+ * NavMenu, FeedStatus, and AlertBell's 50-entry drawer), and paused while the
+ * tab is hidden so background tabs do zero clock renders.
+ */
+const TopBarClock = memo(function TopBarClock() {
+  const [time, setTime] = useState(() => format(new Date(), 'HH:mm:ss'))
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTime(format(new Date(), 'HH:mm:ss'))
-    }, 1000)
-    return () => clearInterval(interval)
+    let interval: ReturnType<typeof setInterval> | null = null
+
+    const sync = () => setTime(format(new Date(), 'HH:mm:ss'))
+    const start = () => {
+      if (interval !== null) return
+      sync()
+      interval = setInterval(sync, 1000)
+    }
+    const stop = () => {
+      if (interval !== null) {
+        clearInterval(interval)
+        interval = null
+      }
+    }
+
+    if (isDocumentVisible()) start()
+    const unsubscribe = onVisibilityChange((visible) => {
+      if (visible) start()
+      else stop()
+    })
+
+    return () => {
+      unsubscribe()
+      stop()
+    }
   }, [])
 
+  return (
+    <Typography
+      sx={[
+        {
+          fontSize: 13,
+          color: 'text.secondary',
+          // A phone already prints the time an inch above this one, and
+          // the row needs the width more than it needs to repeat it.
+          display: { xs: 'none', sm: 'block' },
+        },
+        ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
+      ]}
+    >
+      {time}
+    </Typography>
+  )
+})
+
+export default function TopBar() {
   return (
     <AppBar
       position="static"
@@ -90,20 +139,7 @@ export default function TopBar() {
         >
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
             <FeedStatus />
-            <Typography
-              sx={[
-                {
-                  fontSize: 13,
-                  color: 'text.secondary',
-                  // A phone already prints the time an inch above this one, and
-                  // the row needs the width more than it needs to repeat it.
-                  display: { xs: 'none', sm: 'block' },
-                },
-                ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
-              ]}
-            >
-              {time}
-            </Typography>
+            <TopBarClock />
           </Stack>
 
           {/* Below `sm` the clock is gone and the dot can be too, which would

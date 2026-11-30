@@ -4,6 +4,12 @@ import { useMessages } from '../i18n'
 import type { Backdrop } from '../utils/backdrop'
 
 import useOkxTicker from './useOkxTicker'
+import {
+  useBenchmarkDaily,
+  useDailyOiPercentile,
+  useDailyStats,
+  useFundingCarry,
+} from './useTickerField'
 
 /**
  * The medium-term state of one instrument, kept current.
@@ -22,17 +28,17 @@ export default function useOkxBackdrop(instId: string): Backdrop {
   const t = useMessages()
 
   useOkxTicker(instId)
-  useTickerStore((state) => state.dailyStats[instId])
+  useDailyStats(instId)
   // Written on the same pass as the stats above, so it needs no subscription of
   // its own — it has one anyway, because sharing a write is the updater's
   // arrangement rather than this file's, and a later split should not silently
   // stop the screen updating.
-  useTickerStore((state) => state.dailyOiPercentile[instId])
+  useDailyOiPercentile(instId)
   // This one genuinely arrives on a different poller.
-  useTickerStore((state) => state.fundingCarry[instId])
+  useFundingCarry(instId)
   // And this one is not keyed by instrument at all: it is the market the
   // symbol is being measured against, so every card watches the same value.
-  useTickerStore((state) => state.benchmarkDaily)
+  useBenchmarkDaily()
   useTickerStore((state) => state.symbolGroup[instId])
   useTickerStore((state) => state.groups)
 
