@@ -17,6 +17,8 @@ import type { LabelProps, TickItem } from 'recharts'
 
 import { useMessages } from '../i18n'
 
+import ChartTooltipCard, { type ChartTooltipItem } from './ChartTooltip'
+
 /**
  * Same gate as `TickerContainer`: true hover with a mouse / trackpad — not a
  * finger that leaves sticky :hover while the dialog scrolls.
@@ -178,7 +180,7 @@ export default function BaseAreaChart({
         // axis reserves its own height. Charts that pass no `label` were each
         // holding thirty empty pixels under their ticks, which on a dialog
         // stacking four of them read as the sections having drifted apart.
-        margin={{ top: 10, right: 10, left: 5, bottom: label ? 30 : 4 }}
+        margin={{ top: 10, right: 10, left: 0, bottom: label ? 30 : 4 }}
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -203,10 +205,10 @@ export default function BaseAreaChart({
           tickFormatter={yDataFormatter}
           stroke={axisColor}
           tick={tickStyle}
-          // Wider than the 60px default, which cut the leading digit off any
-          // tick as long as a sub-cent price: `0.002175` is eight characters
-          // and every small cap on the board quotes at that scale.
-          width={76}
+          // Measure the rendered tick labels instead of reserving a fixed slot
+          // wide enough for an 8-digit sub-cent price on every chart, which
+          // left 40–55px of empty margin beside short scales like `34k` or `3.15`.
+          width="auto"
         />
         {/* Hidden scale: bars sit in the bottom quarter so they never crowd the
             price stroke. Four times the peak keeps that ratio without a second
@@ -223,46 +225,69 @@ export default function BaseAreaChart({
         <Tooltip
           // Fine pointer: hover. Touch: tap to inspect — scroll never arms it.
           trigger={finePointer ? 'hover' : 'click'}
-          labelFormatter={
-            labelFormatter
-              ? (label) => labelFormatter(Number(label))
-              : undefined
-          }
-          // Left to itself the tooltip prints the number as it came off the
-          // wire, and a figure the exchange computed in floating point reads
-          // as `31872.945100000143`.
-          formatter={(value, name) => {
-            const n = Number(value)
-            if (volumeKey && name === volumeKey) {
-              return [volumeFormatter ? volumeFormatter(n) : n, t.chart.volume]
+          // Instant cursor tracking: Recharts' 400ms default tween makes
+          // three synced charts feel sluggish as the pointer moves across them.
+          isAnimationActive={false}
+          offset={14}
+          cursor={{
+            stroke: theme.vars.palette.surface.marker,
+            strokeWidth: 1,
+            strokeDasharray: '3 3',
+          }}
+          wrapperStyle={{ outline: 'none', zIndex: 10 }}
+          content={({ active, payload, label: rawLabel }) => {
+            if (!active || !payload?.length) return null
+            const title =
+              rawLabel === undefined
+                ? undefined
+                : labelFormatter
+                  ? labelFormatter(Number(rawLabel))
+                  : String(rawLabel)
+
+            // Keep the primary series above volume regardless of SVG paint
+            // order (Bar sits before Area so the price line draws on top).
+            const ordered = [...payload].sort((a, b) => {
+              const aIsVol = Boolean(volumeKey && a.dataKey === volumeKey)
+              const bIsVol = Boolean(volumeKey && b.dataKey === volumeKey)
+              return Number(aIsVol) - Number(bIsVol)
+            })
+
+            const items: ChartTooltipItem[] = []
+            for (const entry of ordered) {
+              const rawVal = entry.value
+              if (rawVal === undefined || rawVal === null) continue
+              const n = Number(rawVal)
+              const isVolume = Boolean(volumeKey && entry.dataKey === volumeKey)
+              if (isVolume) {
+                items.push({
+                  key: String(entry.dataKey ?? 'volume'),
+                  label: t.chart.volume,
+                  value: volumeFormatter ? volumeFormatter(n) : String(rawVal),
+                  color: volumeColor,
+                  shape: 'bar',
+                  secondary: true,
+                })
+              } else {
+                items.push({
+                  key: String(entry.dataKey ?? yKey),
+                  label:
+                    valueName ??
+                    (volumeKey ? t.chart.price : String(entry.name ?? yKey)),
+                  value: valueFormatter ? valueFormatter(n) : String(rawVal),
+                  color,
+                  shape: 'dot',
+                })
+              }
             }
-            return [
-              valueFormatter ? valueFormatter(n) : n,
-              valueName ?? (volumeKey ? t.chart.price : name),
-            ]
+
+            return (
+              <ChartTooltipCard
+                title={title}
+                items={items}
+                compact={compactTooltip}
+              />
+            )
           }}
-          wrapperStyle={{ border: 'none' }}
-          contentStyle={{
-            border: `1px solid ${theme.vars.palette.surface.border}`,
-            borderRadius: compactTooltip ? 6 : 8,
-            background: theme.vars.palette.background.paper,
-            color: theme.vars.palette.text.primary,
-            ...(compactTooltip && {
-              fontSize: 11,
-              lineHeight: 1.3,
-              padding: '6px 8px',
-            }),
-          }}
-          labelStyle={
-            compactTooltip
-              ? { fontSize: 11, marginBottom: 2, lineHeight: 1.3 }
-              : undefined
-          }
-          itemStyle={
-            compactTooltip
-              ? { fontSize: 11, padding: '1px 0', lineHeight: 1.3 }
-              : undefined
-          }
         />
         {/* Declared before the area so the stroke crosses over it. */}
         {referenceY !== undefined && (
@@ -306,6 +331,12 @@ export default function BaseAreaChart({
           stroke={color}
           fillOpacity={1}
           fill={`url(#${gradientId})`}
+          activeDot={{
+            r: 3.5,
+            strokeWidth: 1.5,
+            stroke: theme.vars.palette.background.paper,
+            fill: color,
+          }}
           label={renderLabel}
           isAnimationActive={!volumeKey}
         />

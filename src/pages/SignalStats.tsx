@@ -45,6 +45,7 @@ import {
   YAxis,
 } from 'recharts'
 
+import ChartTooltipCard from '../components/ChartTooltip'
 import { numericFont } from '../fonts'
 import { backfillJournalOutcomes } from '../hooks/useOkxJournalBackfill'
 import { useMessages } from '../i18n'
@@ -702,10 +703,32 @@ export default function SignalStats() {
                       strokeDasharray="4 4"
                     />
                     <RechartsTooltip
-                      formatter={(value: unknown) => [
-                        `${Number(value).toFixed(1)}%`,
-                        t.signalLab.colCont,
-                      ]}
+                      isAnimationActive={false}
+                      cursor={{
+                        fill: theme.vars.palette.surface.subtle,
+                        fillOpacity: 0.6,
+                      }}
+                      wrapperStyle={{ outline: 'none' }}
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload?.length) return null
+                        const val = Number(payload[0]?.value)
+                        return (
+                          <ChartTooltipCard
+                            title={
+                              label !== undefined ? String(label) : undefined
+                            }
+                            items={[
+                              {
+                                key: 'continuation',
+                                label: t.signalLab.colCont,
+                                value: `${val.toFixed(1)}%`,
+                                color: val >= 50 ? upColor : downColor,
+                                shape: 'bar',
+                              },
+                            ]}
+                          />
+                        )
+                      }}
                     />
                     <Bar
                       dataKey="continuation"
@@ -752,10 +775,40 @@ export default function SignalStats() {
                       tickLine={false}
                     />
                     <RechartsTooltip
-                      formatter={(value: unknown) => [
-                        Number(value),
-                        t.signalLab.chartSamples,
-                      ]}
+                      isAnimationActive={false}
+                      cursor={{
+                        fill: theme.vars.palette.surface.subtle,
+                        fillOpacity: 0.6,
+                      }}
+                      wrapperStyle={{ outline: 'none' }}
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload?.length) return null
+                        const entry = payload[0]
+                        const bucket = entry?.payload as
+                          { min: number; max: number } | undefined
+                        const barColor =
+                          bucket && bucket.min >= 0
+                            ? upColor
+                            : bucket && bucket.max <= 0
+                              ? downColor
+                              : signalColor
+                        return (
+                          <ChartTooltipCard
+                            title={
+                              label !== undefined ? String(label) : undefined
+                            }
+                            items={[
+                              {
+                                key: 'count',
+                                label: t.signalLab.chartSamples,
+                                value: String(Number(entry?.value)),
+                                color: barColor,
+                                shape: 'bar',
+                              },
+                            ]}
+                          />
+                        )
+                      }}
                     />
                     <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38}>
                       {report.distribution.map((bucket) => (
