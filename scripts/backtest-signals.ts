@@ -17,6 +17,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import {
+  adjustOpenInterestForSplits,
+  extractCompletedSplits,
+  type OkxCorporateActionEvent,
+} from '../src/utils/corporateActions'
 import { en } from '../src/i18n/en'
 import { zh } from '../src/i18n/zh'
 import type { OkxKline } from '../src/types/okx'
@@ -120,6 +125,7 @@ async function fetchPaginatedCandles(
       instId,
       bar,
       limit: 300,
+      adjust: 'forward',
     }
     if (after) params.after = after
     const batch = await okxGet<OkxKline[]>(endpoint, params)
@@ -182,7 +188,7 @@ async function fetchSymbolHistory(
     [],
   )
   await sleep(250)
-  const oi5m = await safeGet(
+  const rawOi5m = await safeGet(
     () =>
       okxGet<Array<[string, string, string, string]>>(
         '/rubik/stat/contracts/open-interest-history',
@@ -191,7 +197,7 @@ async function fetchSymbolHistory(
     [],
   )
   await sleep(250)
-  const oi1d = await safeGet(
+  const rawOi1d = await safeGet(
     () =>
       okxGet<Array<[string, string, string, string]>>(
         '/rubik/stat/contracts/open-interest-history',
@@ -199,6 +205,18 @@ async function fetchSymbolHistory(
       ),
     [],
   )
+  await sleep(1200)
+  const caPages = await safeGet(
+    () =>
+      okxGet<Array<{ events?: OkxCorporateActionEvent[] }>>(
+        '/public/corporate-actions',
+        { instId },
+      ),
+    [],
+  )
+  const splits = extractCompletedSplits(caPages[0]?.events)
+  const oi5m = adjustOpenInterestForSplits(rawOi5m, '5m', splits)
+  const oi1d = adjustOpenInterestForSplits(rawOi1d, '1D', splits)
   await sleep(250)
   const taker5m = await safeGet(
     () =>

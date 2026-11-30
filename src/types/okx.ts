@@ -201,6 +201,8 @@ export interface OkxFundingRate {
 export interface OkxInstrument {
   instType: string
   instId: string
+  /** OKX asset class: `'1'` crypto, `'3'` equity/stock perps, `'4'` commodities. */
+  instCategory?: string
   baseCcy: string
   quoteCcy: string
   settleCcy: string

@@ -645,7 +645,7 @@ export const useTickerStore = create<TickerStore>()(
        * subtracts two of those and put `NaN%` on the dialog for anybody whose
        * daily stats had been written an hour earlier by the build before it.
        */
-      version: 1,
+      version: 2,
       /**
        * For version steps from here on. It cannot repair what is already saved,
        * and it is worth being precise about why: zustand only migrates when the
@@ -653,11 +653,21 @@ export const useTickerStore = create<TickerStore>()(
        * this option existed carries none. Those load as-is and are then written
        * back stamped with the current version, so a migration keyed on the step
        * they actually came from can never run for them.
+       *
+       * v2 drops cached dailyStats and dailyOiPercentile so stock perpetuals
+       * that experienced a split (e.g. SNDK 1-for-8) recompute immediately
+       * from forward-adjusted candles and split-adjusted OI history.
        */
       migrate: (persisted, version) => {
         const state = persisted as TickerStore
-        if (version >= 1) return state
-        return { ...state, dailyStats: {}, dailyStatsAt: {} }
+        if (version >= 2) return state
+        return {
+          ...state,
+          dailyStats: {},
+          dailyStatsAt: {},
+          dailyStatsOpenTime: {},
+          dailyOiPercentile: {},
+        }
       },
       /**
        * Which is why the shape check lives here instead, where it runs on every

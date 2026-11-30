@@ -1,6 +1,77 @@
 import { OkxInstrument, OkxKline, Period } from '../types/okx'
+import { FetchLimiter } from '../utils/FetchLimit'
+import {
+  adjustOpenInterestForSplits,
+  extractCompletedSplits,
+  type OkxCorporateActionEvent,
+  type SplitAdjustment,
+} from '../utils/corporateActions'
 
 import { okxGet, okxProxyGet } from './util'
+
+const EQUITY_INST_CATEGORY = '3'
+const SPLIT_CACHE_TTL_MS = 1000 * 60 * 60 * 6
+// `/public/corporate-actions` carries a tighter rate limit than `/market/candles`
+// (rapid consecutive requests return 50011), so pace per-symbol lookups safely.
+const CORPORATE_ACTIONS_INTERVAL_MS = 1200
+
+interface CorporateActionsPage {
+  events?: OkxCorporateActionEvent[]
+}
+
+/**
+ * Known equity/stock perpetuals populated once `/public/instruments` lands.
+ * Keeps corporate-action lookups off crypto and commodity contracts altogether.
+ */
+let equityInstIds: Set<string> | null = null
+const splitCache = new Map<
+  string,
+  { splits: SplitAdjustment[]; fetchedAt: number }
+>()
+const splitInFlight = new Map<string, Promise<SplitAdjustment[]>>()
+const corporateActionsLimiter = new FetchLimiter(
+  (instId: string) => okxGet('/public/corporate-actions', { instId }),
+  CORPORATE_ACTIONS_INTERVAL_MS,
+)
+
+/**
+ * Completed stock splits for one instrument, cached in memory for six hours.
+ * Returns an empty list for non-equity contracts or if the endpoint is
+ * temporarily unavailable, so open-interest callers never fail on its account.
+ */
+export async function fetchOkxSplits(
+  instId: string,
+): Promise<SplitAdjustment[]> {
+  if (equityInstIds !== null && !equityInstIds.has(instId)) {
+    return []
+  }
+
+  const cached = splitCache.get(instId)
+  if (cached && Date.now() - cached.fetchedAt < SPLIT_CACHE_TTL_MS) {
+    return cached.splits
+  }
+
+  const pending = splitInFlight.get(instId)
+  if (pending) return pending
+
+  const request = (async () => {
+    try {
+      const data = (await corporateActionsLimiter.fetchWithLimit(instId)) as
+        CorporateActionsPage[] | undefined
+      if (!Array.isArray(data)) return []
+      const splits = extractCompletedSplits(data[0]?.events)
+      splitCache.set(instId, { splits, fetchedAt: Date.now() })
+      return splits
+    } catch {
+      return []
+    } finally {
+      splitInFlight.delete(instId)
+    }
+  })()
+
+  splitInFlight.set(instId, request)
+  return request
+}
 
 /** The three sample sizes every rubik statistics endpoint is cut to. */
 export type RubikPeriod = '5m' | '1H' | '1D'
@@ -130,7 +201,7 @@ export type OkxOpenInterestHistoryRow = [
  * The endpoint caps at 100 rows whatever is asked for, so a window longer than
  * 100 bars of the requested period has to be asked for at a coarser one.
  */
-export const fetchOkxOpenInterestHistory = ({
+export const fetchOkxOpenInterestHistory = async ({
   instId,
   period = '1H',
   limit = 100,
@@ -138,18 +209,42 @@ export const fetchOkxOpenInterestHistory = ({
   instId: string
   period?: RubikPeriod
   limit?: number
-}): Promise<OkxOpenInterestHistoryRow[]> =>
-  okxProxyGet('/rubik/stat/contracts/open-interest-history', {
-    instId,
-    period,
-    limit,
-  })
+}): Promise<OkxOpenInterestHistoryRow[]> => {
+  const [rows, splits] = await Promise.all([
+    okxProxyGet<OkxOpenInterestHistoryRow[]>(
+      '/rubik/stat/contracts/open-interest-history',
+      {
+        instId,
+        period,
+        limit,
+      },
+    ),
+    fetchOkxSplits(instId),
+  ])
+  if (!Array.isArray(rows) || !splits.length) return rows
+  return adjustOpenInterestForSplits(rows, period, splits)
+}
 
-export const fetchOkxInstruments = (): Promise<OkxInstrument[]> =>
-  okxGet('/public/instruments', { instType: 'SWAP' })
+export const fetchOkxInstruments = async (): Promise<OkxInstrument[]> => {
+  const instruments = (await okxGet('/public/instruments', {
+    instType: 'SWAP',
+  })) as OkxInstrument[]
+  if (Array.isArray(instruments)) {
+    equityInstIds = new Set(
+      instruments
+        .filter((inst) => inst.instCategory === EQUITY_INST_CATEGORY)
+        .map((inst) => inst.instId),
+    )
+  }
+  return instruments
+}
 
 /**
  * Candles, newest first, the newest of them still forming.
+ *
+ * Always requested with `adjust=forward` so stock perpetuals stay continuous
+ * across stock splits (pre-split OHLC divided by split ratio, coin volume
+ * scaled up proportionally). Non-equity contracts ignore the flag cleanly.
  *
  * No session cut. It used to take an `openTime` and paginate from that
  * session's open, which made the series a different length at every hour of the
@@ -174,6 +269,7 @@ export const fetchOkxKlines = ({
     instId,
     bar: period,
     limit,
+    adjust: 'forward',
     ...(after ? { after } : {}),
     ...(before ? { before } : {}),
   })
@@ -196,6 +292,7 @@ export const fetchOkxHistoryKlines = ({
     instId,
     bar: period,
     limit,
+    adjust: 'forward',
     ...(after ? { after } : {}),
     ...(before ? { before } : {}),
   })
