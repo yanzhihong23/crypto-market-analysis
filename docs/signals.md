@@ -29,9 +29,11 @@ second. One threshold would either scream on one or never fire on the other.
 - **Readings that measure a change also carry an absolute floor.** A symbol that
   has barely moved for hours has a sigma small enough that one tick clears three
   of them. The floor is in whatever unit the change is quoted in.
-- **Three readings use a fixed band instead of a baseline**, and each earns it by
-  being a normalised quantity with a real zero: the basis, the liquidated share,
-  and the compression test (which uses two of them). They are marked below.
+- **Two readings use a fixed band instead of a baseline**, and each earns it by
+  being a normalised quantity with a real zero: the liquidated share and the
+  compression test (which uses two of them). Basis uses a rolling 30m baseline
+  between 0.15% and 0.50%, with a hard extreme cap at ≥0.50%. They are marked
+  below.
 
 ## The ring
 
@@ -66,27 +68,30 @@ Two exceptions and one coupling guard:
   signal.
 - **Priority ranking, regime headlines, tiering & escalation cooldown.**
   Structural readings (`liquidation`, `range-break`) rank ahead of routine sigma
-  deviations; directional combinations classify into regimes (squeeze cascade,
-  confirmed breakout, absorption reversal, trend thrust, crowded squeeze);
-  3-family convergence, liquidations, major flow-confirmed breakouts, or
-  high-conviction backdrop confluence elevate a ring to `high` tier. Alerts can
-  break through the 30m per-symbol cooldown on real escalations (tier upgrade,
-  2→3 families, new liquidation/range-break, or direction flip) after a 60s
-  anti-flap floor, and track realized +5m/+15m/+1h outcomes.
+  deviations; directional combinations classify into regimes (liquidation climax
+  with snapback warning, confirmed breakout, absorption reversal, trend thrust,
+  crowded squeeze); 3-family convergence, liquidations, major flow-confirmed
+  breakouts, or structural backdrop confluence (`daily-coil` / `range-position`
+  paired with `price + flow`) elevate a ring to `high` tier (`oi-percentile` and
+  `funding-carry` no longer upgrade routine 2-family rings on their own). Inside
+  the 30m per-symbol cooldown, at most **one** escalation is allowed: 2m floor
+  for brand-new `liquidation`/`range-break`, and 10m floor for routine tier/
+  family upgrades or substantiated price/liquidation direction flips. Realized
+  +5m/+15m/+1h/+4h outcomes and MFE/MAE are tracked automatically.
 
 ## The readings
 
 ### Price — what the quote did
 
-| Signal        | Fires when                                                                                                            | Source                                         |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `momentum`    | The 5m move is ≥3σ from this instrument's own 5m moves **and** ≥0.3%                                                  | Live tick buffer; baseline from 100×5m candles |
-| `volatility`  | The last closed bar's range is ≥3σ above normal **and** ≥1.5× the mean range                                          | Rolling 25h of 15m candles                     |
-| `compression` | The last 2h ranged quieter than 90% of the 2h stretches in the series **and** ≤0.8× the middle stretch — _fixed band_ | 100×5m candles, uncut, closed only             |
-| `breakout`    | Price is at or through the 24h high or low, and the 24h range is ≥0.5% of price                                       | `tickers` feed                                 |
-| `range-break` | Price is through the high or low of the last 30 closed daily bars, or failing that the last 7                         | Daily candles; see the backdrop below          |
-| `rejection`   | A bar at least as wide as normal closed with ≥60% of its range as one wick                                            | Rolling 25h of 15m candles                     |
-| `strength`    | The move net of the board's median 5m move is ≥3σ **and** ≥0.3%, on a board of ≥8                                     | As `momentum`, minus the board median          |
+| Signal        | Fires when                                                                                                            | Source                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `momentum`    | The 5m move is ≥3σ from this instrument's own 5m moves **and** ≥0.3%                                                  | Live tick buffer (cold-start seeded from 5m bars); baseline from 100×5m candles  |
+| `volatility`  | Forming or latest closed bar range is ≥3σ (`log1p`) above normal **and** ≥1.5× the mean range                         | Rolling 25h of 15m candles (excluding current bar from baseline)                 |
+| `compression` | The last 2h ranged quieter than 90% of the 2h stretches in the series **and** ≤0.8× the middle stretch — _fixed band_ | 100×5m candles, uncut, closed only                                               |
+| `breakout`    | Price is at or through the 24h high or low, and the 24h range is ≥0.5% of price                                       | `tickers` feed                                                                   |
+| `range-break` | Price is through the high or low of the last 30 closed daily bars, or failing that the last 7                         | Daily candles; see the backdrop below                                            |
+| `rejection`   | A bar at least as wide as normal closed with ≥60% of its range as one wick                                            | Rolling 25h of 15m candles                                                       |
+| `strength`    | Move net of `beta × board median` is ≥3σ (residual σ) **and** ≥0.3%, on a board of ≥8                                 | As `momentum`, with rolling 5m BTC beta (falls back to beta=1 when uncorrelated) |
 
 `volatility` only ever reports an expansion, and `compression` only a
 contraction — they are separate functions rather than one signed test because a
@@ -102,12 +107,12 @@ family either way, so nothing about the ring turns on it.
 
 ### Flow — whether anyone was behind it
 
-| Signal          | Fires when                                                                             | Source                                                                        |
-| --------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `volume`        | Bar volume is ≥3σ above normal **and** ≥1.5× the mean                                  | Rolling 25h of 15m candles; the forming bar is extrapolated once ≥20% elapsed |
-| `taker`         | The buy/sell split of market orders is ≥3σ from its own history **and** at least 57/43 | `taker-volume-contract`, 100×5m bars, polled every 5m                         |
-| `open-interest` | The 5m open interest move is ≥3σ **and** ≥0.15%                                        | `open-interest` feed, 5m buffer                                               |
-| `liquidation`   | ≥0.05% of open interest was closed out by the exchange in 5m — _fixed band_            | `liquidation-orders` feed, 5m buffer                                          |
+| Signal          | Fires when                                                                                                 | Source                                                                             |
+| --------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `volume`        | Bar volume is ≥3σ (`log1p`) above normal **and** ≥1.5× mean (≥2.2× for raw forming bar before 20% elapsed) | Rolling 25h of 15m candles; raw ≥2.2× fires immediately, ≥20% elapsed extrapolates |
+| `taker`         | The buy/sell split of market orders is ≥3σ from its own history **and** at least 57/43                     | `taker-volume-contract`, 100×5m bars, polled every 5m                              |
+| `open-interest` | The 5m open interest move is ≥3σ **and** ≥0.15% (direction requires ≥0.15% 5m price move)                  | `open-interest` feed, 5m buffer (cold-start seeded from 5m history)                |
+| `liquidation`   | ≥0.05% of open interest was closed out by the exchange in 5m — _fixed band_                                | `liquidation-orders` feed, 5m buffer                                               |
 
 `volume` says how much changed hands; `taker` says which side was crossing the
 spread to make it happen. Before `taker` existed the side was being inferred
@@ -121,14 +126,14 @@ itself. Below the reporting band the guess stays.
 
 ### Positioning — what the book was holding
 
-| Signal          | Source group | Fires when                                                                          | Data                                                                  |
-| --------------- | ------------ | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `ratio`         | crowd        | The long/short account ratio is ≥3σ from its own recent range                       | `long-short-account-ratio` per coin, polled every 5m                  |
-| `divergence`    | crowd        | The gap between elite positions and the crowd's accounts is ≥3σ from its own normal | Two contract-level ratio series, paired by timestamp, polled every 5m |
-| `funding`       | funding      | The live funding rate is ≥3σ from its own settlement history                        | `funding-rate` feed; baseline from 100 settlements                    |
-| `funding-shift` | funding      | The rate has moved ≥3σ **and** ≥1‱ since it was last charged                        | As above                                                              |
-| `basis`         | basis        | The contract is ≥0.15% away from the spot index it settles against — _fixed band_   | `tickers` and `index-tickers` feeds                                   |
-| `spread`        | spread       | The book is quoting ≥3σ wider than usual **and** ≥1.5× its own mean                 | Best bid/ask off the `tickers` feed, 30m rolling buffer               |
+| Signal          | Source group | Fires when                                                                                        | Data                                                                  |
+| --------------- | ------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `ratio`         | crowd        | The long/short account ratio is ≥3σ from its own recent range                                     | `long-short-account-ratio` per coin, polled every 5m                  |
+| `divergence`    | crowd        | The gap between elite positions and the crowd's accounts is ≥3σ from its own normal               | Two contract-level ratio series, paired by timestamp, polled every 5m |
+| `funding`       | funding      | The live funding rate is ≥3σ from its own settlement history                                      | `funding-rate` feed; baseline from 100 settlements                    |
+| `funding-shift` | funding      | The rate has moved ≥3σ **and** ≥1‱ since it was last charged                                      | As above                                                              |
+| `basis`         | basis        | ≥0.50% from spot index outright; or 0.15%–0.50% and ≥3σ **and** ≥0.08% away from its own 30m mean | `tickers` and `index-tickers` feeds, 30m rolling buffer               |
+| `spread`        | spread       | The book is quoting ≥3σ wider than usual **and** ≥1.5× its own mean                               | Best bid/ask off the `tickers` feed, 30m rolling buffer               |
 
 The divergence is a difference of logs, because these are ratios: a crowd at 2.0
 against elites at 1.0 is the same disagreement as 1.0 against 0.5, and only in
