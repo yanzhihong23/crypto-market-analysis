@@ -100,8 +100,8 @@ export default function Market() {
       }
 
       ws.onerror = (error) => {
-        console.error('Binance WebSocket error:', error)
         if (!isCurrent()) return
+        console.error('Binance WebSocket error:', error)
         ws.close()
       }
 
@@ -134,7 +134,18 @@ export default function Market() {
       if (reconnectTimer) clearTimeout(reconnectTimer)
       const ws = socket
       socket = null
-      ws?.close()
+      if (ws) {
+        if (ws.readyState === WebSocket.CONNECTING) {
+          // Defer closing until handshake finishes to avoid Chrome's StrictMode
+          // "closed before the connection is established" warning & error event.
+          ws.onopen = () => ws.close()
+          ws.onerror = null
+          ws.onclose = null
+          ws.onmessage = null
+        } else {
+          ws.close()
+        }
+      }
       clearBinanceRealtimeTickers()
       resetFeed('binance')
     }

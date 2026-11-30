@@ -333,8 +333,8 @@ export const useOkxTickers = () => {
     }
 
     ws.onerror = (error) => {
-      console.error('WebSocket error:', error)
       if (!isCurrent()) return
+      console.error('WebSocket error:', error)
       clearPingTimer()
       ws.close()
     }
@@ -452,7 +452,16 @@ export const useOkxTickers = () => {
       clearPingTimer()
       const ws = wsRef.current
       wsRef.current = null
-      ws?.close()
+      if (ws) {
+        if (ws.readyState === WebSocket.CONNECTING) {
+          ws.onopen = () => ws.close()
+          ws.onerror = null
+          ws.onclose = null
+          ws.onmessage = null
+        } else {
+          ws.close()
+        }
+      }
       resetFeed('okx')
     }
   }, [watching])

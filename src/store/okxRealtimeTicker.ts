@@ -82,11 +82,21 @@ export const getEmptyTicker = (instId: string): OkxTickerFormatted => ({
   open: '',
 })
 
-export const subscribeOkxTicker = (instId: string, listener: Listener) =>
-  subscribeByInstId(tickerListeners, instId, listener)
+export const subscribeOkxTicker = (instId: string, listener: Listener) => {
+  const unsub = subscribeByInstId(tickerListeners, instId, listener)
+  if (pendingRawTickers.size || pendingTickers.size) {
+    scheduleUiFlush(flushTickers)
+  }
+  return unsub
+}
 
-export const subscribeOkxPercent = (instId: string, listener: Listener) =>
-  subscribeByInstId(percentListeners, instId, listener)
+export const subscribeOkxPercent = (instId: string, listener: Listener) => {
+  const unsub = subscribeByInstId(percentListeners, instId, listener)
+  if (pendingRawTickers.size || pendingTickers.size) {
+    scheduleUiFlush(flushTickers)
+  }
+  return unsub
+}
 
 export const subscribeOkxOpenInterest = (instId: string, listener: Listener) =>
   subscribeByInstId(openInterestListeners, instId, listener)
@@ -240,12 +250,24 @@ const flushTickers = () => {
   }
 }
 
+const hasUiTickerSubscribers = () =>
+  tickerListeners.size > 0 || percentListeners.size > 0
+
 /**
- * The interval says how often at most; visibility + frame say whether at all.
- * While hidden, no timer is armed and `flushTickers` simply waits in the shared
- * visibility scheduler until the tab returns to the foreground.
+ * The interval says how often at most; visibility + frame + mounted UI
+ * subscribers say whether at all. While hidden or while the user is on another
+ * route (e.g. `/binance` or `/signals`), no timer or `Intl` formatting runs —
+ * `pendingRawTickers` keeps `getOkxLatestTicker` fresh for alerts and flushes
+ * immediately when cards mount again.
  */
 const scheduleTickerFlush = () => {
+  if (!hasUiTickerSubscribers()) {
+    if (tickerFlushTimer) {
+      clearTimeout(tickerFlushTimer)
+      tickerFlushTimer = undefined
+    }
+    return
+  }
   if (!isDocumentVisible()) {
     if (tickerFlushTimer) {
       clearTimeout(tickerFlushTimer)
@@ -257,7 +279,10 @@ const scheduleTickerFlush = () => {
   if (tickerFlushTimer) return
   tickerFlushTimer = setTimeout(() => {
     tickerFlushTimer = undefined
-    if (pendingRawTickers.size || pendingTickers.size) {
+    if (
+      hasUiTickerSubscribers() &&
+      (pendingRawTickers.size || pendingTickers.size)
+    ) {
       scheduleUiFlush(flushTickers)
     }
   }, TICKER_FLUSH_MS)
