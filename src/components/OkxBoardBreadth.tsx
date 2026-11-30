@@ -4,7 +4,7 @@ import { memo, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import {
   getOkxPercentOrNull,
-  subscribeOkxPercent,
+  subscribeOkxPercentBatch,
 } from '../store/okxRealtimeTicker'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
@@ -49,14 +49,10 @@ function useBoardBreadth(instIds: string[]): BreadthSnapshot {
 
   const subscribe = useCallback(
     (listener: () => void) => {
-      const unsubs = instIds.map((instId) =>
-        subscribeOkxPercent(instId, listener),
-      )
-      return () => {
-        unsubs.forEach((unsub) => unsub())
-      }
+      if (!instIds.length) return () => {}
+      return subscribeOkxPercentBatch(listener)
     },
-    [instIds],
+    [instIds.length],
   )
 
   const getSnapshot = useCallback(() => {

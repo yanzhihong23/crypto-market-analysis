@@ -38,6 +38,7 @@ export interface LiquidationRead {
 }
 
 type Listener = () => void
+type AnyListener = (instIds: readonly string[]) => void
 
 /** Oldest first, so appending is a push and expiring is a shift. */
 const events = new Map<string, Event[]>()
@@ -51,8 +52,9 @@ const reads = new Map<string, LiquidationRead>()
 
 const expiryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const listeners = new Map<string, Set<Listener>>()
-const anyListeners = new Set<Listener>()
+const anyListeners = new Set<AnyListener>()
 const dirtyUi = new Set<string>()
+const dirtyAny = new Set<string>()
 
 const ANY_FLUSH_MS = 250
 let anyFlushTimer: ReturnType<typeof setTimeout> | undefined
@@ -65,18 +67,21 @@ const flushUi = () => {
   }
 }
 
-const scheduleAnyNotify = () => {
+const scheduleAnyNotify = (instId: string) => {
+  dirtyAny.add(instId)
   if (anyFlushTimer) return
   anyFlushTimer = setTimeout(() => {
     anyFlushTimer = undefined
-    anyListeners.forEach((listener) => listener())
+    const batch = [...dirtyAny]
+    dirtyAny.clear()
+    anyListeners.forEach((listener) => listener(batch))
   }, ANY_FLUSH_MS)
 }
 
 const notify = (instId: string) => {
   dirtyUi.add(instId)
   scheduleUiFlush(flushUi)
-  scheduleAnyNotify()
+  scheduleAnyNotify(instId)
 }
 
 /**
@@ -188,7 +193,7 @@ export const subscribeOkxLiquidation = (instId: string, listener: Listener) => {
   }
 }
 
-export const subscribeOkxLiquidationAny = (listener: Listener) => {
+export const subscribeOkxLiquidationAny = (listener: AnyListener) => {
   anyListeners.add(listener)
   return () => {
     anyListeners.delete(listener)
@@ -202,6 +207,7 @@ export const removeOkxLiquidation = (instId: string) => {
   events.delete(instId)
   reads.delete(instId)
   dirtyUi.delete(instId)
+  dirtyAny.delete(instId)
   listeners.get(instId)?.forEach((listener) => listener())
-  scheduleAnyNotify()
+  scheduleAnyNotify(instId)
 }

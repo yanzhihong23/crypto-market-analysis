@@ -27,6 +27,7 @@ const percent = new Map<string, number>()
 const openInterest = new Map<string, string>()
 const tickerListeners = new Map<string, Set<Listener>>()
 const percentListeners = new Map<string, Set<Listener>>()
+const percentBatchListeners = new Set<Listener>()
 const openInterestListeners = new Map<string, Set<Listener>>()
 /**
  * Fires synchronously on every arriving websocket tick, bypassing the
@@ -98,6 +99,21 @@ export const subscribeOkxPercent = (instId: string, listener: Listener) => {
   return unsub
 }
 
+/**
+ * Whole-board percent notification, fired once per 3s batch commit instead of
+ * once per instrument — keeps `OkxBoardBreadth` and percent-sorted grids from
+ * re-sorting N times inside a single flush.
+ */
+export const subscribeOkxPercentBatch = (listener: Listener) => {
+  percentBatchListeners.add(listener)
+  if (pendingRawTickers.size || pendingTickers.size) {
+    scheduleUiFlush(flushTickers)
+  }
+  return () => {
+    percentBatchListeners.delete(listener)
+  }
+}
+
 export const subscribeOkxOpenInterest = (instId: string, listener: Listener) =>
   subscribeByInstId(openInterestListeners, instId, listener)
 
@@ -152,10 +168,21 @@ export const getOkxPercentSnapshot = (instId: string) =>
 export const getOkxPercentOrNull = (instId: string) =>
   percent.get(instId) ?? null
 
-export const setOkxPercent = (instId: string, value: number) => {
-  if (percent.get(instId) === value) return
+const notifyPercentBatch = () => {
+  percentBatchListeners.forEach((listener) => listener())
+}
+
+const applyOkxPercent = (instId: string, value: number): boolean => {
+  if (percent.get(instId) === value) return false
   percent.set(instId, value)
   notify(percentListeners, instId)
+  return true
+}
+
+export const setOkxPercent = (instId: string, value: number) => {
+  if (applyOkxPercent(instId, value)) {
+    notifyPercentBatch()
+  }
 }
 
 /**
@@ -175,9 +202,11 @@ const commitPercent = () => {
   if (!pendingPercent.size) return
   const flushing = [...pendingPercent]
   pendingPercent.clear()
+  let anyChanged = false
   for (const [instId, value] of flushing) {
-    setOkxPercent(instId, value)
+    if (applyOkxPercent(instId, value)) anyChanged = true
   }
+  if (anyChanged) notifyPercentBatch()
 }
 
 const flushPercent = () => {
@@ -251,7 +280,9 @@ const flushTickers = () => {
 }
 
 const hasUiTickerSubscribers = () =>
-  tickerListeners.size > 0 || percentListeners.size > 0
+  tickerListeners.size > 0 ||
+  percentListeners.size > 0 ||
+  percentBatchListeners.size > 0
 
 /**
  * The interval says how often at most; visibility + frame + mounted UI
@@ -340,11 +371,38 @@ export const updateOkxTicker = (instId: string, ticker: OkxTickerFormatted) => {
   notifyLivePrice(instId, ticker.last)
 }
 
+/**
+ * Recomputes all held tickers immediately when `openTime` or `instruments`
+ * changes so quiet symbols update their session change/diff without waiting
+ * for another websocket tick.
+ */
+export const reformatAllOkxTickers = (format: TickerFormatter) => {
+  for (const entry of pendingRawTickers.values()) {
+    entry.format = format
+  }
+
+  let anyPercentChanged = false
+  for (const [instId, current] of tickers) {
+    if (!current.last) continue
+    const formatted = format({ ticker: current })
+    formatted.isUp = current.isUp
+    tickers.set(instId, formatted)
+    notify(tickerListeners, instId)
+    const pct = Number(formatted.percent)
+    if (Number.isFinite(pct)) {
+      pendingPercent.delete(instId)
+      if (applyOkxPercent(instId, pct)) anyPercentChanged = true
+    }
+  }
+
+  if (anyPercentChanged) notifyPercentBatch()
+}
+
 export const removeOkxTicker = (instId: string, keepIndex = false) => {
   tickers.delete(instId)
   pendingTickers.delete(instId)
   pendingRawTickers.delete(instId)
-  percent.delete(instId)
+  const hadPercent = percent.delete(instId)
   pendingPercent.delete(instId)
   openInterest.delete(instId)
   dirtyOpenInterest.delete(instId)
@@ -367,5 +425,6 @@ export const removeOkxTicker = (instId: string, keepIndex = false) => {
   removeOkxLiquidation(instId)
   notify(tickerListeners, instId)
   notify(percentListeners, instId)
+  if (hadPercent) notifyPercentBatch()
   notify(openInterestListeners, instId)
 }

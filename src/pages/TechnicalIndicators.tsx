@@ -21,9 +21,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link as RouterLink } from 'react-router'
 
 import IndicatorDiagram from '../components/IndicatorDiagram'
-import { useLocale } from '../i18n'
 import {
-  INDICATORS,
+  useIndicatorsContent,
   type IndicatorsContent,
   type Indicator,
   type Category,
@@ -721,10 +720,7 @@ function MobileToc({
  * with principle, formula, parameters, usage, and a schematic diagram. Copy
  * lives in `i18n/indicators` so it stays out of the main message bundle.
  */
-export default function TechnicalIndicators() {
-  const locale = useLocale()
-  const content = INDICATORS[locale]
-
+function TechnicalIndicatorsView({ content }: { content: IndicatorsContent }) {
   const entries = [
     { id: content.path.id, label: content.path.label },
     { id: content.overview.id, label: content.overview.label },
@@ -961,4 +957,10 @@ export default function TechnicalIndicators() {
       </Box>
     </Box>
   )
+}
+
+export default function TechnicalIndicators() {
+  const content = useIndicatorsContent()
+  if (!content) return null
+  return <TechnicalIndicatorsView content={content} />
 }

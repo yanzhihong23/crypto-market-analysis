@@ -1,6 +1,5 @@
 import { Box, CircularProgress, Stack } from '@mui/material'
 import { useCallback, useEffect, useState } from 'react'
-import { useIntersectionObserver } from 'usehooks-ts'
 
 import type { FullTicker } from '../types'
 import BinanceTickerCard from '../components/BinanceTickerCard'
@@ -38,9 +37,23 @@ export default function Market() {
     count,
   )
 
-  const { isIntersecting, ref } = useIntersectionObserver({
-    threshold: 0.5,
-  })
+  const [sentinel, setSentinel] = useState<Element | null>(null)
+  const [isIntersecting, setIsIntersecting] = useState(false)
+
+  useEffect(() => {
+    if (!sentinel) {
+      setIsIntersecting(false)
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setIsIntersecting(Boolean(entries[0]?.isIntersecting))
+      },
+      { threshold: 0.5 },
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [sentinel])
 
   useBinanceSymbolUpdater()
   useBinanceRatioUpdater()
@@ -179,7 +192,7 @@ export default function Market() {
             p: 2,
           }}
         >
-          <CircularProgress size="24px" ref={ref} />
+          <CircularProgress size="24px" ref={setSentinel} />
         </Stack>
       )}
     </Box>

@@ -2,7 +2,7 @@ import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 import {
   getOkxPercentSnapshot,
-  subscribeOkxPercent,
+  subscribeOkxPercentBatch,
 } from '../store/okxRealtimeTicker'
 
 export default function useOkxTickerPercents(instIds: string[]) {
@@ -10,14 +10,10 @@ export default function useOkxTickerPercents(instIds: string[]) {
 
   const subscribe = useCallback(
     (listener: () => void) => {
-      const unsubs = instIds.map((instId) =>
-        subscribeOkxPercent(instId, listener),
-      )
-      return () => {
-        unsubs.forEach((unsub) => unsub())
-      }
+      if (!instIds.length) return () => {}
+      return subscribeOkxPercentBatch(listener)
     },
-    [instIds],
+    [instIds.length],
   )
 
   const getSnapshot = useCallback(() => {

@@ -3,6 +3,15 @@ import { describe, it } from 'node:test'
 
 import { FetchLimiter } from '../src/utils/FetchLimit'
 import {
+  getEmptyTicker,
+  getOkxPercentSnapshot,
+  getOkxTickerSnapshot,
+  reformatAllOkxTickers,
+  removeOkxTicker,
+  subscribeOkxPercentBatch,
+  updateOkxTicker,
+} from '../src/store/okxRealtimeTicker'
+import {
   getFeedStatus,
   getLastFeedMessage,
   markFeedMessage,
@@ -71,5 +80,72 @@ describe('useConnectionStore per-exchange isolation', () => {
     assert.equal(getLastFeedMessage('okx'), okxTs)
 
     resetFeed('okx')
+  })
+})
+
+describe('okxRealtimeTicker batch percent and reformatAllOkxTickers', () => {
+  it('reformats cached tickers immediately and fires percent batch once', async () => {
+    const idA = 'REFORMAT-A-USDT-SWAP'
+    const idB = 'REFORMAT-B-USDT-SWAP'
+    removeOkxTicker(idA)
+    removeOkxTicker(idB)
+
+    let batchCalls = 0
+    const unsub = subscribeOkxPercentBatch(() => {
+      batchCalls += 1
+    })
+
+    try {
+      updateOkxTicker(idA, {
+        ...getEmptyTicker(idA),
+        last: '110',
+        open24h: '100',
+        sodUtc0: '105',
+        percent: '10.00',
+        open: '100',
+      })
+      updateOkxTicker(idB, {
+        ...getEmptyTicker(idB),
+        last: '230',
+        open24h: '200',
+        sodUtc0: '200',
+        percent: '15.00',
+        open: '200',
+      })
+      // Second tick lower than 230 sets isUp = false on idB.
+      updateOkxTicker(idB, {
+        ...getEmptyTicker(idB),
+        last: '220',
+        open24h: '200',
+        sodUtc0: '210',
+        percent: '10.00',
+        open: '200',
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 180))
+
+      batchCalls = 0
+      reformatAllOkxTickers(({ ticker }) => {
+        const open = Number(ticker.sodUtc0)
+        const pct = (((Number(ticker.last) - open) / open) * 100).toFixed(2)
+        return {
+          ...getEmptyTicker(ticker.instId),
+          ...ticker,
+          open: ticker.sodUtc0,
+          percent: pct,
+        }
+      })
+
+      assert.equal(getOkxTickerSnapshot(idA)?.open, '105')
+      assert.equal(getOkxPercentSnapshot(idA), 4.76)
+      assert.equal(getOkxPercentSnapshot(idB), 4.76)
+      assert.equal(getOkxTickerSnapshot(idA)?.isUp, true)
+      assert.equal(getOkxTickerSnapshot(idB)?.isUp, false)
+      assert.equal(batchCalls, 1)
+    } finally {
+      unsub()
+      removeOkxTicker(idA)
+      removeOkxTicker(idB)
+    }
   })
 })

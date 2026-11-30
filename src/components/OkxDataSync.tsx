@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { memo, useEffect } from 'react'
 
 import useOkxInstrumentsUpdater from '../hooks/useOkxInstrumentsUpdater'
 import useOkxKlinesUpdater from '../hooks/useOkxKlinesUpdater'
@@ -19,10 +19,38 @@ import { settleWithConcurrency } from '../utils/settleWithConcurrency'
 /** Cap concurrent REST fills for one newly added symbol. */
 const ADD_REST_CONCURRENCY = 3
 
-export default function OkxDataSync() {
+const OkxInstrumentsRunner = memo(function OkxInstrumentsRunner() {
   useOkxInstrumentsUpdater()
-  const { add, remove } = useOkxTickers()
+  return null
+})
+
+const OkxKlinesRunner = memo(function OkxKlinesRunner() {
   useOkxKlinesUpdater()
+  return null
+})
+
+const OkxAlertsRunner = memo(function OkxAlertsRunner() {
+  useOkxAlerts()
+  return null
+})
+
+const OkxJournalBackfillRunner = memo(function OkxJournalBackfillRunner() {
+  useOkxJournalBackfill()
+  return null
+})
+
+const OkxPriceAlertsRunner = memo(function OkxPriceAlertsRunner() {
+  useOkxPriceAlerts()
+  return null
+})
+
+/**
+ * Holds the live websocket and the seven add-on-demand pollers that backfill a
+ * newly watched contract. Kept separate from klines/alerts/backfill so
+ * watchlist or session changes only re-run the runners that depend on them.
+ */
+const OkxFeedAndPollersRunner = memo(function OkxFeedAndPollersRunner() {
+  const { add, remove } = useOkxTickers()
   const { updateRatioByInstId } = useOkxRatioUpdater()
   const { updateTakerFlowByInstId } = useOkxTakerFlowUpdater()
   const { updateDivergenceByInstId } = useOkxDivergenceUpdater()
@@ -30,19 +58,10 @@ export default function OkxDataSync() {
   const { updateMomentumBaselineByInstId } = useOkxMomentumBaselineUpdater()
   const { updateDailyStatsByInstId } = useOkxDailyStatsUpdater()
   const { updateOpenInterestOpenByInstId } = useOkxOpenInterestUpdater()
-  useOkxAlerts()
-  useOkxJournalBackfill()
-  useOkxPriceAlerts()
 
   useEffect(() => {
     okxTickerActions.add = async (instId: string) => {
-      // WS subscribe returns once the message is sent (or no-ops if the socket
-      // is down — the next open resubscribes the whole watchlist).
       await add(instId)
-
-      // REST fills chips as each field lands (`common.missing` until then).
-      // Do not hold this action open for the whole suite: seven serial awaits
-      // left half-empty cards for a long stretch and queued rapid adds.
       void settleWithConcurrency(
         [
           () => updateRatioByInstId(instId),
@@ -74,4 +93,17 @@ export default function OkxDataSync() {
   ])
 
   return null
+})
+
+export default function OkxDataSync() {
+  return (
+    <>
+      <OkxInstrumentsRunner />
+      <OkxKlinesRunner />
+      <OkxFeedAndPollersRunner />
+      <OkxAlertsRunner />
+      <OkxJournalBackfillRunner />
+      <OkxPriceAlertsRunner />
+    </>
+  )
 }

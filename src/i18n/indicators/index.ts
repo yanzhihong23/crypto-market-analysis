@@ -1,24 +1,18 @@
-import type { Locale } from '../locale'
+import { createLocaleResourceHook } from '../useLocaleResource'
 
-import { indicatorsEn } from './en'
-import { indicatorsZh } from './zh'
 import type { IndicatorsContent } from './types'
 
 export type {
-  IndicatorsContent,
   Category,
-  Indicator,
   DiagramId,
-  SignalLine,
+  Indicator,
+  IndicatorsContent,
   MisreadItem,
-  CompareTable,
 } from './types'
 
-/**
- * Kept out of `Messages` on purpose — several pages of prose that only one
- * route reads, so it rides in that lazy chunk instead of the entry.
- */
-export const INDICATORS: Record<Locale, IndicatorsContent> = {
-  en: indicatorsEn,
-  zh: indicatorsZh,
-}
+export const useIndicatorsContent = createLocaleResourceHook<IndicatorsContent>(
+  {
+    en: () => import('./en').then((m) => m.indicatorsEn),
+    zh: () => import('./zh').then((m) => m.indicatorsZh),
+  },
+)

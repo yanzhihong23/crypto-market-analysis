@@ -20,17 +20,47 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
-import { useLocalStorage } from 'usehooks-ts'
 
-import { useLocale } from '../i18n'
 import {
-  DISCIPLINE,
+  useDisciplineContent,
   type Block,
   type DisciplineContent,
   type Section,
 } from '../i18n/discipline'
+
+function usePersistedChecklist(key: string) {
+  const [state, setState] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
+    } catch {
+      return {}
+    }
+  })
+
+  const setChecked = useCallback(
+    (
+      next:
+        | Record<string, boolean>
+        | ((prev: Record<string, boolean>) => Record<string, boolean>),
+    ) => {
+      setState((prev) => {
+        const value = typeof next === 'function' ? next(prev) : next
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value))
+        } catch {
+          // Ignore storage quota/privacy-mode errors.
+        }
+        return value
+      })
+    },
+    [key],
+  )
+
+  return [state, setChecked] as const
+}
 
 /**
  * The app bar is fixed at 64. Below `md` the section chips sit under it and
@@ -214,10 +244,7 @@ function Checklist({
   items: ({ id: string } & { label: string; text: string })[]
   content: DisciplineContent
 }) {
-  const [checked, setChecked] = useLocalStorage<Record<string, boolean>>(
-    'discipline-checklist',
-    {},
-  )
+  const [checked, setChecked] = usePersistedChecklist('discipline-checklist')
   const done = items.filter((item) => checked[item.id]).length
 
   return (
@@ -656,9 +683,7 @@ function MobileToc({
  * from as well — the page and the file cannot drift apart because there is
  * only one copy of them.
  */
-export default function TradingDiscipline() {
-  const locale = useLocale()
-  const content = DISCIPLINE[locale]
+function TradingDisciplineView({ content }: { content: DisciplineContent }) {
   const entries = content.sections.map((s) => ({ id: s.id, label: s.label }))
 
   const [activeId, setActiveId] = useState<string>(content.sections[0].id)
@@ -856,4 +881,10 @@ export default function TradingDiscipline() {
       </Box>
     </Box>
   )
+}
+
+export default function TradingDiscipline() {
+  const content = useDisciplineContent()
+  if (!content) return null
+  return <TradingDisciplineView content={content} />
 }

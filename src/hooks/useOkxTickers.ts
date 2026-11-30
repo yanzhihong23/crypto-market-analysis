@@ -14,6 +14,7 @@ import {
   getEmptyTicker,
   getOkxLatestTicker,
   ingestOkxRawTicker,
+  reformatAllOkxTickers,
   setOkxOpenInterest,
   setOkxPercent,
   updateOkxTicker,
@@ -145,9 +146,18 @@ export const useOkxTickers = () => {
   )
   const formatTickerRef = useRef(formatTicker)
   const setFundingRef = useRef(setFunding)
+  const firstFormatRef = useRef(true)
 
   formatTickerRef.current = formatTicker
   setFundingRef.current = setFunding
+
+  useEffect(() => {
+    if (firstFormatRef.current) {
+      firstFormatRef.current = false
+      return
+    }
+    reformatAllOkxTickers(formatTicker)
+  }, [formatTicker])
 
   const getWatchedSet = () => {
     const instIds = useWatchlistStore.getState().instIds

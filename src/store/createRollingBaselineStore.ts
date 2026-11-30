@@ -3,6 +3,7 @@ import { type Baseline, baselineOf, medianOf } from '../utils/signals'
 import { scheduleUiFlush } from './uiFrameScheduler'
 
 type Listener = () => void
+type AnyListener = (instIds: readonly string[]) => void
 
 interface Sample {
   ts: number
@@ -42,8 +43,9 @@ export function createRollingBaselineStore<TRead>({
   const baselineTicks = new Map<string, number>()
   const baselineCache = new Map<string, Baseline | null>()
   const listeners = new Map<string, Set<Listener>>()
-  const anyListeners = new Set<Listener>()
+  const anyListeners = new Set<AnyListener>()
   const dirtyUi = new Set<string>()
+  const dirtyAny = new Set<string>()
 
   let anyFlushTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -60,11 +62,14 @@ export function createRollingBaselineStore<TRead>({
     scheduleUiFlush(flushUi)
   }
 
-  const scheduleAnyNotify = () => {
+  const scheduleAnyNotify = (instId: string) => {
+    dirtyAny.add(instId)
     if (anyFlushTimer) return
     anyFlushTimer = setTimeout(() => {
       anyFlushTimer = undefined
-      anyListeners.forEach((listener) => listener())
+      const batch = [...dirtyAny]
+      dirtyAny.clear()
+      anyListeners.forEach((listener) => listener(batch))
     }, anyFlushMs)
   }
 
@@ -102,7 +107,7 @@ export function createRollingBaselineStore<TRead>({
     baselineCache.set(instId, baseline)
     reads.set(instId, toRead(current, baseline))
     scheduleUiNotify(instId)
-    scheduleAnyNotify()
+    scheduleAnyNotify(instId)
   }
 
   const recordSample = (instId: string, value: number, ts: number) => {
@@ -140,7 +145,7 @@ export function createRollingBaselineStore<TRead>({
     }
   }
 
-  const subscribeAny = (listener: Listener) => {
+  const subscribeAny = (listener: AnyListener) => {
     anyListeners.add(listener)
     return () => {
       anyListeners.delete(listener)
@@ -153,6 +158,7 @@ export function createRollingBaselineStore<TRead>({
     baselineTicks.delete(instId)
     baselineCache.delete(instId)
     dirtyUi.delete(instId)
+    dirtyAny.delete(instId)
     listeners.get(instId)?.forEach((listener) => listener())
   }
 

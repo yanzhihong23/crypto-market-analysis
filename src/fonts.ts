@@ -1,8 +1,7 @@
-// Self-hosted webfonts. Geist carries the UI, Geist Mono carries every number
-// so that prices keep a fixed advance width while they tick. Both are variable,
-// so the whole weight range costs one file each.
-import '@fontsource-variable/geist/wght.css'
-import '@fontsource-variable/geist-mono/wght.css'
+// Self-hosted Latin variable webfonts. Geist carries the UI, Geist Mono carries
+// every number so prices keep a fixed advance width while ticking. Loading only
+// the Latin subset omits Cyrillic/Vietnamese/latin-ext woff2 files (2 vs 11).
+import './fonts.css'
 
 export const SANS_STACK =
   "'Geist Variable', system-ui, -apple-system, 'Helvetica Neue', sans-serif"

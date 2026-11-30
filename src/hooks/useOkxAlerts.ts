@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 
-import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import {
+  type OkxMarketStore,
+  useOkxMarketStore,
+} from '../store/useOkxMarketStore'
 import { groupIdOf, useWatchlistStore } from '../store/useWatchlistStore'
 import { useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
@@ -39,7 +42,7 @@ const STARTUP_GRACE_MS = 1000 * 60
 /**
  * Feeds write in bursts — the candle poll walks the whole watchlist, and the
  * realtime buffers republish several instruments at once — so collapsing a
- * burst into one board pass saves redundant work at negligible latency.
+ * burst into one pass saves redundant work at negligible latency.
  */
 const PASS_DEBOUNCE_MS = 500
 
@@ -49,160 +52,195 @@ const OUTCOME_TICK_MS = 1000 * 30
 /** How many readings a notification body carries before it stops being one line. */
 const MAX_NOTIFIED_REASONS = 3
 
+/** Per-instrument market records whose updates only affect that instrument. */
+const LOCAL_MARKET_FIELDS: ReadonlyArray<keyof OkxMarketStore> = [
+  'klineData',
+  'ratio',
+  'takerFlow',
+  'divergence',
+  'fundingRate',
+  'fundingBaseline',
+  'fundingShiftBaseline',
+  'fundingPrev',
+  'fundingCarry',
+  'momentumBaseline',
+  'coil',
+  'betaBaseline',
+  'oiChangeBaseline',
+  'dailyOiPercentile',
+]
+
 /**
  * Watches the same bar the card's ring is drawn from and reports the moment it
  * is crossed — or when an already-ringing symbol escalates into a higher tier,
  * adds a third family, flips direction, or hits a liquidation/major breakout.
+ *
+ * Evaluates incrementally: single-symbol market/basis/spread/liquidation updates
+ * only re-run the dirty symbol(s); full-board passes run only when peer medians,
+ * benchmark daily stats, or watchlist/group membership change.
  */
 export default function useOkxAlerts() {
   useEffect(() => {
     const flagged = new Map<string, boolean>()
     const lastAlert = new Map<string, AlertMemory>()
+    const dirtyInstIds = new Set<string>()
+    let allDirty = true
     const startedAt = Date.now()
     let passTimer: ReturnType<typeof setTimeout> | undefined
 
     const evaluate = () => {
       const { instIds, groups, symbolGroup } = useWatchlistStore.getState()
-      const now = Date.now()
-      // One sort per group rather than one per symbol: every instrument in a
-      // section shares the same peer median, and different asset classes no
-      // longer skew each other's relative strength.
-      const peersByGroup = new Map<string, string[]>()
-      for (const instId of instIds) {
-        const gid = groups.length ? groupIdOf(instId, groups, symbolGroup) : ''
-        const bucket = peersByGroup.get(gid)
-        if (bucket) bucket.push(instId)
-        else peersByGroup.set(gid, [instId])
+      const watched = new Set(instIds)
+
+      let targets: string[]
+      if (allDirty) {
+        targets = instIds
+      } else {
+        targets = []
+        for (const instId of dirtyInstIds) {
+          if (watched.has(instId)) targets.push(instId)
+        }
       }
-      const boardPercentByGroup = new Map<string, number | null>()
-      const boardExcessByGroup = new Map<string, number | null>()
-      for (const [gid, peers] of peersByGroup) {
-        boardPercentByGroup.set(gid, boardMedianPricePercent(peers))
-        boardExcessByGroup.set(gid, boardExcess30d(peers))
-      }
-      // Read once per pass rather than subscribed to: an entry is written in
-      // whatever language was in force when it fired, and switching afterwards
-      // does not rewrite what already happened.
-      const t = currentMessages()
+      allDirty = false
+      dirtyInstIds.clear()
 
-      for (const instId of instIds) {
-        const gid = groups.length ? groupIdOf(instId, groups, symbolGroup) : ''
-        const signals = collectSignals(
-          readSignalInput(instId, {
-            boardPercent: boardPercentByGroup.get(gid),
-            now,
-          }),
-          t,
-        )
-        const backdropReadings = readBackdrop(instId, t, {
-          boardExcess: boardExcessByGroup.get(gid),
-        }).readings
-        const flag = flagStateOf(signals, t, backdropReadings)
-        const isNow = flag !== null
-
-        // A symbol nobody has looked at yet has no edge to have crossed. This
-        // covers the ones just added to the board as well as the ones present
-        // at mount.
-        const known = flagged.has(instId)
-        const was = flagged.get(instId) ?? false
-        flagged.set(instId, isNow)
-
-        if (!known || !flag) continue
-        if (now - startedAt < STARTUP_GRACE_MS) continue
-
-        const previous = lastAlert.get(instId)
-        if (
-          !shouldEmitAlert(previous, flag, now, {
-            wasFlagged: was,
-            cooldownMs: DEFAULT_COOLDOWN_MS,
-            escalationFloorMs: DEFAULT_ESCALATION_FLOOR_MS,
-          })
-        ) {
-          continue
+      if (targets.length) {
+        const now = Date.now()
+        const peersByGroup = new Map<string, string[]>()
+        for (const instId of instIds) {
+          const gid = groups.length
+            ? groupIdOf(instId, groups, symbolGroup)
+            : ''
+          const bucket = peersByGroup.get(gid)
+          if (bucket) bucket.push(instId)
+          else peersByGroup.set(gid, [instId])
         }
 
-        lastAlert.set(
-          instId,
-          memoryOfFlag(flag, now, previous, DEFAULT_COOLDOWN_MS),
-        )
+        const boardPercentByGroup = new Map<string, number | null>()
+        const boardExcessByGroup = new Map<string, number | null>()
+        const getGroupPeerStats = (gid: string) => {
+          if (!boardPercentByGroup.has(gid)) {
+            const peers = peersByGroup.get(gid) ?? []
+            boardPercentByGroup.set(gid, boardMedianPricePercent(peers))
+            boardExcessByGroup.set(gid, boardExcess30d(peers))
+          }
+          return {
+            boardPercent: boardPercentByGroup.get(gid),
+            boardExcess: boardExcessByGroup.get(gid),
+          }
+        }
 
-        const livePrice = Number(getOkxLatestTicker(instId)?.last)
-        const triggerPrice =
-          Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
-        const alertId = `${instId}-${now}`
-        useAlertStore.getState().push({
-          id: alertId,
-          instId,
-          at: now,
-          headline: flag.headline,
-          reasons: flag.reasons,
-          context: backdropReadings,
-          tier: flag.tier,
-          regime: flag.regime,
-          direction: flag.direction,
-          triggerPrice,
-        })
+        const t = currentMessages()
 
-        if (triggerPrice) {
-          void putJournalSample({
+        for (const instId of targets) {
+          const gid = groups.length
+            ? groupIdOf(instId, groups, symbolGroup)
+            : ''
+          const { boardPercent, boardExcess } = getGroupPeerStats(gid)
+          const signals = collectSignals(
+            readSignalInput(instId, { boardPercent, now }),
+            t,
+          )
+          const backdropReadings = readBackdrop(instId, t, {
+            boardExcess,
+          }).readings
+          const flag = flagStateOf(signals, t, backdropReadings)
+          const isNow = flag !== null
+
+          const known = flagged.has(instId)
+          const was = flagged.get(instId) ?? false
+          flagged.set(instId, isNow)
+
+          if (!known || !flag) continue
+          if (now - startedAt < STARTUP_GRACE_MS) continue
+
+          const previous = lastAlert.get(instId)
+          if (
+            !shouldEmitAlert(previous, flag, now, {
+              wasFlagged: was,
+              cooldownMs: DEFAULT_COOLDOWN_MS,
+              escalationFloorMs: DEFAULT_ESCALATION_FLOOR_MS,
+            })
+          ) {
+            continue
+          }
+
+          lastAlert.set(
+            instId,
+            memoryOfFlag(flag, now, previous, DEFAULT_COOLDOWN_MS),
+          )
+
+          const livePrice = Number(getOkxLatestTicker(instId)?.last)
+          const triggerPrice =
+            Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
+          const alertId = `${instId}-${now}`
+          useAlertStore.getState().push({
             id: alertId,
             instId,
             at: now,
             headline: flag.headline,
+            reasons: flag.reasons,
+            context: backdropReadings,
             tier: flag.tier,
             regime: flag.regime,
             direction: flag.direction,
-            families: flag.families,
-            kinds: flag.reasons.map((reason) => reason.kind),
-            backdropKinds: backdropReadings.map((reading) => reading.kind),
-            reasons: flag.reasons.map((reason) => ({
-              kind: reason.kind,
-              label: reason.label,
-              detail: reason.detail,
-              deviation: reason.deviation,
-            })),
-            context: backdropReadings.map((reading) => ({
-              kind: reading.kind,
-              label: reading.label,
-              detail: reading.detail,
-            })),
             triggerPrice,
-            source: 'live',
           })
+
+          if (triggerPrice) {
+            void putJournalSample({
+              id: alertId,
+              instId,
+              at: now,
+              headline: flag.headline,
+              tier: flag.tier,
+              regime: flag.regime,
+              direction: flag.direction,
+              families: flag.families,
+              kinds: flag.reasons.map((reason) => reason.kind),
+              backdropKinds: backdropReadings.map((reading) => reading.kind),
+              reasons: flag.reasons.map((reason) => ({
+                kind: reason.kind,
+                label: reason.label,
+                detail: reason.detail,
+                deviation: reason.deviation,
+              })),
+              context: backdropReadings.map((reading) => ({
+                kind: reading.kind,
+                label: reading.label,
+                detail: reading.detail,
+              })),
+              triggerPrice,
+              source: 'live',
+            })
+          }
+
+          const {
+            notificationsEnabled,
+            soundEnabled,
+            quietWhenPresent,
+            highPriorityOnly,
+          } = useAlertStore.getState()
+
+          if (highPriorityOnly && flag.tier !== 'high') continue
+          if (quietWhenPresent && !isAway()) continue
+
+          if (notificationsEnabled) {
+            showNotification(
+              `${instId.split('-')[0]} — ${flag.headline}`,
+              flag.reasons
+                .slice(0, MAX_NOTIFIED_REASONS)
+                .map((reason) => reason.detail)
+                .join(' · '),
+              instId,
+              () => openOkxDetail(instId),
+            )
+          }
+          if (soundEnabled) beep()
         }
-
-        const {
-          notificationsEnabled,
-          soundEnabled,
-          quietWhenPresent,
-          highPriorityOnly,
-        } = useAlertStore.getState()
-
-        if (highPriorityOnly && flag.tier !== 'high') continue
-
-        // Interrupting someone who is already looking at the board would only
-        // repeat what the card's ring has already said — unless they have said
-        // the ring is not enough, which is the case for a board left on a
-        // monitor nobody is reading.
-        if (quietWhenPresent && !isAway()) continue
-
-        if (notificationsEnabled) {
-          showNotification(
-            `${instId.split('-')[0]} — ${flag.headline}`,
-            flag.reasons
-              .slice(0, MAX_NOTIFIED_REASONS)
-              .map((reason) => reason.detail)
-              .join(' · '),
-            instId,
-            () => openOkxDetail(instId),
-          )
-        }
-        if (soundEnabled) beep()
       }
 
-      // Symbols taken off the board should not keep their edge, or adding one
-      // back would compare against a state from before it left.
-      const watched = new Set(instIds)
+      // Drop memory for symbols removed from the board.
       for (const instId of flagged.keys()) {
         if (!watched.has(instId)) {
           flagged.delete(instId)
@@ -219,25 +257,59 @@ export default function useOkxAlerts() {
       }, PASS_DEBOUNCE_MS)
     }
 
+    const markAllDirty = () => {
+      allDirty = true
+      schedulePass()
+    }
+
+    const markInstIdsDirty = (ids: readonly string[]) => {
+      if (!ids.length) return
+      for (const id of ids) dirtyInstIds.add(id)
+      schedulePass()
+    }
+
     evaluate()
 
-    // Subscribe to every source that can flip a detector: market polls,
-    // watchlist/group membership, 5m series & spot index updates, live
-    // liquidations, basis, and book spread changes.
-    const unsubscribeMarket = useOkxMarketStore.subscribe(schedulePass)
+    const unsubscribeMarket = useOkxMarketStore.subscribe((next, prev) => {
+      // Benchmark and dailyStats move peer-group `boardExcess30d`.
+      if (
+        next.benchmarkDaily !== prev.benchmarkDaily ||
+        next.dailyStats !== prev.dailyStats
+      ) {
+        markAllDirty()
+        return
+      }
+
+      let found = false
+      for (const field of LOCAL_MARKET_FIELDS) {
+        const nextRec = next[field] as Record<string, unknown>
+        const prevRec = prev[field] as Record<string, unknown>
+        if (nextRec === prevRec) continue
+        for (const key of Object.keys(nextRec)) {
+          if (!Object.is(nextRec[key], prevRec[key])) {
+            dirtyInstIds.add(key)
+            found = true
+          }
+        }
+      }
+      if (found) schedulePass()
+    })
+
     const unsubscribeWatchlist = useWatchlistStore.subscribe((next, prev) => {
       if (
         next.instIds !== prev.instIds ||
         next.groups !== prev.groups ||
         next.symbolGroup !== prev.symbolGroup
       ) {
-        schedulePass()
+        markAllDirty()
       }
     })
-    const unsubscribeSeries = subscribeOkxSeriesAny(schedulePass)
-    const unsubscribeLiquidation = subscribeOkxLiquidationAny(schedulePass)
-    const unsubscribeBasis = subscribeOkxBasisAny(schedulePass)
-    const unsubscribeSpread = subscribeOkxSpreadAny(schedulePass)
+
+    // Series updates can shift `boardMedianPricePercent` across the group.
+    const unsubscribeSeries = subscribeOkxSeriesAny(markAllDirty)
+    const unsubscribeLiquidation = subscribeOkxLiquidationAny(markInstIdsDirty)
+    const unsubscribeBasis = subscribeOkxBasisAny(markInstIdsDirty)
+    const unsubscribeSpread = subscribeOkxSpreadAny(markInstIdsDirty)
 
     const outcomeInterval = setInterval(() => {
       const store = useAlertStore.getState()

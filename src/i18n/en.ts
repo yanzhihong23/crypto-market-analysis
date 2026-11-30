@@ -35,6 +35,11 @@ export const en = {
     close: 'Close',
     /** MUI names the button that drops an Autocomplete's list open. */
     open: 'Open',
+    errorTitle: 'Something went wrong on this page',
+    errorDescription:
+      'Live OKX monitoring and alerts are still running. You can retry this view or return to the board.',
+    retry: 'Retry',
+    backHome: 'Back to board',
   },
 
   /**
@@ -46,7 +51,6 @@ export const en = {
     okx: 'OKX',
     binance: 'Binance',
     signals: 'Signals',
-    charts: 'Charts',
     theories: 'Theories',
     indicators: 'Indicators',
     discipline: 'Discipline',
@@ -261,13 +265,6 @@ export const en = {
     kline: 'Kline',
     ratioTrend: 'Long Short Account Ratio',
     openInterestHist: 'Open Interest Hist',
-  },
-
-  overview: {
-    symbol: 'Symbol',
-    period: 'Period',
-    add: 'Add chart',
-    remove: 'Remove chart',
   },
 
   binance: {

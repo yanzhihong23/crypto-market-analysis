@@ -21,9 +21,8 @@ import { useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router'
 
 import TheoryDiagram from '../components/TheoryDiagram'
-import { useLocale } from '../i18n'
 import {
-  THEORIES,
+  useTheoriesContent,
   type TheoriesContent,
   type Theory,
   type TheorySection,
@@ -505,10 +504,7 @@ function MobileToc({
  * principle, concepts, chart readings and a schematic. Copy lives in
  * `i18n/theories` so it stays out of the main message bundle.
  */
-export default function TechnicalTheories() {
-  const locale = useLocale()
-  const content = THEORIES[locale]
-
+function TechnicalTheoriesView({ content }: { content: TheoriesContent }) {
   const entries = [
     { id: content.path.id, label: content.path.label },
     { id: content.overview.id, label: content.overview.label },
@@ -732,4 +728,10 @@ export default function TechnicalTheories() {
       </Box>
     </Box>
   )
+}
+
+export default function TechnicalTheories() {
+  const content = useTheoriesContent()
+  if (!content) return null
+  return <TechnicalTheoriesView content={content} />
 }

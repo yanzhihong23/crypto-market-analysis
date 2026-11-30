@@ -28,13 +28,17 @@ export const zh: Messages = {
     clear: '清空',
     close: '关闭',
     open: '展开',
+    errorTitle: '当前页面加载出错',
+    errorDescription:
+      '后台 OKX 行情与告警仍在运行，可以重试当前页面或返回看板。',
+    retry: '重试',
+    backHome: '返回看板',
   },
 
   nav: {
     okx: 'OKX',
     binance: 'Binance',
     signals: '统计',
-    charts: '图表',
     theories: '理论',
     indicators: '指标',
     discipline: '纪律',
@@ -216,13 +220,6 @@ export const zh: Messages = {
     kline: 'K线',
     ratioTrend: '多空账户比',
     openInterestHist: '持仓量历史',
-  },
-
-  overview: {
-    symbol: '币种',
-    period: '周期',
-    add: '添加图表',
-    remove: '移除图表',
   },
 
   binance: {

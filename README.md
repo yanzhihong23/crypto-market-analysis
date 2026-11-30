@@ -58,9 +58,8 @@ checked against conventional-commit rules.
 | `/indicators` | Technical indicators reference                                                |
 | `/discipline` | Chart-reading tips and trading discipline                                     |
 
-The legacy `/charts` route still resolves for saved links, though it is hidden
-from the top navigation. The interface supports English and Chinese as well as
-light and dark schemes, both switched from the top bar.
+The interface supports English and Chinese as well as light and dark schemes,
+both switched from the top bar.
 
 ### Board & detail highlights
 
