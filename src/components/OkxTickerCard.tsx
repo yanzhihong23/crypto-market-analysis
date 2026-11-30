@@ -26,11 +26,12 @@ import StarBorderIcon from '@mui/icons-material/StarBorder'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import useOkxSignals from '../hooks/useOkxSignals'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import {
   DEFAULT_GROUP_ID,
   groupIdOf,
-  useTickerStore,
-} from '../store/useTickerStore'
+  useWatchlistStore,
+} from '../store/useWatchlistStore'
 import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
 import { openOkxDetail, openOkxPriceAlert } from '../store/useOkxDetailStore'
 import { removeOkxTicker } from '../store/okxRealtimeTicker'
@@ -81,9 +82,9 @@ const CardActions = memo(function CardActions({
   onRemove: () => void
 }) {
   const t = useMessages()
-  const groups = useTickerStore((state) => state.groups)
-  const assignedGroup = useTickerStore((state) => state.symbolGroup[instId])
-  const setSymbolGroup = useTickerStore((state) => state.setSymbolGroup)
+  const groups = useWatchlistStore((state) => state.groups)
+  const assignedGroup = useWatchlistStore((state) => state.symbolGroup[instId])
+  const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
   const [groupMenuAnchor, setGroupMenuAnchor] = useState<HTMLElement | null>(
     null,
   )
@@ -233,8 +234,10 @@ function OkxTickerCard({ instId }: { instId: string }) {
   // with referentially stable outputs so memoised children (`OkxMarketMetrics`,
   // `SignalPulse`) skip re-rendering on routine price ticks.
   const { signals, flag, backdrop } = useOkxSignals(instId)
-  const pinned = useTickerStore((state) => state.pinnedInstIds.includes(instId))
-  const compact = useTickerStore((state) => state.compactCard)
+  const pinned = useWatchlistStore((state) =>
+    state.pinnedInstIds.includes(instId),
+  )
+  const compact = useWatchlistStore((state) => state.compactCard)
   const priceRules = usePriceRulesForInstId(instId)
   const messages = useMessages()
   const hasPriceAlerts = priceRules.length > 0
@@ -252,19 +255,20 @@ function OkxTickerCard({ instId }: { instId: string }) {
 
   const handleRemove = useCallback(() => {
     const indexId = indexInstIdOf(instId)
-    const keepIndex = useTickerStore
+    const keepIndex = useWatchlistStore
       .getState()
       .instIds.some(
         (other) => other !== instId && indexInstIdOf(other) === indexId,
       )
     void okxTickerActions.remove(instId)
     removeOkxTicker(instId, keepIndex)
-    useTickerStore.getState().removeInstId(instId)
+    useWatchlistStore.getState().removeInstId(instId)
+    useOkxMarketStore.getState().clearInstId(instId)
     useAlertStore.getState().removePriceRulesForInstId(instId)
   }, [instId])
 
   const handleTogglePin = useCallback(() => {
-    useTickerStore.getState().togglePinned(instId)
+    useWatchlistStore.getState().togglePinned(instId)
   }, [instId])
 
   // Opening the detail is deliberately a button rather than a click on the

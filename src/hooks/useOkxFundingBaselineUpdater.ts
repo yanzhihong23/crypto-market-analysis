@@ -1,7 +1,8 @@
 import { useCallback } from 'react'
 
 import { fetchOkxFundingRateHistory } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { baselineOf } from '../utils/signals'
 import { fundingCarryOf } from '../utils/funding'
 
@@ -9,20 +10,22 @@ import { useWatchlistPoller } from './useWatchlistPoller'
 
 const STALE_AFTER_MS = 1000 * 60 * 60 * 6
 const POLL_INTERVAL_MS = 1000 * 60 * 30
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 /** The next settlement off the live channel, or 0 where there is not one yet. */
 const settlementAhead = (instId: string) => {
-  const at = Number(useTickerStore.getState().fundingTime[instId])
+  const at = Number(useOkxMarketStore.getState().fundingTime[instId])
   return Number.isFinite(at) && at > Date.now() ? at : 0
 }
 
 export default function useOkxFundingBaselineUpdater() {
-  const setFundingBaseline = useTickerStore((state) => state.setFundingBaseline)
+  const setFundingBaseline = useOkxMarketStore(
+    (state) => state.setFundingBaseline,
+  )
 
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
-      const state = useTickerStore.getState()
+      const state = useOkxMarketStore.getState()
       const fetchedAt = state.fundingBaselineAt[instId]
 
       // Refetch once the previously known settlement has landed, even before

@@ -2,7 +2,7 @@ import { useRef } from 'react'
 
 import { readSignalInput } from '../store/okxSignalInput'
 import { readBackdrop } from '../store/okxBackdropInput'
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { collectSignals } from '../utils/detectors'
 import { type FlagState, type Signal, flagStateOf } from '../utils/signals'
 import type { Backdrop } from '../utils/backdrop'
@@ -126,8 +126,8 @@ export default function useOkxSignals(instId: string) {
   useOkxLiquidationRead(instId)
   useOkxOpenInterest(instId)
   // Recompute relative strength when a card moves to another peer group.
-  useTickerStore((state) => state.symbolGroup[instId])
-  useTickerStore((state) => state.groups)
+  useWatchlistStore((state) => state.symbolGroup[instId])
+  useWatchlistStore((state) => state.groups)
 
   const prevRef = useRef<{
     instId: string

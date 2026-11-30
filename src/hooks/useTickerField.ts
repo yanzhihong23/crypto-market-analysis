@@ -1,10 +1,10 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { scheduleUiFlush } from '../store/uiFrameScheduler'
 import { SortBy } from '../types/okx'
 
-type TickerState = ReturnType<typeof useTickerStore.getState>
+type MarketState = ReturnType<typeof useOkxMarketStore.getState>
 type Listener = () => void
 
 type InstRecordField =
@@ -56,14 +56,14 @@ const markDirty = (listener: Listener) => {
  * Single shared Zustand subscription for all per-instrument and sort-field
  * hooks.
  *
- * On a 40-card board, registering one `useTickerStore.subscribe` per hook call
+ * On a 40-card board, registering one `useOkxMarketStore.subscribe` per hook call
  * ran ~1,000+ callbacks synchronously on every store write. Checking only the
  * top-level slices whose references actually changed reduces dispatch work to
  * the handful of cards touched by that write.
  */
 const ensureStoreSubscription = () => {
   if (storeUnsubscribe) return
-  storeUnsubscribe = useTickerStore.subscribe((state, prevState) => {
+  storeUnsubscribe = useOkxMarketStore.subscribe((state, prevState) => {
     for (const [field, byInst] of instFieldListeners) {
       const nextRec = state[field] as Record<string, unknown>
       const prevRec = prevState[field] as Record<string, unknown>
@@ -147,13 +147,13 @@ const subscribeTopLevel = (field: TopLevelField, listener: Listener) => {
 function useInstRecordField<K extends InstRecordField>(
   field: K,
   instId: string,
-): TickerState[K][string] {
+): MarketState[K][string] {
   const subscribe = useCallback(
     (listener: Listener) => subscribeInstRecord(field, instId, listener),
     [field, instId],
   )
   const getSnapshot = useCallback(
-    () => useTickerStore.getState()[field][instId] as TickerState[K][string],
+    () => useOkxMarketStore.getState()[field][instId] as MarketState[K][string],
     [field, instId],
   )
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -217,7 +217,7 @@ export function useBenchmarkDaily() {
     [],
   )
   const getSnapshot = useCallback(
-    () => useTickerStore.getState().benchmarkDaily,
+    () => useOkxMarketStore.getState().benchmarkDaily,
     [],
   )
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -235,7 +235,7 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
   const snapshotRef = useRef<string[] | null>(null)
 
   const readValues = useCallback(
-    (state: TickerState): string[] | null => {
+    (state: MarketState): string[] | null => {
       if (sortBy === SortBy.VOLUME) {
         return instIds.map((id) => state.volCcyQuote[id] ?? '0')
       }
@@ -261,7 +261,7 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
   )
 
   const getSnapshot = useCallback(() => {
-    const next = readValues(useTickerStore.getState())
+    const next = readValues(useOkxMarketStore.getState())
     const prev = snapshotRef.current
     if (next === null) {
       snapshotRef.current = null

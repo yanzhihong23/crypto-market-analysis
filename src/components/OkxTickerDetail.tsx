@@ -21,16 +21,15 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 
 import useOkxTicker from '../hooks/useOkxTicker'
-import useOkxBackdrop from '../hooks/useOkxBackdrop'
 import { getOkxPercentSnapshot } from '../store/okxRealtimeTicker'
-import { useAlertStore } from '../store/useAlertStore'
+import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
 import {
   openOkxPriceAlert,
   useOkxDetailStore,
 } from '../store/useOkxDetailStore'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { SortBy } from '../types/okx'
-import { isMonthRungReading } from '../utils/backdrop'
 import {
   adjacentInstIds,
   buildWatchlistSections,
@@ -39,7 +38,6 @@ import useOkxTickerDetail, {
   DETAIL_TOOLTIP_FORMAT,
   DetailWindow,
   FUNDING_TICK_FORMAT,
-  type SeriesPoint,
 } from '../hooks/useOkxTickerDetail'
 import { compactNumberFormatter, formatNumber } from '../utils'
 import { numericFont } from '../fonts'
@@ -47,292 +45,18 @@ import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 import type { Signal } from '../utils/signals'
 
-import BaseAreaChart, { type SyncMethod } from './BaseAreaChart'
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxMarketMetrics from './OkxMarketMetrics'
 import OkxTickerSwitcher from './OkxTickerSwitcher'
 import TimeframeGrid from './TimeframeGrid'
+import OkxBackdropPanel from './okx-detail/OkxBackdropPanel'
+import OkxDetailChartSection from './okx-detail/OkxDetailChartSection'
 
 const windowOptions = (t: Messages): SegmentedOption<DetailWindow>[] => [
   { value: DetailWindow.DAY, label: t.detail.window24h },
   { value: DetailWindow.THREE_DAYS, label: t.detail.window3d },
   { value: DetailWindow.MONTH, label: t.detail.window30d },
 ]
-
-/**
- * The three charts the window governs do not sample at the same rate — quarter
- * hour candles against five minute ratio rows against hourly open interest — so
- * recharts' default, which carries the cursor across by position in the array,
- * would leave each chart pointing at a different hour. The x value is the
- * timestamp itself, so the cursor can be carried across by time.
- */
-const syncByTime: SyncMethod = (ticks, { activeLabel }) => {
-  const target = Number(activeLabel)
-  if (ticks.length < 2 || Number.isNaN(target)) return -1
-
-  let nearest = -1
-  let distance = Infinity
-  ticks.forEach((tick, index) => {
-    const gap = Math.abs(Number(tick.value) - target)
-    if (gap < distance) {
-      distance = gap
-      nearest = index
-    }
-  })
-
-  // A series that does not reach as far back as the one being hovered would
-  // otherwise pin its cursor to whichever end is closest, hours away from the
-  // moment being read. Past its own sampling step there is nothing to point at.
-  const step = Math.abs(Number(ticks[1].value) - Number(ticks[0].value))
-  return distance > step ? -1 : nearest
-}
-
-/** Percentage points, always signed: the sign is most of what an excess says. */
-const formatExcess = (points: number) =>
-  `${points > 0 ? '+' : ''}${points.toFixed(1)}%`
-
-/**
- * One excess return, set the way the dialog sets every other return.
- *
- * Coloured by its sign, which the period ladder beside it already does: a month
- * spent behind the benchmark is the same kind of fact as a day spent falling,
- * and this is still a return rather than one of the readings that earn amber by
- * having no direction of their own.
- */
-function ExcessValue({ points }: { points: number }) {
-  return (
-    <Typography
-      sx={{
-        fontSize: 13,
-        textAlign: 'right',
-        ...numericFont,
-        color:
-          points === 0
-            ? 'text.secondary'
-            : points > 0
-              ? 'market.up'
-              : 'market.down',
-      }}
-    >
-      {formatExcess(points)}
-    </Typography>
-  )
-}
-
-/**
- * What has been true of this instrument for weeks, beside what the periods are
- * doing right now.
- *
- * This started as a debug readout — `30d 50%` and a row of labels — which was
- * the right thing while nothing else drew from the layer and the wrong thing
- * once the dialog had room. Each reading gets the sentence it wrote for itself
- * instead of its chip.
- *
- * The month's range position used to be read here and is now the last rung of
- * the period ladder, next to the four horizons it is the long end of. What is
- * left is the half of this layer the ladder has no column for: the symbol
- * measured against something other than its own history.
- */
-function BackdropPanel({ instId }: { instId: string }) {
-  const backdrop = useOkxBackdrop(instId)
-  const t = useMessages()
-  // The month's own reading is hung on the month's rung, next to the track it
-  // is describing; what is left here is everything with no rung to sit on.
-  const readings = backdrop.readings.filter(
-    (reading) => !isMonthRungReading(reading),
-  )
-
-  return (
-    <Box>
-      <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 1 }}>
-        {t.backdrop.title}
-      </Typography>
-
-      {!backdrop.relative && !readings.length ? (
-        <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-          {t.backdrop.pending}
-        </Typography>
-      ) : (
-        <Stack sx={{ gap: 1.25 }}>
-          {/* Both horizons on one scannable row so 30d and 7d relative returns
-              compare side by side without burning an extra line. */}
-          {backdrop.relative && (
-            <Stack
-              direction="row"
-              sx={{
-                alignItems: 'baseline',
-                flexWrap: 'wrap',
-                columnGap: 1,
-                rowGap: 0.5,
-              }}
-            >
-              <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-                {t.backdrop.relativeLabel}
-              </Typography>
-              <Stack direction="row" sx={{ alignItems: 'baseline', gap: 0.5 }}>
-                <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-                  {t.backdrop.relativeWindow30d}
-                </Typography>
-                <ExcessValue points={backdrop.relative.excess30d} />
-              </Stack>
-              <Box
-                component="span"
-                aria-hidden
-                sx={{ fontSize: 12, color: 'text.secondary', opacity: 0.45 }}
-              >
-                ·
-              </Box>
-              <Stack direction="row" sx={{ alignItems: 'baseline', gap: 0.5 }}>
-                <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-                  {t.backdrop.relativeWindow7d}
-                </Typography>
-                <ExcessValue points={backdrop.relative.excess7d} />
-              </Stack>
-            </Stack>
-          )}
-
-          {/* Short headline tag above the full sentence so the key condition
-              reads in a glance rather than buried inside a paragraph. */}
-          {readings.length > 0 && (
-            <Stack sx={{ gap: 1 }}>
-              {readings.map((reading) => (
-                <Stack
-                  key={reading.kind}
-                  sx={{
-                    gap: 0.25,
-                    pl: 1.25,
-                    borderLeft: '2px solid',
-                    borderColor: 'surface.marker',
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      lineHeight: 1.35,
-                      ...numericFont,
-                    }}
-                  >
-                    {reading.label}
-                  </Typography>
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      color: 'text.secondary',
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {reading.detail}
-                  </Typography>
-                </Stack>
-              ))}
-            </Stack>
-          )}
-        </Stack>
-      )}
-    </Box>
-  )
-}
-
-function ChartSection({
-  title,
-  note,
-  headerAction,
-  data,
-  failed = false,
-  stroke,
-  referenceY,
-  alertLines,
-  height,
-  syncId,
-  volumeKey,
-  valueName,
-  xDataFormatter,
-  xTooltipFormatter,
-  yDataFormatter,
-  tooltipFormatter,
-  volumeFormatter,
-}: {
-  title: string
-  note?: string
-  headerAction?: React.ReactNode
-  data: SeriesPoint[]
-  failed?: boolean
-  stroke?: string
-  referenceY?: number
-  alertLines?: { y: number; label: string }[]
-  height: number
-  /** Passed by the charts that share the window, and so share a cursor. */
-  syncId?: string
-  volumeKey?: string
-  valueName?: string
-  xDataFormatter: (value: number) => string
-  xTooltipFormatter?: (value: number) => string
-  yDataFormatter?: (value: number) => string
-  tooltipFormatter?: (value: number) => string
-  volumeFormatter?: (value: number) => string
-}) {
-  const t = useMessages()
-
-  return (
-    <Box>
-      <Stack
-        direction="row"
-        sx={{
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 1,
-          mb: 0.75,
-        }}
-      >
-        <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-            {title}
-          </Typography>
-          {note && (
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-              {note}
-            </Typography>
-          )}
-        </Stack>
-        {headerAction}
-      </Stack>
-      {data.length ? (
-        <BaseAreaChart
-          data={data}
-          xKey="time"
-          yKey="value"
-          volumeKey={volumeKey}
-          valueName={valueName}
-          height={height}
-          stroke={stroke}
-          referenceY={referenceY}
-          alertLines={alertLines}
-          syncId={syncId}
-          syncMethod={syncByTime}
-          xDataFormatter={xDataFormatter}
-          xTooltipFormatter={xTooltipFormatter}
-          yDataFormatter={yDataFormatter}
-          tooltipFormatter={tooltipFormatter}
-          volumeFormatter={volumeFormatter}
-        />
-      ) : (
-        <Typography
-          sx={{
-            fontSize: 13,
-            color: 'text.secondary',
-            py: 4,
-            textAlign: 'center',
-          }}
-        >
-          {failed ? t.detail.failed : t.detail.empty}
-        </Typography>
-      )}
-    </Box>
-  )
-}
 
 /**
  * The card is a glance; this is the look that follows it. Every reading the
@@ -366,21 +90,17 @@ export default function OkxTickerDetail({
   // Nothing is fetched until the dialog is open, so a board of thirty cards
   // does not carry thirty sets of history it will never show.
   const detail = useOkxTickerDetail(instId, detailWindow, open)
-  const allPriceRules = useAlertStore((state) => state.priceRules)
+  const priceRules = usePriceRulesForInstId(instId)
   const removePriceRule = useAlertStore((state) => state.removePriceRule)
   const priceAlertOpen = useOkxDetailStore(
     (state) => state.priceAlertInstId !== null,
   )
-  const watchlistInstIds = useTickerStore((state) => state.instIds)
-  const pinnedInstIds = useTickerStore((state) => state.pinnedInstIds)
-  const sortBy = useTickerStore((state) => state.sortBy)
-  const groups = useTickerStore((state) => state.groups)
-  const groupOrder = useTickerStore((state) => state.groupOrder)
-  const symbolGroup = useTickerStore((state) => state.symbolGroup)
-  const priceRules = useMemo(
-    () => allPriceRules.filter((rule) => rule.instId === instId),
-    [allPriceRules, instId],
-  )
+  const watchlistInstIds = useWatchlistStore((state) => state.instIds)
+  const pinnedInstIds = useWatchlistStore((state) => state.pinnedInstIds)
+  const sortBy = useWatchlistStore((state) => state.sortBy)
+  const groups = useWatchlistStore((state) => state.groups)
+  const groupOrder = useWatchlistStore((state) => state.groupOrder)
+  const symbolGroup = useWatchlistStore((state) => state.symbolGroup)
   const t = useMessages()
   // Per dialog: two of these open at once would otherwise hand each other a
   // cursor for a symbol the other is not showing.
@@ -391,7 +111,7 @@ export default function OkxTickerDetail({
   // live tick, so stepping through tickers stays predictable mid-browse.
   const watchlistSections = useMemo(() => {
     if (!open) return []
-    const { volCcyQuote, ratio } = useTickerStore.getState()
+    const { volCcyQuote, ratio } = useOkxMarketStore.getState()
     const scoreOf = (id: string) => {
       if (sortBy === SortBy.VOLUME) return +(volCcyQuote[id] ?? 0)
       if (sortBy === SortBy.RATIO) return +(ratio[id]?.value ?? 0)
@@ -759,7 +479,7 @@ export default function OkxTickerDetail({
                 <TimeframeGrid instId={instId} open={open} />
               </Box>
               <Box sx={{ flex: '1 1 0', minWidth: 0, p: 2 }}>
-                <BackdropPanel instId={instId} />
+                <OkxBackdropPanel instId={instId} />
               </Box>
             </Stack>
 
@@ -870,7 +590,7 @@ export default function OkxTickerDetail({
               {/* Desktop keeps the window toggle inline on the right of the
                   first chart it governs; mobile places it above the heading so
                   it never wedges between the Price title and its chart. */}
-              <ChartSection
+              <OkxDetailChartSection
                 title={t.detail.price}
                 note={t.detail.priceNote}
                 headerAction={
@@ -898,7 +618,7 @@ export default function OkxTickerDetail({
               />
               {/* Everything below is a positioning reading, and none of them is
                   a price move, so none of them takes the price's red and green. */}
-              <ChartSection
+              <OkxDetailChartSection
                 title={t.detail.ratio}
                 note={t.detail.ratioNote}
                 data={detail.ratio}
@@ -912,7 +632,7 @@ export default function OkxTickerDetail({
                 xTooltipFormatter={formatTooltipTime}
                 yDataFormatter={(value) => value.toFixed(2)}
               />
-              <ChartSection
+              <OkxDetailChartSection
                 title={t.detail.openInterest(symbol)}
                 data={detail.openInterest}
                 failed={detail.failedSeries.openInterest}
@@ -928,7 +648,7 @@ export default function OkxTickerDetail({
               {/* Last, and on its own: settlements are the exchange's schedule,
                   not the window, so this one covers a different stretch of time
                   from the three above and cannot share their cursor. */}
-              <ChartSection
+              <OkxDetailChartSection
                 title={t.detail.funding}
                 note={t.detail.fundingNote(detail.funding.length)}
                 data={detail.funding}

@@ -15,7 +15,8 @@ import { MIN_BOARD_SYMBOLS, medianOf } from '../utils/signals'
 import type { Messages } from '../i18n/en'
 
 import { getOkxLatestTicker } from './okxRealtimeTicker'
-import { peerInstIdsOf, useTickerStore } from './useTickerStore'
+import { useOkxMarketStore } from './useOkxMarketStore'
+import { peerInstIdsOf, useWatchlistStore } from './useWatchlistStore'
 
 /**
  * Cached per peer-group key and invalidated automatically whenever the hourly
@@ -42,7 +43,7 @@ let excessCache:
  * once per symbol, which is the same bargain the signal input offers.
  */
 export function boardExcess30d(instIds: string[]) {
-  const state = useTickerStore.getState()
+  const state = useOkxMarketStore.getState()
   const benchmark = state.benchmarkDaily
   if (!benchmark) return null
 
@@ -78,7 +79,8 @@ export function readBackdrop(
   t: Messages,
   { boardExcess }: { boardExcess?: number | null } = {},
 ): Backdrop {
-  const state = useTickerStore.getState()
+  const state = useOkxMarketStore.getState()
+  const watchlist = useWatchlistStore.getState()
   const ticker = getOkxLatestTicker(instId)
 
   return collectBackdrop(
@@ -91,7 +93,7 @@ export function readBackdrop(
       fundingCarry: state.fundingCarry[instId],
       benchmark: state.benchmarkDaily,
       boardExcess30d:
-        boardExcess ?? boardExcess30d(peerInstIdsOf(instId, state)),
+        boardExcess ?? boardExcess30d(peerInstIdsOf(instId, watchlist)),
     },
     t,
   )

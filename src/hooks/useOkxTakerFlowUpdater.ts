@@ -2,7 +2,8 @@ import { useCallback } from 'react'
 
 import { fetchOkxTakerVolume } from '../apis'
 import type { OkxTakerVolumeRow } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { baselineOf, deviationFrom, medianOf } from '../utils/signals'
 
 import { useWatchlistPoller } from './useWatchlistPoller'
@@ -22,14 +23,14 @@ const imbalanceOf = ([, sell, buy]: OkxTakerVolumeRow) => {
 }
 
 const totalOf = ([, sell, buy]: OkxTakerVolumeRow) => Number(sell) + Number(buy)
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 export default function useOkxTakerFlowUpdater() {
-  const setTakerFlow = useTickerStore((state) => state.setTakerFlow)
+  const setTakerFlow = useOkxMarketStore((state) => state.setTakerFlow)
 
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
-      const takerFlow = useTickerStore.getState().takerFlow
+      const takerFlow = useOkxMarketStore.getState().takerFlow
       if (
         takerFlow[instId]?.updatedAt &&
         takerFlow[instId].updatedAt > Date.now() - POLL_INTERVAL_MS

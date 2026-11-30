@@ -17,7 +17,7 @@ import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import { Fragment, useId, useState } from 'react'
 
 import { OpenTime, SortBy } from '../types/okx'
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
@@ -44,15 +44,15 @@ const openTimeOptions = (t: Messages): SegmentedOption<OpenTime>[] => [
 ]
 
 export default function OkxMarketToolbar() {
-  const openTime = useTickerStore((state) => state.openTime)
-  const sortBy = useTickerStore((state) => state.sortBy)
-  const klineVolume = useTickerStore((state) => state.klineVolume)
-  const compactCard = useTickerStore((state) => state.compactCard)
-  const setOpenTime = useTickerStore((state) => state.setOpenTime)
-  const setSortBy = useTickerStore((state) => state.setSortBy)
-  const setKlineVolume = useTickerStore((state) => state.setKlineVolume)
-  const setCompactCard = useTickerStore((state) => state.setCompactCard)
-  const addGroup = useTickerStore((state) => state.addGroup)
+  const openTime = useWatchlistStore((state) => state.openTime)
+  const sortBy = useWatchlistStore((state) => state.sortBy)
+  const klineVolume = useWatchlistStore((state) => state.klineVolume)
+  const compactCard = useWatchlistStore((state) => state.compactCard)
+  const setOpenTime = useWatchlistStore((state) => state.setOpenTime)
+  const setSortBy = useWatchlistStore((state) => state.setSortBy)
+  const setKlineVolume = useWatchlistStore((state) => state.setKlineVolume)
+  const setCompactCard = useWatchlistStore((state) => state.setCompactCard)
+  const addGroup = useWatchlistStore((state) => state.addGroup)
   const t = useMessages()
   const theme = useTheme()
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })

@@ -2,7 +2,8 @@ import { useCallback, useRef } from 'react'
 
 import { fetchOkxKlines } from '../apis'
 import { seedOkxPriceSamples } from '../store/okxRealtimeSeries'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { OkxKline, Period } from '../types/okx'
 import { barReturnsOf, betaBaselineOf, coilOf } from '../utils/klineStats'
 import { baselineOf } from '../utils/signals'
@@ -14,7 +15,7 @@ const BAR_MS = 1000 * 60 * 5
 const BENCHMARK_INST_ID = 'BTC-USDT-SWAP'
 const STALE_AFTER_MS = 1000 * 60 * 30
 const POLL_INTERVAL_MS = 1000 * 60 * 30
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 const seedPriceFromKlines = (instId: string, klines: OkxKline[]) => {
   const points: Array<{ ts: number; value: number }> = []
@@ -31,7 +32,7 @@ const seedPriceFromKlines = (instId: string, klines: OkxKline[]) => {
 }
 
 export default function useOkxMomentumBaselineUpdater() {
-  const setMomentumBaseline = useTickerStore(
+  const setMomentumBaseline = useOkxMarketStore(
     (state) => state.setMomentumBaseline,
   )
   const benchmarkRef = useRef<{ klines: OkxKline[]; fetchedAt: number } | null>(
@@ -64,7 +65,7 @@ export default function useOkxMomentumBaselineUpdater() {
       benchmarkKlines: OkxKline[] | null | undefined,
       signal: AbortSignal,
     ) => {
-      const state = useTickerStore.getState()
+      const state = useOkxMarketStore.getState()
       const fetchedAt = state.momentumBaselineAt[instId]
       const hasBetaEntry = instId in state.betaBaseline
       if (

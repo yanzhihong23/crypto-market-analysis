@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
-import { groupIdOf, useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { groupIdOf, useWatchlistStore } from '../store/useWatchlistStore'
 import { useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
 import { readSignalInput } from '../store/okxSignalInput'
@@ -61,8 +62,7 @@ export default function useOkxAlerts() {
     let passTimer: ReturnType<typeof setTimeout> | undefined
 
     const evaluate = () => {
-      const state = useTickerStore.getState()
-      const { instIds, groups, symbolGroup } = state
+      const { instIds, groups, symbolGroup } = useWatchlistStore.getState()
       const now = Date.now()
       // One sort per group rather than one per symbol: every instrument in a
       // section shares the same peer median, and different asset classes no
@@ -221,10 +221,19 @@ export default function useOkxAlerts() {
 
     evaluate()
 
-    // Subscribe to every source that can flip a detector: persisted store
-    // polls, 5m series & spot index updates, live liquidations, and live book
-    // spread changes.
-    const unsubscribeStore = useTickerStore.subscribe(schedulePass)
+    // Subscribe to every source that can flip a detector: market polls,
+    // watchlist/group membership, 5m series & spot index updates, live
+    // liquidations, basis, and book spread changes.
+    const unsubscribeMarket = useOkxMarketStore.subscribe(schedulePass)
+    const unsubscribeWatchlist = useWatchlistStore.subscribe((next, prev) => {
+      if (
+        next.instIds !== prev.instIds ||
+        next.groups !== prev.groups ||
+        next.symbolGroup !== prev.symbolGroup
+      ) {
+        schedulePass()
+      }
+    })
     const unsubscribeSeries = subscribeOkxSeriesAny(schedulePass)
     const unsubscribeLiquidation = subscribeOkxLiquidationAny(schedulePass)
     const unsubscribeBasis = subscribeOkxBasisAny(schedulePass)
@@ -245,7 +254,8 @@ export default function useOkxAlerts() {
     return () => {
       if (passTimer) clearTimeout(passTimer)
       clearInterval(outcomeInterval)
-      unsubscribeStore()
+      unsubscribeMarket()
+      unsubscribeWatchlist()
       unsubscribeSeries()
       unsubscribeLiquidation()
       unsubscribeBasis()

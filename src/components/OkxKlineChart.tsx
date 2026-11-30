@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef } from 'react'
 
 import { useKlineData } from '../hooks/useTickerField'
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import type { OkxKline } from '../types/okx'
 import { sessionKlines } from '../utils/session'
 
@@ -13,8 +13,8 @@ function OkxKlineChart({ instId }: { instId: string }) {
   // business starting where a day is considered to. The line does: it sits
   // under a percent measured from the session's own open, and the two would
   // describe different stretches otherwise.
-  const openTime = useTickerStore((state) => state.openTime)
-  const klineVolume = useTickerStore((state) => state.klineVolume)
+  const openTime = useWatchlistStore((state) => state.openTime)
+  const klineVolume = useWatchlistStore((state) => state.klineVolume)
   const lastGoodKlinesRef = useRef<OkxKline[]>([])
 
   const data = useMemo(() => {

@@ -2,7 +2,8 @@ import { useCallback, useRef } from 'react'
 
 import { fetchOkxOpenInterestHistory } from '../apis'
 import { seedOkxOpenInterestSamples } from '../store/okxRealtimeSeries'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { sessionStartMs } from '../utils/session'
 import { baselineOf } from '../utils/signals'
 
@@ -10,7 +11,7 @@ import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60 * 30
 const STALE_AFTER_MS = 1000 * 60 * 30
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 /** Percent moves bar to bar, off a series that arrives newest first. */
 const changesOf = (values: number[]) =>
@@ -23,13 +24,13 @@ const changesOf = (values: number[]) =>
     .filter((value) => Number.isFinite(value))
 
 export default function useOkxOpenInterestUpdater() {
-  const setOpenInterestOpen = useTickerStore(
+  const setOpenInterestOpen = useOkxMarketStore(
     (state) => state.setOpenInterestOpen,
   )
-  const setOiChangeBaseline = useTickerStore(
+  const setOiChangeBaseline = useOkxMarketStore(
     (state) => state.setOiChangeBaseline,
   )
-  const openTime = useTickerStore((state) => state.openTime)
+  const openTime = useWatchlistStore((state) => state.openTime)
 
   const openTimeRef = useRef(openTime)
   openTimeRef.current = openTime
@@ -37,7 +38,7 @@ export default function useOkxOpenInterestUpdater() {
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
       const session = openTimeRef.current
-      const stored = useTickerStore.getState().openInterestOpen[instId]
+      const stored = useOkxMarketStore.getState().openInterestOpen[instId]
       if (
         stored?.openTime === session &&
         stored.fetchedAt > Date.now() - STALE_AFTER_MS

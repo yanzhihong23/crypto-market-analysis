@@ -1,7 +1,7 @@
 import { Box, Stack, Tooltip, Typography } from '@mui/material'
 import { memo, useCallback, useRef, useSyncExternalStore } from 'react'
 
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import {
   getOkxPercentOrNull,
   subscribeOkxPercent,
@@ -95,7 +95,7 @@ function OkxBoardBreadth({
   instIds?: string[]
   variant?: 'toolbar' | 'section'
 }) {
-  const allInstIds = useTickerStore((state) => state.instIds)
+  const allInstIds = useWatchlistStore((state) => state.instIds)
   const instIds = scopedInstIds ?? allInstIds
   const { up, down, total, median } = useBoardBreadth(instIds)
   const t = useMessages()

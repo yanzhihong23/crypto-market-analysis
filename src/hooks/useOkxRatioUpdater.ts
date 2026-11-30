@@ -1,20 +1,21 @@
 import { useCallback } from 'react'
 
 import { fetchOkxRatio } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { baselineOf, deviationFrom } from '../utils/signals'
 
 import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60 * 5
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 export default function useOkxRatioUpdater() {
-  const setRatio = useTickerStore((state) => state.setRatio)
+  const setRatio = useOkxMarketStore((state) => state.setRatio)
 
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
-      const ratio = useTickerStore.getState().ratio
+      const ratio = useOkxMarketStore.getState().ratio
       if (
         ratio[instId]?.updatedAt &&
         ratio[instId].updatedAt > Date.now() - POLL_INTERVAL_MS

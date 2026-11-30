@@ -8,7 +8,8 @@ import {
 } from '../types/okx'
 import { OkxOpenInterest } from '../types/okx'
 import { OkxTicker } from '../types/okx'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import {
   getEmptyTicker,
   getOkxLatestTicker,
@@ -130,8 +131,8 @@ export const useOkxTickers = () => {
    * symbols changed, so adding or removing one dropped the whole feed and
    * resubscribed every other symbol on the board to arrive back where it was.
    */
-  const watching = useTickerStore((state) => state.instIds.length > 0)
-  const setFunding = useTickerStore((state) => state.setFunding)
+  const watching = useWatchlistStore((state) => state.instIds.length > 0)
+  const setFunding = useOkxMarketStore((state) => state.setFunding)
   const { formatTicker } = useOkxTickerFormat()
   const wsRef = useRef<WebSocket | null>(null)
   const mountedRef = useRef(true)
@@ -149,7 +150,7 @@ export const useOkxTickers = () => {
   setFundingRef.current = setFunding
 
   const getWatchedSet = () => {
-    const instIds = useTickerStore.getState().instIds
+    const instIds = useWatchlistStore.getState().instIds
     if (watchedRef.current?.instIds === instIds) return watchedRef.current.set
     const set = new Set(instIds)
     watchedRef.current = { instIds, set }
@@ -231,7 +232,7 @@ export const useOkxTickers = () => {
       // subscribes the current watchlist, chunked to stay well under per-frame
       // arg limits.
       sendChunkedSubscribe(ws, [
-        ...generateSubscribeArgsByInstIds(useTickerStore.getState().instIds),
+        ...generateSubscribeArgsByInstIds(useWatchlistStore.getState().instIds),
         LIQUIDATION_ARG,
       ])
     }
@@ -374,7 +375,7 @@ export const useOkxTickers = () => {
       let includeIndex = true
       if (op === 'unsubscribe') {
         const indexId = indexInstIdOf(instId)
-        const sharedByOther = useTickerStore
+        const sharedByOther = useWatchlistStore
           .getState()
           .instIds.some(
             (other) => other !== instId && indexInstIdOf(other) === indexId,
@@ -411,7 +412,7 @@ export const useOkxTickers = () => {
   // symbol and the whole board dropped back to skeletons until the feed refilled
   // it a moment later.
   useEffect(() => {
-    useTickerStore.getState().instIds.forEach((instId) => {
+    useWatchlistStore.getState().instIds.forEach((instId) => {
       updateOkxTicker(instId, getEmptyTicker(instId))
       setOkxPercent(instId, 0)
     })

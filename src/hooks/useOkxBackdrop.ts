@@ -1,4 +1,4 @@
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { readBackdrop } from '../store/okxBackdropInput'
 import { useMessages } from '../i18n'
 import type { Backdrop } from '../utils/backdrop'
@@ -39,8 +39,8 @@ export default function useOkxBackdrop(instId: string): Backdrop {
   // And this one is not keyed by instrument at all: it is the market the
   // symbol is being measured against, so every card watches the same value.
   useBenchmarkDaily()
-  useTickerStore((state) => state.symbolGroup[instId])
-  useTickerStore((state) => state.groups)
+  useWatchlistStore((state) => state.symbolGroup[instId])
+  useWatchlistStore((state) => state.groups)
 
   return readBackdrop(instId, t)
 }

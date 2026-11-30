@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { OkxTicker, OkxTickerFormatted } from '../types/okx'
 import { compactNumberFormatter, formatNumber } from '../utils'
 
@@ -13,8 +14,8 @@ const difFormatter = new Intl.NumberFormat('en-US', {
 })
 
 export default function useOkxTickerFormat() {
-  const instruments = useTickerStore((state) => state.instruments)
-  const openTime = useTickerStore((state) => state.openTime)
+  const instruments = useOkxMarketStore((state) => state.instruments)
+  const openTime = useWatchlistStore((state) => state.openTime)
 
   // A lookup rather than a scan: this is asked once per message, against a
   // list of every swap on the exchange.

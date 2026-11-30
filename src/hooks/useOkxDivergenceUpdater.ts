@@ -2,24 +2,25 @@ import { useCallback } from 'react'
 
 import { fetchOkxContractRatio, fetchOkxTopTraderPositionRatio } from '../apis'
 import type { OkxRatio } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { baselineOf, deviationFrom } from '../utils/signals'
 
 import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60 * 5
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 /**
  * How far apart the money and the show of hands are sitting, against how far
  * apart they usually sit (as a difference of log ratios).
  */
 export default function useOkxDivergenceUpdater() {
-  const setDivergence = useTickerStore((state) => state.setDivergence)
+  const setDivergence = useOkxMarketStore((state) => state.setDivergence)
 
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
-      const divergence = useTickerStore.getState().divergence
+      const divergence = useOkxMarketStore.getState().divergence
       if (
         divergence[instId]?.updatedAt &&
         divergence[instId].updatedAt > Date.now() - POLL_INTERVAL_MS

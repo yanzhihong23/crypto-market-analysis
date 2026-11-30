@@ -24,7 +24,8 @@ import {
   getOkxLatestTicker,
   getOkxOpenInterestSnapshot,
 } from './okxRealtimeTicker'
-import { peerInstIdsOf, useTickerStore } from './useTickerStore'
+import { useOkxMarketStore } from './useOkxMarketStore'
+import { peerInstIdsOf, useWatchlistStore } from './useWatchlistStore'
 
 export function readSignalInput(
   instId: string,
@@ -33,7 +34,8 @@ export function readSignalInput(
     now = Date.now(),
   }: { boardPercent?: number | null; now?: number } = {},
 ): SignalInput {
-  const state = useTickerStore.getState()
+  const state = useOkxMarketStore.getState()
+  const watchlist = useWatchlistStore.getState()
   const ticker = getOkxLatestTicker(instId)
   const change = getOkxSeriesChange(instId)
   const basis = getOkxBasis(instId)
@@ -54,7 +56,7 @@ export function readSignalInput(
     // Measured against peers in the same watchlist group so crypto majors are
     // not compared against commodities or stock perpetuals.
     boardPercent:
-      boardPercent ?? boardMedianPricePercent(peerInstIdsOf(instId, state)),
+      boardPercent ?? boardMedianPricePercent(peerInstIdsOf(instId, watchlist)),
     momentumBaseline: state.momentumBaseline[instId],
     betaBaseline: state.betaBaseline[instId],
     coil: state.coil[instId],

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react'
 
 import { fetchOkxKlines } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { OkxKline, OpenTime } from '../types/okx'
 import { sessionKlines } from '../utils/session'
 
@@ -22,12 +23,12 @@ const sessionVolumeOf = (klines: OkxKline[], openTime: OpenTime) =>
     .reduce((sum, kline) => sum + Number(kline[7]), 0)
     .toString()
 
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 export default function useOkxKlinesUpdater() {
-  const instIds = useTickerStore((state) => state.instIds)
-  const openTime = useTickerStore((state) => state.openTime)
-  const setKlines = useTickerStore((state) => state.setKlines)
+  const instIds = useWatchlistStore((state) => state.instIds)
+  const openTime = useWatchlistStore((state) => state.openTime)
+  const setKlines = useOkxMarketStore((state) => state.setKlines)
 
   const openTimeRef = useRef(openTime)
   openTimeRef.current = openTime
@@ -82,7 +83,7 @@ export default function useOkxKlinesUpdater() {
       return
     }
 
-    const state = useTickerStore.getState()
+    const state = useOkxMarketStore.getState()
     for (const [instId, klines] of Object.entries(state.klineData)) {
       if (klines?.length) {
         state.setKlines(instId, klines, sessionVolumeOf(klines, openTime))

@@ -2,10 +2,10 @@ import { useEffect } from 'react'
 
 import { fetchOkxInstruments } from '../apis/okx'
 import { isAbortError } from '../apis/util'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
 
 export default function useOkxInstrumentsUpdater() {
-  const setInstruments = useTickerStore((state) => state.setInstruments)
+  const setInstruments = useOkxMarketStore((state) => state.setInstruments)
 
   useEffect(() => {
     const controller = new AbortController()

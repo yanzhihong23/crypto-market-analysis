@@ -17,7 +17,8 @@ import {
 import AddIcon from '@mui/icons-material/Add'
 import { useEffect, useState } from 'react'
 
-import { DEFAULT_GROUP_ID, useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { DEFAULT_GROUP_ID, useWatchlistStore } from '../store/useWatchlistStore'
 import { okxTickerActions } from '../okx/okxTickerActions'
 import { OkxInstrument } from '../types/okx'
 import { numericFont } from '../fonts'
@@ -42,11 +43,11 @@ export function AddTickerDialog({
   defaultGroupId?: string
   onClose: () => void
 }) {
-  const instruments = useTickerStore((state) => state.instruments)
-  const instIds = useTickerStore((state) => state.instIds)
-  const groups = useTickerStore((state) => state.groups)
-  const setInstIds = useTickerStore((state) => state.setInstIds)
-  const setSymbolGroup = useTickerStore((state) => state.setSymbolGroup)
+  const instruments = useOkxMarketStore((state) => state.instruments)
+  const instIds = useWatchlistStore((state) => state.instIds)
+  const groups = useWatchlistStore((state) => state.groups)
+  const setInstIds = useWatchlistStore((state) => state.setInstIds)
+  const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
   const t = useMessages()
 
   const [newInstId, setNewInstId] = useState<string>('')

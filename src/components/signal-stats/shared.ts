@@ -1,0 +1,21 @@
+export const signalStatsCardSx = {
+  p: 2,
+  borderRadius: '14px',
+  border: '1px solid',
+  borderColor: 'surface.border',
+  backgroundColor: 'background.paper',
+  backgroundImage: 'none',
+  boxShadow: 'none',
+} as const
+
+export const fmtPct = (value: number | null | undefined, signed = false) => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '-'
+  }
+  return `${signed && value > 0 ? '+' : ''}${value.toFixed(2)}%`
+}
+
+export const fmtRatio = (value: number | null | undefined) =>
+  value === null || value === undefined || !Number.isFinite(value)
+    ? '-'
+    : `${value.toFixed(2)}×`

@@ -31,7 +31,7 @@ import {
   recordOkxSpread,
   subscribeOkxSpread,
 } from '../src/store/okxRealtimeSpread'
-import { useTickerStore } from '../src/store/useTickerStore'
+import { useOkxMarketStore } from '../src/store/useOkxMarketStore'
 
 interface MockEnv {
   setHidden: (hidden: boolean) => void
@@ -250,23 +250,23 @@ describe('background tab visibility gating and memory hygiene', () => {
   it('does not trigger store updates when setFunding receives unchanged values', () => {
     const instId = 'MEM-FUNDING-SWAP'
     let storeUpdates = 0
-    const unsub = useTickerStore.subscribe(() => storeUpdates++)
+    const unsub = useOkxMarketStore.subscribe(() => storeUpdates++)
 
     try {
-      useTickerStore.getState().setFunding(instId, '1.0', '1700000000000')
+      useOkxMarketStore.getState().setFunding(instId, '1.0', '1700000000000')
       assert.equal(storeUpdates, 1)
 
       // Repeating the same rounded funding rate and settlement time is a no-op.
-      useTickerStore.getState().setFunding(instId, '1.0', '1700000000000')
-      useTickerStore.getState().setFunding(instId, '1.0', '1700000000000')
+      useOkxMarketStore.getState().setFunding(instId, '1.0', '1700000000000')
+      useOkxMarketStore.getState().setFunding(instId, '1.0', '1700000000000')
       assert.equal(storeUpdates, 1)
 
       // A genuine rate change still updates the store.
-      useTickerStore.getState().setFunding(instId, '1.2', '1700000000000')
+      useOkxMarketStore.getState().setFunding(instId, '1.2', '1700000000000')
       assert.equal(storeUpdates, 2)
     } finally {
       unsub()
-      useTickerStore.getState().removeInstId(instId)
+      useOkxMarketStore.getState().clearInstId(instId)
     }
   })
 })

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchOkxKlines } from '../apis'
 import { isAbortError } from '../apis/util'
 import { useMessages } from '../i18n'
-import { useTickerStore } from '../store/useTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { OkxKline } from '../types/okx'
 import {
   timeframesOf,
@@ -58,7 +58,7 @@ export default function useOkxTimeframes(
   enabled: boolean,
 ): Timeframes {
   const t = useMessages()
-  const openTime = useTickerStore((state) => state.openTime)
+  const openTime = useWatchlistStore((state) => state.openTime)
   const periods = useMemo(() => timeframesOf(openTime), [openTime])
   const [fetched, setFetched] = useState<Fetched>({
     instId: null,

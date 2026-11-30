@@ -1,7 +1,8 @@
 import { useCallback, useRef } from 'react'
 
 import { fetchOkxKlines, fetchOkxOpenInterestHistory } from '../apis'
-import { useTickerStore } from '../store/useTickerStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import { dailyStatsOf } from '../utils/klineStats'
 import { dailyBarOf } from '../utils/session'
 import { oiPercentileOf } from '../utils/openInterest'
@@ -15,7 +16,7 @@ const POLL_INTERVAL_MS = 1000 * 60 * 60
 /** Give fast 1m/5m series a brief head start on cold boot before walking 300d bars. */
 const FIRST_PASS_DELAY_MS = 1000 * 10
 const BENCHMARK_INST_ID = 'BTC-USDT-SWAP'
-const getInstIds = () => useTickerStore.getState().instIds
+const getInstIds = () => useWatchlistStore.getState().instIds
 
 /**
  * The yardstick everything medium term is measured against, refreshed hourly.
@@ -24,8 +25,8 @@ const getInstIds = () => useTickerStore.getState().instIds
  * store holds only the compact summary.
  */
 export default function useOkxDailyStatsUpdater() {
-  const setDailyStats = useTickerStore((state) => state.setDailyStats)
-  const openTime = useTickerStore((state) => state.openTime)
+  const setDailyStats = useOkxMarketStore((state) => state.setDailyStats)
+  const openTime = useWatchlistStore((state) => state.openTime)
 
   const openTimeRef = useRef(openTime)
   openTimeRef.current = openTime
@@ -33,7 +34,7 @@ export default function useOkxDailyStatsUpdater() {
   const updateBenchmark = useCallback(async (signal: AbortSignal) => {
     const session = openTimeRef.current
     const { benchmarkDailyAt, benchmarkDailyOpenTime, setBenchmarkDaily } =
-      useTickerStore.getState()
+      useOkxMarketStore.getState()
     if (
       benchmarkDailyOpenTime === session &&
       benchmarkDailyAt > Date.now() - STALE_AFTER_MS
@@ -57,7 +58,7 @@ export default function useOkxDailyStatsUpdater() {
   const fetchItem = useCallback(
     async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
       const session = openTimeRef.current
-      const { dailyStatsAt, dailyStatsOpenTime } = useTickerStore.getState()
+      const { dailyStatsAt, dailyStatsOpenTime } = useOkxMarketStore.getState()
       const fetchedAt = dailyStatsAt[instId]
       if (
         dailyStatsOpenTime[instId] === session &&

@@ -22,8 +22,8 @@ import {
   TickerGroup,
   groupIdOf,
   orderedGroupIds,
-  useTickerStore,
-} from '../store/useTickerStore'
+  useWatchlistStore,
+} from '../store/useWatchlistStore'
 import {
   closeOkxDetail,
   closeOkxPriceAlert,
@@ -115,24 +115,24 @@ function DragCardPreview({ instId }: { instId: string }) {
 }
 
 const OkxTickerGrid = memo(function OkxTickerGrid() {
-  const sortBy = useTickerStore((state) => state.sortBy)
-  const instIds = useTickerStore((state) => state.instIds)
-  const pinnedInstIds = useTickerStore((state) => state.pinnedInstIds)
-  const compact = useTickerStore((state) => state.compactCard)
-  const groups = useTickerStore((state) => state.groups)
-  const groupOrder = useTickerStore((state) => state.groupOrder)
-  const defaultGroupCollapsed = useTickerStore(
+  const sortBy = useWatchlistStore((state) => state.sortBy)
+  const instIds = useWatchlistStore((state) => state.instIds)
+  const pinnedInstIds = useWatchlistStore((state) => state.pinnedInstIds)
+  const compact = useWatchlistStore((state) => state.compactCard)
+  const groups = useWatchlistStore((state) => state.groups)
+  const groupOrder = useWatchlistStore((state) => state.groupOrder)
+  const defaultGroupCollapsed = useWatchlistStore(
     (state) => state.defaultGroupCollapsed,
   )
-  const symbolGroup = useTickerStore((state) => state.symbolGroup)
-  const addGroup = useTickerStore((state) => state.addGroup)
-  const renameGroup = useTickerStore((state) => state.renameGroup)
-  const deleteGroup = useTickerStore((state) => state.deleteGroup)
-  const moveGroup = useTickerStore((state) => state.moveGroup)
-  const toggleGroupCollapsed = useTickerStore(
+  const symbolGroup = useWatchlistStore((state) => state.symbolGroup)
+  const addGroup = useWatchlistStore((state) => state.addGroup)
+  const renameGroup = useWatchlistStore((state) => state.renameGroup)
+  const deleteGroup = useWatchlistStore((state) => state.deleteGroup)
+  const moveGroup = useWatchlistStore((state) => state.moveGroup)
+  const toggleGroupCollapsed = useWatchlistStore(
     (state) => state.toggleGroupCollapsed,
   )
-  const setSymbolGroup = useTickerStore((state) => state.setSymbolGroup)
+  const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
   const t = useMessages()
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)

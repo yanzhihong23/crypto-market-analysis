@@ -16,7 +16,7 @@ import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
 import { type ReactNode, useState } from 'react'
 
-import { DEFAULT_GROUP_ID } from '../store/useTickerStore'
+import { DEFAULT_GROUP_ID } from '../store/useWatchlistStore'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
