@@ -1,8 +1,8 @@
 import { useLocaleStore } from '../store/useLocaleStore'
 
-import { en, Messages } from './en'
+import { en, type Messages } from './en'
 import { zh } from './zh'
-import { Locale, browserLocale } from './locale'
+import { type Locale, browserLocale } from './locale'
 
 export type { Messages } from './en'
 

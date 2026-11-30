@@ -8,6 +8,7 @@ import { baselineOf, deviationFrom } from '../utils/signals'
 import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60 * 5
+const LIGHT_POLL_INTERVAL_MS = 1000 * 60 * 15
 const getInstIds = () => useWatchlistStore.getState().instIds
 
 export default function useOkxRatioUpdater() {
@@ -48,6 +49,7 @@ export default function useOkxRatioUpdater() {
     label: 'okx-ratio',
     getItems: getInstIds,
     intervalMs: POLL_INTERVAL_MS,
+    lightIntervalMs: LIGHT_POLL_INTERVAL_MS,
     fetchItem,
   })
 

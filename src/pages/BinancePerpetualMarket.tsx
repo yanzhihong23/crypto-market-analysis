@@ -17,6 +17,10 @@ import {
   resetFeed,
   setFeedStatus,
 } from '../store/useConnectionStore'
+import {
+  getBackgroundMode,
+  onBackgroundModeChange,
+} from '../store/backgroundMode'
 
 const INITIAL_RECONNECT_DELAY_MS = 1000
 const MAX_RECONNECT_DELAY_MS = 30_000
@@ -82,8 +86,39 @@ export default function Market() {
     let reconnectAttempt = 0
     let disposed = false
 
+    const detachAndClose = (ws: WebSocket | null) => {
+      if (!ws) return
+      if (ws.readyState === WebSocket.CONNECTING) {
+        // Defer closing until handshake finishes to avoid Chrome's StrictMode
+        // "closed before the connection is established" warning & error event.
+        ws.onopen = () => {
+          ws.onopen = null
+          ws.close()
+        }
+        ws.onerror = null
+        ws.onclose = null
+        ws.onmessage = null
+      } else {
+        ws.onopen = null
+        ws.onmessage = null
+        ws.onerror = null
+        ws.onclose = null
+        ws.close()
+      }
+    }
+
+    const disconnect = () => {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+      const ws = socket
+      socket = null
+      detachAndClose(ws)
+    }
+
     const connect = () => {
-      if (disposed) return
+      if (disposed || getBackgroundMode() !== 'active') return
 
       const ws = new WebSocket(
         'wss://fstream.binance.com/market/ws/!ticker@arr',
@@ -104,7 +139,7 @@ export default function Market() {
       }
 
       ws.onclose = () => {
-        if (!isCurrent() || disposed) return
+        if (!isCurrent() || disposed || getBackgroundMode() !== 'active') return
         socket = null
         setFeedStatus('reconnecting', 'binance')
         const delay = nextReconnectDelay(reconnectAttempt)
@@ -140,35 +175,44 @@ export default function Market() {
     }
 
     const handleOnline = () => {
-      if (disposed || socket || !reconnectTimer) return
+      if (disposed || getBackgroundMode() !== 'active') return
+      if (socket || !reconnectTimer) return
       clearTimeout(reconnectTimer)
       reconnectTimer = null
       reconnectAttempt = 0
       connect()
     }
 
+    // Binance has no background alert pipeline: close its 350-symbol firehose
+    // whenever the page leaves active foreground mode and reconnect on return.
+    const unsubscribeMode = onBackgroundModeChange((mode) => {
+      if (disposed) return
+      if (mode === 'active') {
+        if (!socket) {
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer)
+            reconnectTimer = null
+          }
+          reconnectAttempt = 0
+          setFeedStatus('connecting', 'binance')
+          connect()
+        }
+      } else {
+        disconnect()
+      }
+    })
+
     window.addEventListener('online', handleOnline)
-    setFeedStatus('connecting', 'binance')
-    connect()
+    if (getBackgroundMode() === 'active') {
+      setFeedStatus('connecting', 'binance')
+      connect()
+    }
 
     return () => {
       disposed = true
+      unsubscribeMode()
       window.removeEventListener('online', handleOnline)
-      if (reconnectTimer) clearTimeout(reconnectTimer)
-      const ws = socket
-      socket = null
-      if (ws) {
-        if (ws.readyState === WebSocket.CONNECTING) {
-          // Defer closing until handshake finishes to avoid Chrome's StrictMode
-          // "closed before the connection is established" warning & error event.
-          ws.onopen = () => ws.close()
-          ws.onerror = null
-          ws.onclose = null
-          ws.onmessage = null
-        } else {
-          ws.close()
-        }
-      }
+      disconnect()
       clearBinanceRealtimeTickers()
       resetFeed('binance')
     }

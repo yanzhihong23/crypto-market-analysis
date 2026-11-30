@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
-import { Locale } from '../i18n/locale'
+import type { Locale } from '../i18n/locale'
 
 interface LocaleStore {
   /**

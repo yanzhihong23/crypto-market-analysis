@@ -32,24 +32,53 @@ import {
   subscribeOkxSpread,
 } from '../src/store/okxRealtimeSpread'
 import { useOkxMarketStore } from '../src/store/useOkxMarketStore'
+import { useAlertStore } from '../src/store/useAlertStore'
+import {
+  isDocumentVisible,
+  onVisibilityChange,
+  resetUiVisibilityForTests,
+} from '../src/store/uiFrameScheduler'
+import {
+  BACKGROUND_GRACE_MS,
+  type BackgroundMode,
+  getBackgroundMode,
+  onBackgroundModeChange,
+  resetBackgroundModeForTests,
+} from '../src/store/backgroundMode'
 
 interface MockEnv {
   setHidden: (hidden: boolean) => void
+  dispatchWindow: (event: string) => void
   flushFrames: () => void
   restore: () => void
 }
 
 function installVisibilityAndRafMock(initialHidden: boolean): MockEnv {
   const prevDoc = globalThis.document
+  const prevWin = globalThis.window
   const prevRaf = globalThis.requestAnimationFrame
   const prevCancelRaf = globalThis.cancelAnimationFrame
 
   let visibilityState: DocumentVisibilityState = initialHidden
     ? 'hidden'
     : 'visible'
-  const listeners = new Set<() => void>()
+  const docListeners = new Map<string, Set<() => void>>()
+  const winListeners = new Map<string, Set<() => void>>()
   const frames = new Map<number, FrameRequestCallback>()
   let nextFrameId = 1
+
+  const addTo = (
+    map: Map<string, Set<() => void>>,
+    event: string,
+    listener: () => void,
+  ) => {
+    let set = map.get(event)
+    if (!set) {
+      set = new Set()
+      map.set(event, set)
+    }
+    set.add(listener)
+  }
 
   Object.defineProperty(globalThis, 'document', {
     configurable: true,
@@ -58,10 +87,22 @@ function installVisibilityAndRafMock(initialHidden: boolean): MockEnv {
         return visibilityState
       },
       addEventListener(event: string, listener: () => void) {
-        if (event === 'visibilitychange') listeners.add(listener)
+        addTo(docListeners, event, listener)
       },
       removeEventListener(event: string, listener: () => void) {
-        if (event === 'visibilitychange') listeners.delete(listener)
+        docListeners.get(event)?.delete(listener)
+      },
+    },
+  })
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      addEventListener(event: string, listener: () => void) {
+        addTo(winListeners, event, listener)
+      },
+      removeEventListener(event: string, listener: () => void) {
+        winListeners.get(event)?.delete(listener)
       },
     },
   })
@@ -75,10 +116,15 @@ function installVisibilityAndRafMock(initialHidden: boolean): MockEnv {
     frames.delete(id)
   }
 
+  resetUiVisibilityForTests()
+
   return {
     setHidden(hidden: boolean) {
       visibilityState = hidden ? 'hidden' : 'visible'
-      listeners.forEach((listener) => listener())
+      docListeners.get('visibilitychange')?.forEach((listener) => listener())
+    },
+    dispatchWindow(event: string) {
+      winListeners.get(event)?.forEach((listener) => listener())
     },
     flushFrames() {
       const pending = [...frames.entries()]
@@ -88,12 +134,22 @@ function installVisibilityAndRafMock(initialHidden: boolean): MockEnv {
       }
     },
     restore() {
+      resetBackgroundModeForTests()
+      resetUiVisibilityForTests()
       if (prevDoc === undefined) {
         delete (globalThis as Record<string, unknown>).document
       } else {
         Object.defineProperty(globalThis, 'document', {
           configurable: true,
           value: prevDoc,
+        })
+      }
+      if (prevWin === undefined) {
+        delete (globalThis as Record<string, unknown>).window
+      } else {
+        Object.defineProperty(globalThis, 'window', {
+          configurable: true,
+          value: prevWin,
         })
       }
       globalThis.requestAnimationFrame = prevRaf
@@ -267,6 +323,95 @@ describe('background tab visibility gating and memory hygiene', () => {
     } finally {
       unsub()
       useOkxMarketStore.getState().clearInstId(instId)
+    }
+  })
+
+  it('detects occluded macOS fullscreen Spaces when blur stops rAF despite visible state', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    const env = installVisibilityAndRafMock(false)
+    const transitions: boolean[] = []
+    const unsub = onVisibilityChange((visible) => transitions.push(visible))
+
+    try {
+      assert.equal(isDocumentVisible(), true)
+
+      // Simulate switching away from a macOS fullscreen Safari window where
+      // visibilityState stays 'visible' but rAF stops firing.
+      env.dispatchWindow('blur')
+      t.mock.timers.tick(2600)
+
+      assert.equal(isDocumentVisible(), false)
+      assert.deepEqual(transitions, [false])
+
+      // Painting a frame on return (or focusing the window) wakes immediately.
+      env.flushFrames()
+      assert.equal(isDocumentVisible(), true)
+      assert.deepEqual(transitions, [false, true])
+    } finally {
+      unsub()
+      env.restore()
+      t.mock.timers.reset()
+    }
+  })
+
+  it('transitions between active, light, and hibernated modes after the grace period', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    const env = installVisibilityAndRafMock(false)
+    const prevNotify = useAlertStore.getState().notificationsEnabled
+    const prevSound = useAlertStore.getState().soundEnabled
+    const seen: BackgroundMode[] = []
+    const unsub = onBackgroundModeChange((mode) => seen.push(mode))
+
+    try {
+      // 1. Notifications & sound OFF -> hibernates after grace period.
+      useAlertStore.setState({
+        notificationsEnabled: false,
+        soundEnabled: false,
+      })
+      assert.equal(getBackgroundMode(), 'active')
+
+      env.setHidden(true)
+      t.mock.timers.tick(BACKGROUND_GRACE_MS - 1000)
+      assert.equal(getBackgroundMode(), 'active')
+
+      t.mock.timers.tick(1000)
+      assert.equal(getBackgroundMode(), 'hibernated')
+
+      // Enabling sound while backgrounded upgrades hibernated -> light.
+      useAlertStore.setState({ soundEnabled: true })
+      assert.equal(getBackgroundMode(), 'light')
+
+      // Returning to foreground immediately restores active mode.
+      env.setHidden(false)
+      assert.equal(getBackgroundMode(), 'active')
+
+      // 2. Notifications ON -> enters light mode after grace period.
+      useAlertStore.setState({
+        notificationsEnabled: true,
+        soundEnabled: false,
+      })
+      env.setHidden(true)
+      t.mock.timers.tick(BACKGROUND_GRACE_MS)
+      assert.equal(getBackgroundMode(), 'light')
+
+      env.setHidden(false)
+      assert.equal(getBackgroundMode(), 'active')
+
+      assert.deepEqual(seen, [
+        'hibernated',
+        'light',
+        'active',
+        'light',
+        'active',
+      ])
+    } finally {
+      unsub()
+      useAlertStore.setState({
+        notificationsEnabled: prevNotify,
+        soundEnabled: prevSound,
+      })
+      env.restore()
+      t.mock.timers.reset()
     }
   })
 })

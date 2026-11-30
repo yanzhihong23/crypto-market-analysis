@@ -18,6 +18,11 @@ import { subscribeOkxBasisAny } from '../store/okxRealtimeBasis'
 import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
 import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
 import { putJournalSample } from '../store/signalJournalDb'
+import {
+  type BackgroundMode,
+  getBackgroundMode,
+  onBackgroundModeChange,
+} from '../store/backgroundMode'
 import { beep, isAway, showNotification } from '../utils/alarm'
 import {
   AlertMemory,
@@ -48,6 +53,7 @@ const PASS_DEBOUNCE_MS = 500
 
 /** How often realized +5m/+15m/+1h outcomes are checked for recent alerts. */
 const OUTCOME_TICK_MS = 1000 * 30
+const LIGHT_OUTCOME_TICK_MS = 1000 * 60
 
 /** How many readings a notification body carries before it stops being one line. */
 const MAX_NOTIFIED_REASONS = 3
@@ -250,9 +256,17 @@ export default function useOkxAlerts() {
     }
 
     const schedulePass = () => {
+      if (getBackgroundMode() === 'hibernated') {
+        allDirty = true
+        return
+      }
       if (passTimer) return
       passTimer = setTimeout(() => {
         passTimer = undefined
+        if (getBackgroundMode() === 'hibernated') {
+          allDirty = true
+          return
+        }
         evaluate()
       }, PASS_DEBOUNCE_MS)
     }
@@ -311,7 +325,9 @@ export default function useOkxAlerts() {
     const unsubscribeBasis = subscribeOkxBasisAny(markInstIdsDirty)
     const unsubscribeSpread = subscribeOkxSpreadAny(markInstIdsDirty)
 
-    const outcomeInterval = setInterval(() => {
+    let outcomeInterval: ReturnType<typeof setInterval> | null = null
+
+    const runOutcomes = () => {
       const store = useAlertStore.getState()
       const updates = evaluateAlertOutcomes(
         store.alerts,
@@ -321,11 +337,38 @@ export default function useOkxAlerts() {
       if (Object.keys(updates).length) {
         store.recordOutcomes(updates)
       }
-    }, OUTCOME_TICK_MS)
+    }
+
+    const syncOutcomeTimer = (mode: BackgroundMode) => {
+      if (outcomeInterval) {
+        clearInterval(outcomeInterval)
+        outcomeInterval = null
+      }
+      if (mode === 'hibernated') return
+      const cadence = mode === 'light' ? LIGHT_OUTCOME_TICK_MS : OUTCOME_TICK_MS
+      outcomeInterval = setInterval(runOutcomes, cadence)
+    }
+
+    syncOutcomeTimer(getBackgroundMode())
+
+    const unsubscribeMode = onBackgroundModeChange((mode) => {
+      syncOutcomeTimer(mode)
+      if (mode === 'hibernated') {
+        if (passTimer) {
+          clearTimeout(passTimer)
+          passTimer = undefined
+        }
+        allDirty = true
+      } else if (mode === 'active') {
+        runOutcomes()
+        if (allDirty || dirtyInstIds.size) schedulePass()
+      }
+    })
 
     return () => {
       if (passTimer) clearTimeout(passTimer)
-      clearInterval(outcomeInterval)
+      if (outcomeInterval) clearInterval(outcomeInterval)
+      unsubscribeMode()
       unsubscribeMarket()
       unsubscribeWatchlist()
       unsubscribeSeries()

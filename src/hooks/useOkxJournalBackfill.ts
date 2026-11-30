@@ -2,6 +2,10 @@ import { useEffect } from 'react'
 
 import { fetchOkxHistoryKlines, fetchOkxKlines } from '../apis'
 import {
+  getBackgroundMode,
+  onBackgroundModeChange,
+} from '../store/backgroundMode'
+import {
   getAllJournalSamples,
   subscribeJournal,
   updateJournalOutcomes,
@@ -179,9 +183,16 @@ export default function useOkxJournalBackfill() {
     /** Earliest timestamp at which any incomplete sample matures, or 0 if unknown. */
     let nextMatureAt = 0
 
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+    }
+
     const schedule = (delayMs: number) => {
-      if (cancelled) return
-      if (timer) clearTimeout(timer)
+      if (cancelled || getBackgroundMode() !== 'active') return
+      clearTimer()
       timer = setTimeout(() => {
         timer = null
         void run()
@@ -189,7 +200,7 @@ export default function useOkxJournalBackfill() {
     }
 
     const run = async () => {
-      if (cancelled) return
+      if (cancelled || getBackgroundMode() !== 'active') return
       if (nextMatureAt > Date.now()) {
         if (Number.isFinite(nextMatureAt)) {
           schedule(Math.max(BACKFILL_INTERVAL_MS, nextMatureAt - Date.now()))
@@ -204,7 +215,11 @@ export default function useOkxJournalBackfill() {
         console.error('Failed to backfill journal outcomes:', error)
         nextMatureAt = 0
       } finally {
-        if (!cancelled && Number.isFinite(nextMatureAt)) {
+        if (
+          !cancelled &&
+          getBackgroundMode() === 'active' &&
+          Number.isFinite(nextMatureAt)
+        ) {
           const waitMs = Math.max(
             BACKFILL_INTERVAL_MS,
             nextMatureAt - Date.now(),
@@ -214,22 +229,39 @@ export default function useOkxJournalBackfill() {
       }
     }
 
-    const unsubscribe = subscribeJournal(() => {
+    const unsubscribeJournal = subscribeJournal(() => {
       // A newly recorded alert will mature at +5m (+ 5m candle buffer). Only
-      // re-arm if we were completely idle or scheduled further out.
+      // re-arm if active and either completely idle or scheduled further out.
       const soonest = Date.now() + HORIZON_MS.m5 + BAR_5M_MS
       if (soonest < nextMatureAt || !Number.isFinite(nextMatureAt)) {
         nextMatureAt = soonest
-        schedule(BACKFILL_INTERVAL_MS)
+        if (getBackgroundMode() === 'active') {
+          schedule(BACKFILL_INTERVAL_MS)
+        }
       }
     })
 
-    schedule(FIRST_RUN_DELAY_MS)
+    // Historical outcome backfill is only read on `/signals`; pausing it while
+    // hidden/occluded avoids IndexedDB IPC and extra candle fetches in Safari.
+    const unsubscribeMode = onBackgroundModeChange((mode) => {
+      if (mode !== 'active') {
+        clearTimer()
+        return
+      }
+      if (!Number.isFinite(nextMatureAt)) return
+      const delay = Math.max(0, nextMatureAt - Date.now())
+      schedule(delay)
+    })
+
+    if (getBackgroundMode() === 'active') {
+      schedule(FIRST_RUN_DELAY_MS)
+    }
 
     return () => {
       cancelled = true
-      unsubscribe()
-      if (timer) clearTimeout(timer)
+      unsubscribeJournal()
+      unsubscribeMode()
+      clearTimer()
     }
   }, [])
 }

@@ -24,6 +24,8 @@
 
 import type { PersistStorage, StorageValue } from 'zustand/middleware'
 
+import { isDocumentVisible, onVisibilityChange } from './uiFrameScheduler'
+
 /**
  * How long a write may sit unsaved. The ceiling on what a crash costs, and
  * everything in these stores is either refetched on mount or a preference the
@@ -32,11 +34,11 @@ import type { PersistStorage, StorageValue } from 'zustand/middleware'
  */
 const WRITE_INTERVAL_MS = 3000
 /**
- * Hidden tabs already flush synchronously on `visibilitychange` and `pagehide`,
- * so slow background polls do not need to serialise the store to synchronous
- * `localStorage` every three seconds while the tab is unattended.
+ * Hidden/occluded tabs already flush synchronously on visibility loss and
+ * `pagehide`, so light background alert polls do not need to serialise the
+ * store to synchronous `localStorage` every few seconds while unattended.
  */
-const HIDDEN_WRITE_INTERVAL_MS = 30_000
+const HIDDEN_WRITE_INTERVAL_MS = 120_000
 
 /**
  * Resolved once, because reaching for it is itself what can fail: a browser
@@ -82,22 +84,20 @@ const flush = () => {
  */
 const schedule = () => {
   if (timer) return
-  const hidden =
-    typeof document !== 'undefined' && document.visibilityState === 'hidden'
   timer = setTimeout(
     flush,
-    hidden ? HIDDEN_WRITE_INTERVAL_MS : WRITE_INTERVAL_MS,
+    isDocumentVisible() ? WRITE_INTERVAL_MS : HIDDEN_WRITE_INTERVAL_MS,
   )
 }
 
 if (typeof window !== 'undefined') {
   // `pagehide` is the one that fires on the way out of a page in every browser,
   // including the Safari back/forward cache where `unload` does not. The
-  // visibility change covers the tab being backgrounded on a phone, which on
-  // iOS may be the last thing that happens before the page is discarded.
+  // visibility/occlusion callback covers hidden tabs, inactive macOS fullscreen
+  // Spaces, and phones being backgrounded.
   window.addEventListener('pagehide', flush)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush()
+  onVisibilityChange((visible) => {
+    if (!visible) flush()
   })
 }
 

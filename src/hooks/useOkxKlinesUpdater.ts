@@ -9,6 +9,7 @@ import { sessionKlines } from '../utils/session'
 import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60
+const LIGHT_POLL_INTERVAL_MS = 1000 * 60 * 5
 
 /**
  * Quarter hours held per symbol. Twenty-five hours, which covers any of the
@@ -46,6 +47,7 @@ export default function useOkxKlinesUpdater() {
     label: 'okx-klines',
     getItems: getInstIds,
     intervalMs: POLL_INTERVAL_MS,
+    lightIntervalMs: LIGHT_POLL_INTERVAL_MS,
     fetchItem,
   })
 

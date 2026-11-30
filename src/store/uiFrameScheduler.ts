@@ -1,30 +1,38 @@
 /**
- * Shared visibility- and animation-frame-gated UI flush scheduler.
+ * Shared visibility-, occlusion-, and animation-frame-gated UI flush scheduler.
  *
- * Background tabs and sleeping displays receive no animation frames, yet every
- * non-rAF store notification (index prices, open interest, basis, spread,
- * series, liquidations, and polled Zustand fields) still woke React and mutated
- * DOM/SVG trees continuously. Over hours in Safari, background allocations and
- * deferred layer/GC reclamation cause WebContent to hit the memory watchdog and
- * reload the page.
- *
- * Routing every UI subscription through this single scheduler keeps background
- * state fresh for alerts and price rules while holding UI redraws at zero while
- * hidden, then coalescing every dirty subscriber into one frame on return.
+ * Background tabs, inactive macOS Fullscreen Spaces, and sleeping displays
+ * receive no animation frames. On macOS Safari in Fullscreen mode, switching
+ * to another Space/window or turning off the display can occasionally lag or
+ * omit `visibilityState === 'hidden'` while `requestAnimationFrame` stops
+ * firing. Pairing `visibilitychange` with a lightweight rAF liveness probe
+ * reliably detects both hidden tabs and occluded fullscreen windows without
+ * falsely pausing a visible window on a second monitor (where rAF keeps firing).
  */
 
 type Callback = () => void
 type VisibilityListener = (visible: boolean) => void
+
+/** How long a rAF liveness probe waits before concluding the window is occluded/asleep. */
+const RAF_PROBE_TIMEOUT_MS = 2500
+/** Periodic check while active to detect display sleep even when the window stays focused. */
+const ACTIVE_RAF_PROBE_INTERVAL_MS = 15_000
 
 const pendingFlushes = new Set<Callback>()
 const visibilityListeners = new Set<VisibilityListener>()
 
 let frameId: number | undefined
 let attachedDocument: Document | null = null
+let attachedWindow: Window | null = null
+let pageOccluded = false
+let lastVisible = true
+let probeFrameId: number | undefined
+let probeTimerId: ReturnType<typeof setTimeout> | undefined
+let periodicProbeId: ReturnType<typeof setInterval> | undefined
 
 export function isDocumentVisible(): boolean {
   if (typeof document === 'undefined') return true
-  return document.visibilityState !== 'hidden'
+  return document.visibilityState !== 'hidden' && !pageOccluded
 }
 
 const drainFlushes = () => {
@@ -39,8 +47,25 @@ const drainFlushes = () => {
   }
 }
 
-const handleVisibilityChange = () => {
+const clearProbe = () => {
+  if (
+    probeFrameId !== undefined &&
+    typeof cancelAnimationFrame === 'function'
+  ) {
+    cancelAnimationFrame(probeFrameId)
+  }
+  probeFrameId = undefined
+  if (probeTimerId !== undefined) {
+    clearTimeout(probeTimerId)
+    probeTimerId = undefined
+  }
+}
+
+const emitVisibilityIfChanged = () => {
   const visible = isDocumentVisible()
+  if (visible === lastVisible) return
+  lastVisible = visible
+
   if (!visible) {
     if (frameId !== undefined && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(frameId)
@@ -57,10 +82,100 @@ const handleVisibilityChange = () => {
   visibilityListeners.forEach((listener) => listener(visible))
 }
 
+const markVisible = () => {
+  clearProbe()
+  pageOccluded = false
+  emitVisibilityIfChanged()
+}
+
+/**
+ * Probes whether the compositor is actually painting frames for this window.
+ *
+ * If the window sits on a second monitor, `requestAnimationFrame` fires within
+ * ~16ms and clears the watchdog immediately. If it is on an inactive macOS
+ * Fullscreen Space or the display is asleep, the watchdog fires and marks the
+ * page occluded — while leaving the rAF callback armed so the very first frame
+ * painted on return wakes the page immediately.
+ */
+const runRafLivenessProbe = () => {
+  if (
+    typeof document === 'undefined' ||
+    document.visibilityState === 'hidden' ||
+    typeof requestAnimationFrame !== 'function'
+  ) {
+    return
+  }
+  if (probeFrameId !== undefined) return
+
+  probeFrameId = requestAnimationFrame(() => {
+    probeFrameId = undefined
+    if (probeTimerId !== undefined) {
+      clearTimeout(probeTimerId)
+      probeTimerId = undefined
+    }
+    if (pageOccluded) {
+      pageOccluded = false
+      emitVisibilityIfChanged()
+    }
+  })
+
+  probeTimerId = setTimeout(() => {
+    probeTimerId = undefined
+    if (probeFrameId !== undefined && !pageOccluded) {
+      // Keep `probeFrameId` armed so the first frame painted when the user
+      // swipes back or wakes the display clears `pageOccluded` automatically.
+      pageOccluded = true
+      emitVisibilityIfChanged()
+    }
+  }, RAF_PROBE_TIMEOUT_MS)
+}
+
+const handleVisibilityChange = () => {
+  if (
+    typeof document !== 'undefined' &&
+    document.visibilityState === 'hidden'
+  ) {
+    clearProbe()
+    pageOccluded = false
+    emitVisibilityIfChanged()
+    return
+  }
+  markVisible()
+}
+
+const handleBlur = () => {
+  if (
+    typeof document !== 'undefined' &&
+    document.visibilityState !== 'hidden'
+  ) {
+    runRafLivenessProbe()
+  }
+}
+
 const ensureVisibilityListener = () => {
-  if (typeof document === 'undefined' || attachedDocument === document) return
-  attachedDocument = document
-  document.addEventListener('visibilitychange', handleVisibilityChange)
+  if (typeof document !== 'undefined' && attachedDocument !== document) {
+    attachedDocument = document
+    pageOccluded = false
+    lastVisible = isDocumentVisible()
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+
+  if (typeof window !== 'undefined' && attachedWindow !== window) {
+    attachedWindow = window
+    window.addEventListener('blur', handleBlur)
+    window.addEventListener('focus', markVisible)
+    window.addEventListener('pageshow', markVisible)
+    if (
+      typeof requestAnimationFrame === 'function' &&
+      periodicProbeId === undefined
+    ) {
+      periodicProbeId = setInterval(() => {
+        if (isDocumentVisible()) {
+          runRafLivenessProbe()
+        }
+      }, ACTIVE_RAF_PROBE_INTERVAL_MS)
+    }
+  }
 }
 
 export function onVisibilityChange(listener: VisibilityListener): () => void {
@@ -92,7 +207,20 @@ export function scheduleUiFlush(flush: Callback): void {
   }
 }
 
-/** Exposed for tests to inspect or clear pending flushes cleanly. */
+/** Exposed for tests to inspect or simulate occlusion cleanly. */
 export function pendingUiFlushCount(): number {
   return pendingFlushes.size
+}
+
+/** Test-only helper to reset probe/occlusion state across mock environments. */
+export function resetUiVisibilityForTests(): void {
+  clearProbe()
+  if (periodicProbeId !== undefined) {
+    clearInterval(periodicProbeId)
+    periodicProbeId = undefined
+  }
+  pageOccluded = false
+  attachedDocument = null
+  attachedWindow = null
+  lastVisible = isDocumentVisible()
 }

@@ -1,4 +1,11 @@
-import { OkxInstrument, OkxKline, Period } from '../types/okx'
+import {
+  type OkxIndexTicker,
+  type OkxInstrument,
+  type OkxKline,
+  type OkxOpenInterest,
+  type OkxTicker,
+  Period,
+} from '../types/okx'
 import { FetchLimiter } from '../utils/FetchLimit'
 import {
   adjustOpenInterestForSplits,
@@ -366,5 +373,35 @@ export const fetchOkxHistoryKlines = (
       ...(after ? { after } : {}),
       ...(before ? { before } : {}),
     },
+    options,
+  )
+
+/**
+ * Single-request snapshot of every SWAP ticker on OKX. Used by light background
+ * alert mode so hidden/sleeping Safari tabs can close the high-frequency
+ * WebSocket while still evaluating price-level and signal alerts every 15s.
+ */
+export const fetchOkxAllTickers = (
+  options?: RequestOptions,
+): Promise<OkxTicker[]> =>
+  okxGet<OkxTicker[]>('/market/tickers', { instType: 'SWAP' }, options)
+
+/** Single-request snapshot of every SWAP contract's live open interest. */
+export const fetchOkxAllOpenInterest = (
+  options?: RequestOptions,
+): Promise<OkxOpenInterest[]> =>
+  okxGet<OkxOpenInterest[]>(
+    '/public/open-interest',
+    { instType: 'SWAP' },
+    options,
+  )
+
+/** Single-request snapshot of every USDT spot index price. */
+export const fetchOkxAllIndexTickers = (
+  options?: RequestOptions,
+): Promise<OkxIndexTicker[]> =>
+  okxGet<OkxIndexTicker[]>(
+    '/market/index-tickers',
+    { quoteCcy: 'USDT' },
     options,
   )

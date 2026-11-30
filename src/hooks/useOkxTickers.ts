@@ -1,6 +1,12 @@
 import { useEffect, useRef, useCallback } from 'react'
 
 import {
+  fetchOkxAllIndexTickers,
+  fetchOkxAllOpenInterest,
+  fetchOkxAllTickers,
+} from '../apis'
+import { isAbortError } from '../apis/util'
+import {
   OkxChannel,
   OkxFundingRate,
   OkxIndexTicker,
@@ -35,7 +41,11 @@ import {
   resetFeed,
   setFeedStatus,
 } from '../store/useConnectionStore'
-import { onVisibilityChange } from '../store/uiFrameScheduler'
+import {
+  type BackgroundMode,
+  getBackgroundMode,
+  onBackgroundModeChange,
+} from '../store/backgroundMode'
 
 import useOkxTickerFormat from './useOkxTickerFormat'
 
@@ -46,6 +56,29 @@ const HEARTBEAT_CHECK_MS = 5_000
 const PING_IDLE_MS = 20_000
 const PONG_TIMEOUT_MS = 10_000
 const WAKE_STALE_MS = 25_000
+/** Light background alert polling cadence once the WebSocket is closed. */
+const LIGHT_POLL_INTERVAL_MS = 15_000
+
+const detachAndCloseSocket = (ws: WebSocket | null) => {
+  if (!ws) return
+  if (ws.readyState === WebSocket.CONNECTING) {
+    // Defer closing until handshake finishes to avoid StrictMode warnings while
+    // dropping every closure reference so WebKit can collect the socket promptly.
+    ws.onopen = () => {
+      ws.onopen = null
+      ws.close()
+    }
+    ws.onerror = null
+    ws.onclose = null
+    ws.onmessage = null
+  } else {
+    ws.onopen = null
+    ws.onmessage = null
+    ws.onerror = null
+    ws.onclose = null
+    ws.close()
+  }
+}
 
 const nextReconnectDelay = (attempt: number) => {
   const base = Math.min(
@@ -141,10 +174,14 @@ export const useOkxTickers = () => {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const pongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lightAbortRef = useRef<AbortController | null>(null)
   const lastActivityAtRef = useRef(0)
-  const watchedRef = useRef<{ instIds: string[]; set: Set<string> } | null>(
-    null,
-  )
+  const watchedRef = useRef<{
+    instIds: string[]
+    set: Set<string>
+    indexSet: Set<string>
+  } | null>(null)
   const formatTickerRef = useRef(formatTicker)
   const setFundingRef = useRef(setFunding)
   const firstFormatRef = useRef(true)
@@ -160,13 +197,16 @@ export const useOkxTickers = () => {
     reformatAllOkxTickers(formatTicker)
   }, [formatTicker])
 
-  const getWatchedSet = () => {
+  const getWatchedCache = () => {
     const instIds = useWatchlistStore.getState().instIds
-    if (watchedRef.current?.instIds === instIds) return watchedRef.current.set
+    if (watchedRef.current?.instIds === instIds) return watchedRef.current
     const set = new Set(instIds)
-    watchedRef.current = { instIds, set }
-    return set
+    const indexSet = new Set(instIds.map(indexInstIdOf))
+    watchedRef.current = { instIds, set, indexSet }
+    return watchedRef.current
   }
+
+  const getWatchedSet = () => getWatchedCache().set
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current) {
@@ -204,16 +244,143 @@ export const useOkxTickers = () => {
     }, PONG_TIMEOUT_MS)
   }
 
+  const disconnectSocket = useCallback(() => {
+    clearReconnectTimer()
+    clearPingTimer()
+    const previous = wsRef.current
+    wsRef.current = null
+    detachAndCloseSocket(previous)
+  }, [clearPingTimer, clearReconnectTimer])
+
+  const stopLightPoll = useCallback(() => {
+    if (lightTimerRef.current) {
+      clearTimeout(lightTimerRef.current)
+      lightTimerRef.current = null
+    }
+    if (lightAbortRef.current) {
+      lightAbortRef.current.abort()
+      lightAbortRef.current = null
+    }
+  }, [])
+
+  const startLightPoll = useCallback(() => {
+    stopLightPoll()
+    const controller = new AbortController()
+    lightAbortRef.current = controller
+    const { signal } = controller
+    let tickCount = 0
+
+    const runTick = async () => {
+      if (signal.aborted || !mountedRef.current) return
+      const includeSecondary = tickCount % 2 === 0
+      tickCount += 1
+
+      try {
+        const { set: watched, indexSet: watchedIndices } = getWatchedCache()
+        if (watched.size === 0) return
+
+        if (includeSecondary) {
+          const [tickersRes, oiRes, indexRes] = await Promise.allSettled([
+            fetchOkxAllTickers({ signal }),
+            fetchOkxAllOpenInterest({ signal }),
+            fetchOkxAllIndexTickers({ signal }),
+          ])
+          if (signal.aborted) return
+
+          if (
+            indexRes.status === 'fulfilled' &&
+            Array.isArray(indexRes.value)
+          ) {
+            for (const row of indexRes.value) {
+              if (!watchedIndices.has(row.instId)) continue
+              setOkxIndexPrice(row.instId, Number(row.idxPx))
+            }
+          }
+
+          if (oiRes.status === 'fulfilled' && Array.isArray(oiRes.value)) {
+            for (const row of oiRes.value) {
+              if (!watched.has(row.instId)) continue
+              setOkxOpenInterest(row.instId, row.oi)
+              recordOkxOpenInterest(row.instId, Number(row.oi), Number(row.ts))
+            }
+          }
+
+          if (
+            tickersRes.status === 'fulfilled' &&
+            Array.isArray(tickersRes.value)
+          ) {
+            markFeedMessage('okx')
+            for (const ticker of tickersRes.value) {
+              if (!watched.has(ticker.instId)) continue
+              ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
+              const lastNum = Number(ticker.last)
+              const tsNum = Number(ticker.ts)
+              recordOkxPrice(ticker.instId, lastNum, tsNum)
+              recordOkxSpread(
+                ticker.instId,
+                Number(ticker.bidPx),
+                Number(ticker.askPx),
+                tsNum,
+              )
+              const idxPx = getOkxIndexPrice(indexInstIdOf(ticker.instId))
+              if (idxPx) {
+                recordOkxBasis(ticker.instId, lastNum, idxPx, tsNum)
+              }
+            }
+          }
+        } else {
+          const tickers = await fetchOkxAllTickers({ signal })
+          if (signal.aborted || !Array.isArray(tickers)) return
+          markFeedMessage('okx')
+          for (const ticker of tickers) {
+            if (!watched.has(ticker.instId)) continue
+            ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
+            const lastNum = Number(ticker.last)
+            const tsNum = Number(ticker.ts)
+            recordOkxPrice(ticker.instId, lastNum, tsNum)
+            recordOkxSpread(
+              ticker.instId,
+              Number(ticker.bidPx),
+              Number(ticker.askPx),
+              tsNum,
+            )
+            const idxPx = getOkxIndexPrice(indexInstIdOf(ticker.instId))
+            if (idxPx) {
+              recordOkxBasis(ticker.instId, lastNum, idxPx, tsNum)
+            }
+          }
+        }
+      } catch (error) {
+        if (!signal.aborted && !isAbortError(error)) {
+          console.error('[okx-light-poll] Failed background refresh:', error)
+        }
+      } finally {
+        if (!signal.aborted && mountedRef.current) {
+          lightTimerRef.current = setTimeout(() => {
+            lightTimerRef.current = null
+            void runTick()
+          }, LIGHT_POLL_INTERVAL_MS)
+        }
+      }
+    }
+
+    // First light check waits one interval since the WS was just active.
+    lightTimerRef.current = setTimeout(() => {
+      lightTimerRef.current = null
+      void runTick()
+    }, LIGHT_POLL_INTERVAL_MS)
+  }, [stopLightPoll])
+
   const connectRef = useRef<() => void>(() => {})
 
   connectRef.current = () => {
-    if (!mountedRef.current) return
+    if (!mountedRef.current || getBackgroundMode() !== 'active') return
 
     // Detached before closing, so the outgoing socket already fails the
-    // identity check by the time its close event arrives.
+    // identity check and releases all closure references immediately.
     const previous = wsRef.current
     wsRef.current = null
-    previous?.close()
+    detachAndCloseSocket(previous)
     clearPingTimer()
 
     setFeedStatus(
@@ -367,7 +534,7 @@ export const useOkxTickers = () => {
       wsRef.current = null
       clearPingTimer()
 
-      if (!mountedRef.current) return
+      if (!mountedRef.current || getBackgroundMode() !== 'active') return
 
       setFeedStatus('reconnecting', 'okx')
       clearReconnectTimer()
@@ -448,13 +615,45 @@ export const useOkxTickers = () => {
     if (!watching) return
 
     mountedRef.current = true
-    connectRef.current()
 
-    const checkLivenessOnWake = () => {
+    const applyBackgroundMode = (mode: BackgroundMode) => {
+      if (!mountedRef.current) return
+      if (mode === 'active') {
+        stopLightPoll()
+        const ws = wsRef.current
+        if (!ws) {
+          clearReconnectTimer()
+          reconnectAttemptRef.current = 0
+          connectRef.current()
+          return
+        }
+        if (ws.readyState === WebSocket.OPEN) {
+          const last = getLastFeedMessage('okx')
+          if (last && Date.now() - last >= WAKE_STALE_MS) {
+            sendPingWithDeadline(ws)
+          }
+        }
+        return
+      }
+
+      // In both `light` and `hibernated` modes, close the high-frequency
+      // WebSocket cleanly so Safari's backgrounded WebContent process never
+      // accumulates WebSocket IPC / MessageEvent memory across sleep or
+      // inactive fullscreen Spaces.
+      disconnectSocket()
+      if (mode === 'light') {
+        startLightPoll()
+      } else {
+        stopLightPoll()
+      }
+    }
+
+    applyBackgroundMode(getBackgroundMode())
+
+    const handleOnline = () => {
+      if (getBackgroundMode() !== 'active') return
       const ws = wsRef.current
       if (!ws) {
-        // Network returned or tab woke while sleeping on exponential backoff:
-        // reconnect immediately instead of waiting out up to 30s.
         if (reconnectTimerRef.current) {
           clearReconnectTimer()
           reconnectAttemptRef.current = 0
@@ -470,32 +669,24 @@ export const useOkxTickers = () => {
       }
     }
 
-    const unsubscribeVisibility = onVisibilityChange((visible) => {
-      if (visible) checkLivenessOnWake()
-    })
-    window.addEventListener('online', checkLivenessOnWake)
+    const unsubscribeMode = onBackgroundModeChange(applyBackgroundMode)
+    window.addEventListener('online', handleOnline)
 
     return () => {
       mountedRef.current = false
-      unsubscribeVisibility()
-      window.removeEventListener('online', checkLivenessOnWake)
-      clearReconnectTimer()
-      clearPingTimer()
-      const ws = wsRef.current
-      wsRef.current = null
-      if (ws) {
-        if (ws.readyState === WebSocket.CONNECTING) {
-          ws.onopen = () => ws.close()
-          ws.onerror = null
-          ws.onclose = null
-          ws.onmessage = null
-        } else {
-          ws.close()
-        }
-      }
+      unsubscribeMode()
+      window.removeEventListener('online', handleOnline)
+      stopLightPoll()
+      disconnectSocket()
       resetFeed('okx')
     }
-  }, [watching, clearPingTimer, clearReconnectTimer])
+  }, [
+    watching,
+    clearReconnectTimer,
+    disconnectSocket,
+    startLightPoll,
+    stopLightPoll,
+  ])
 
   return {
     add,

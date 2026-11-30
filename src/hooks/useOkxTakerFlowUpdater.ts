@@ -9,6 +9,7 @@ import { baselineOf, deviationFrom, medianOf } from '../utils/signals'
 import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60 * 5
+const LIGHT_POLL_INTERVAL_MS = 1000 * 60 * 15
 
 /**
  * How much of a normal bar's takers the forming bar has to have seen before its
@@ -70,6 +71,7 @@ export default function useOkxTakerFlowUpdater() {
     label: 'okx-taker-flow',
     getItems: getInstIds,
     intervalMs: POLL_INTERVAL_MS,
+    lightIntervalMs: LIGHT_POLL_INTERVAL_MS,
     fetchItem,
   })
 
