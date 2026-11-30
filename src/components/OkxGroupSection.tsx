@@ -14,7 +14,7 @@ import {
 import AddIcon from '@mui/icons-material/Add'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, memo, useState } from 'react'
 
 import { DEFAULT_GROUP_ID } from '../store/useWatchlistStore'
 import { numericFont } from '../fonts'
@@ -27,7 +27,7 @@ import OkxBoardBreadth from './OkxBoardBreadth'
  * dragged from other sections — including while collapsed, so a card can be
  * dropped straight onto the header bar.
  */
-export default function OkxGroupSection({
+function OkxGroupSection({
   groupId,
   name,
   instIds,
@@ -51,11 +51,11 @@ export default function OkxGroupSection({
   canMoveUp?: boolean
   canMoveDown?: boolean
   isDraggingFromOtherGroup: boolean
-  onToggleCollapse: () => void
-  onAddTicker: () => void
-  onRename?: () => void
-  onMove?: (direction: 'up' | 'down') => void
-  onDelete?: () => void
+  onToggleCollapse: (groupId: string) => void
+  onAddTicker: (groupId: string) => void
+  onRename?: (groupId: string) => void
+  onMove?: (groupId: string, direction: 'up' | 'down') => void
+  onDelete?: (groupId: string) => void
   children: ReactNode
 }) {
   const t = useMessages()
@@ -90,7 +90,7 @@ export default function OkxGroupSection({
       >
         <ButtonBase
           aria-expanded={!collapsed}
-          onClick={onToggleCollapse}
+          onClick={() => onToggleCollapse(groupId)}
           sx={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -161,7 +161,7 @@ export default function OkxGroupSection({
             <IconButton
               size="small"
               aria-label={t.groups.addToGroup(name)}
-              onClick={onAddTicker}
+              onClick={() => onAddTicker(groupId)}
               sx={{ color: 'text.secondary' }}
             >
               <AddIcon sx={{ fontSize: 18 }} />
@@ -204,7 +204,7 @@ export default function OkxGroupSection({
                     dense
                     onClick={() => {
                       setMenuAnchor(null)
-                      onRename?.()
+                      onRename?.(groupId)
                     }}
                   >
                     {t.groups.renameGroup}
@@ -215,7 +215,7 @@ export default function OkxGroupSection({
                   disabled={!canMoveUp}
                   onClick={() => {
                     setMenuAnchor(null)
-                    onMove?.('up')
+                    onMove?.(groupId, 'up')
                   }}
                 >
                   {t.groups.moveUp}
@@ -225,7 +225,7 @@ export default function OkxGroupSection({
                   disabled={!canMoveDown}
                   onClick={() => {
                     setMenuAnchor(null)
-                    onMove?.('down')
+                    onMove?.(groupId, 'down')
                   }}
                 >
                   {t.groups.moveDown}
@@ -237,7 +237,7 @@ export default function OkxGroupSection({
                     dense
                     onClick={() => {
                       setMenuAnchor(null)
-                      onDelete?.()
+                      onDelete?.(groupId)
                     }}
                     sx={{
                       color: 'text.secondary',
@@ -289,3 +289,5 @@ export default function OkxGroupSection({
     </Box>
   )
 }
+
+export default memo(OkxGroupSection)

@@ -13,7 +13,6 @@ import {
   type CSSProperties,
 } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { formatDistanceToNowStrict } from 'date-fns'
 
 import { Alert, useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
@@ -21,8 +20,9 @@ import {
   isDocumentVisible,
   onVisibilityChange,
 } from '../store/uiFrameScheduler'
+import { formatRelativeTime } from '../utils/dateFormat'
 import { numericFont } from '../fonts'
-import { useDateLocale, useMessages } from '../i18n'
+import { useLocale, useMessages } from '../i18n'
 
 /**
  * What has fired recently, along the bottom of the board.
@@ -171,7 +171,7 @@ export default function AlertTape() {
   const alerts = useRecentAlerts()
   const dismiss = useAlertStore((state) => state.dismissTape)
   const t = useMessages()
-  const dateLocale = useDateLocale()
+  const locale = useLocale()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -338,10 +338,7 @@ export default function AlertTape() {
               opacity: 0.6,
             }}
           >
-            {formatDistanceToNowStrict(alert.at, {
-              addSuffix: true,
-              locale: dateLocale,
-            })}
+            {formatRelativeTime(alert.at, locale)}
           </Box>
         </ButtonBase>
       )

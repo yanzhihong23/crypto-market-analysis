@@ -14,16 +14,18 @@ import {
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
-import { Fragment, useId, useState } from 'react'
+import { Fragment, Suspense, useId, useState } from 'react'
 
 import { OpenTime, SortBy } from '../types/okx'
 import { useWatchlistStore } from '../store/useWatchlistStore'
+import { lazyPage } from '../utils/lazyPage'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxBoardBreadth from './OkxBoardBreadth'
-import OkxGroupDialog from './OkxGroupDialog'
+
+const OkxGroupDialog = lazyPage(() => import('./OkxGroupDialog'))
 
 // Built per language rather than held as a constant, so the segments are named
 // in whichever one is on. Gainers and losers are separate segments rather than
@@ -63,15 +65,17 @@ export default function OkxMarketToolbar() {
   const sorts = sortOptions(t)
   const openTimes = openTimeOptions(t)
 
-  const newGroupDialog = (
-    <OkxGroupDialog
-      open={newGroupOpen}
-      title={t.groups.newGroup}
-      submitLabel={t.common.add}
-      onClose={() => setNewGroupOpen(false)}
-      onSubmit={addGroup}
-    />
-  )
+  const newGroupDialog = newGroupOpen ? (
+    <Suspense fallback={null}>
+      <OkxGroupDialog
+        open
+        title={t.groups.newGroup}
+        submitLabel={t.common.add}
+        onClose={() => setNewGroupOpen(false)}
+        onSubmit={addGroup}
+      />
+    </Suspense>
+  ) : null
 
   if (compact) {
     // On a phone the three controls stack to ~200px, pushing the second card

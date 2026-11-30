@@ -1,7 +1,7 @@
 import type { HorizonOutcomes, SignalSample } from '../utils/signalAnalytics'
 
 const DB_NAME = 'vigil-signal-journal'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const STORE_NAME = 'samples'
 /** Keep enough samples for meaningful multi-week regime statistics without unbounded growth. */
 const MAX_JOURNAL_SAMPLES = 2000
@@ -24,9 +24,14 @@ function openDb(): Promise<IDBDatabase | null> {
       const request = indexedDB.open(DB_NAME, DB_VERSION)
       request.onupgradeneeded = () => {
         const db = request.result
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' })
+        const store = db.objectStoreNames.contains(STORE_NAME)
+          ? request.transaction!.objectStore(STORE_NAME)
+          : db.createObjectStore(STORE_NAME, { keyPath: 'id' })
+        if (!store.indexNames.contains('at')) {
           store.createIndex('at', 'at')
+        }
+        if (!store.indexNames.contains('source')) {
+          store.createIndex('source', 'source')
         }
       }
       request.onsuccess = () => {
@@ -63,34 +68,32 @@ function txDone(tx: IDBTransaction) {
   })
 }
 
-async function pruneOldest(db: IDBDatabase) {
-  const tx = db.transaction(STORE_NAME, 'readwrite')
-  const store = tx.objectStore(STORE_NAME)
-  const count = await new Promise<number>((resolve, reject) => {
-    const req = store.count()
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error)
-  })
-  const excess = count - MAX_JOURNAL_SAMPLES
-  if (excess <= 0) return
-
-  const index = store.index('at')
-  let removed = 0
-  await new Promise<void>((resolve, reject) => {
-    const cursorReq = index.openCursor()
-    cursorReq.onsuccess = () => {
-      const cursor = cursorReq.result
-      if (!cursor || removed >= excess) {
+function pruneOldestInStore(store: IDBObjectStore) {
+  return new Promise<void>((resolve, reject) => {
+    const countReq = store.count()
+    countReq.onsuccess = () => {
+      const excess = countReq.result - MAX_JOURNAL_SAMPLES
+      if (excess <= 0) {
         resolve()
         return
       }
-      cursor.delete()
-      removed++
-      cursor.continue()
+      const index = store.index('at')
+      let removed = 0
+      const cursorReq = index.openKeyCursor()
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result
+        if (!cursor || removed >= excess) {
+          resolve()
+          return
+        }
+        store.delete(cursor.primaryKey)
+        removed++
+        cursor.continue()
+      }
+      cursorReq.onerror = () => reject(cursorReq.error)
     }
-    cursorReq.onerror = () => reject(cursorReq.error)
+    countReq.onerror = () => reject(countReq.error)
   })
-  await txDone(tx)
 }
 
 export function subscribeJournal(listener: Listener) {
@@ -141,8 +144,8 @@ export async function putJournalSamples(
   for (const sample of samples) {
     store.put(sample)
   }
+  await pruneOldestInStore(store)
   await txDone(tx)
-  await pruneOldest(db)
   notify()
 }
 
@@ -217,12 +220,22 @@ export async function clearJournal(
     return
   }
 
-  const all = await getAllJournalSamples()
   const tx = db.transaction(STORE_NAME, 'readwrite')
   const store = tx.objectStore(STORE_NAME)
-  for (const sample of all) {
-    if (sample.source === source) store.delete(sample.id)
-  }
+  const index = store.index('source')
+  await new Promise<void>((resolve, reject) => {
+    const cursorReq = index.openKeyCursor(IDBKeyRange.only(source))
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result
+      if (!cursor) {
+        resolve()
+        return
+      }
+      store.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+    cursorReq.onerror = () => reject(cursorReq.error)
+  })
   await txDone(tx)
   notify()
 }

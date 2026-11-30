@@ -4,7 +4,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type MouseEvent,
 } from 'react'
@@ -17,6 +16,34 @@ const CORNER_RADIUS = 16
 
 /** True hover with a mouse / trackpad — not a finger that leaves sticky :hover. */
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
+
+/**
+ * Single shared media-query listener across every card on the board instead of
+ * creating one `MediaQueryList` + event subscription per card.
+ */
+let finePointerMedia: MediaQueryList | null = null
+const finePointerListeners = new Set<(fine: boolean) => void>()
+
+const ensureFinePointerMedia = () => {
+  if (typeof window === 'undefined') return null
+  if (!finePointerMedia) {
+    finePointerMedia = window.matchMedia(FINE_POINTER_QUERY)
+    finePointerMedia.addEventListener('change', (event) => {
+      finePointerListeners.forEach((listener) => listener(event.matches))
+    })
+  }
+  return finePointerMedia
+}
+
+const isFinePointer = () => ensureFinePointerMedia()?.matches ?? false
+
+const subscribeFinePointer = (listener: (fine: boolean) => void) => {
+  ensureFinePointerMedia()
+  finePointerListeners.add(listener)
+  return () => {
+    finePointerListeners.delete(listener)
+  }
+}
 
 function TickerContainer({
   up,
@@ -73,35 +100,27 @@ function TickerContainer({
   )
 
   const [actionsOpen, setActionsOpen] = useState(false)
-  const finePointerRef = useRef(
-    typeof window !== 'undefined' &&
-      window.matchMedia(FINE_POINTER_QUERY).matches,
-  )
 
-  useEffect(() => {
-    const mq = window.matchMedia(FINE_POINTER_QUERY)
-    finePointerRef.current = mq.matches
-    const onChange = () => {
-      finePointerRef.current = mq.matches
-      // Hover owns visibility on fine pointers; drop any leftover tap-open state.
-      if (mq.matches) setActionsOpen(false)
-    }
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-
-  // A tap-opened bar must not ride along with a finger scroll the way sticky
-  // :hover used to. Capture so nested scroll parents still clear it.
+  // Hover owns visibility on fine pointers; drop any leftover tap-open state
+  // only while a card actually has its tap bar open.
   useEffect(() => {
     if (!actionsOpen) return
     const close = () => setActionsOpen(false)
+    const unsubscribePointer = subscribeFinePointer((fine) => {
+      if (fine) close()
+    })
+    // A tap-opened bar must not ride along with a finger scroll the way sticky
+    // :hover used to. Capture so nested scroll parents still clear it.
     window.addEventListener('scroll', close, true)
-    return () => window.removeEventListener('scroll', close, true)
+    return () => {
+      unsubscribePointer()
+      window.removeEventListener('scroll', close, true)
+    }
   }, [actionsOpen])
 
   const handleClick = useCallback(
     (event: MouseEvent) => {
-      if (!tapActions || finePointerRef.current) return
+      if (!tapActions || isFinePointer()) return
       // Second click of a double-tap is reserved for pin; do not flip the bar.
       if (event.detail > 1) return
       if ((event.target as Element).closest?.('.actionBar')) return
@@ -115,9 +134,13 @@ function TickerContainer({
     onDoubleClick?.()
   }, [onDoubleClick])
 
-  // Memoize the large sx object to avoid recreating on every render
+  // Memoize the combined sx object so every 150ms ticker tick hands Stack a
+  // stable reference instead of allocating a fresh sx array each render.
   const containerSx = useMemo<SxProps<Theme>>(
     () => ({
+      gap: 1.5,
+      width,
+      minWidth,
       position: 'relative',
       overflow: 'hidden',
       // Fills its grid cell so a row of cards shares one baseline instead of
@@ -167,7 +190,7 @@ function TickerContainer({
       },
       ...sx,
     }),
-    [up, strong, flagged, edgeColor, sx],
+    [width, minWidth, up, strong, flagged, edgeColor, sx],
   )
 
   return (
@@ -176,14 +199,7 @@ function TickerContainer({
       className={actionsOpen ? 'actions-open' : undefined}
       onClick={tapActions ? handleClick : undefined}
       onDoubleClick={onDoubleClick ? handleDoubleClick : undefined}
-      sx={[
-        {
-          gap: 1.5,
-          width: width,
-          minWidth: minWidth,
-        },
-        ...(Array.isArray(containerSx) ? containerSx : [containerSx]),
-      ]}
+      sx={containerSx}
     >
       {children}
     </Stack>

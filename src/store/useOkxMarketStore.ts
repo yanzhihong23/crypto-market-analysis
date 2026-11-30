@@ -24,6 +24,8 @@ export interface OkxMarketStore {
     klineData: OkxKline[],
     volCcyQuote: string,
   ) => void
+  /** Batches session quote-volume recomputations (e.g. on `openTime` switch). */
+  setVolCcyQuotes: (updates: Record<string, string>) => void
   ratio: Record<
     string,
     { value: string; deviation: number | null; updatedAt: number }
@@ -172,8 +174,23 @@ export const useOkxMarketStore = create<OkxMarketStore>()(
       setKlines: (instId: string, klineData: OkxKline[], volCcyQuote: string) =>
         set((state) => ({
           klineData: { ...state.klineData, [instId]: klineData },
-          volCcyQuote: { ...state.volCcyQuote, [instId]: volCcyQuote },
+          volCcyQuote:
+            state.volCcyQuote[instId] === volCcyQuote
+              ? state.volCcyQuote
+              : { ...state.volCcyQuote, [instId]: volCcyQuote },
         })),
+      setVolCcyQuotes: (updates: Record<string, string>) =>
+        set((state) => {
+          let changed = false
+          const next = { ...state.volCcyQuote }
+          for (const [instId, value] of Object.entries(updates)) {
+            if (next[instId] !== value) {
+              next[instId] = value
+              changed = true
+            }
+          }
+          return changed ? { volCcyQuote: next } : state
+        }),
       ratio: {},
       setRatio: (instId: string, ratio: string, deviation: number | null) =>
         set((state) => ({

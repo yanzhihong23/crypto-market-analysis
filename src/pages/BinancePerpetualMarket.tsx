@@ -139,11 +139,21 @@ export default function Market() {
       }
     }
 
+    const handleOnline = () => {
+      if (disposed || socket || !reconnectTimer) return
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+      reconnectAttempt = 0
+      connect()
+    }
+
+    window.addEventListener('online', handleOnline)
     setFeedStatus('connecting', 'binance')
     connect()
 
     return () => {
       disposed = true
+      window.removeEventListener('online', handleOnline)
       if (reconnectTimer) clearTimeout(reconnectTimer)
       const ws = socket
       socket = null

@@ -1,9 +1,9 @@
 import { AppBar, Box, Divider, Stack, Toolbar, Typography } from '@mui/material'
 import { memo, useEffect, useState } from 'react'
-import { format } from 'date-fns'
 
 import Logo from '../assets/logo.svg?react'
 import { numericFont } from '../fonts'
+import { formatDateTime } from '../utils/dateFormat'
 import {
   isDocumentVisible,
   onVisibilityChange,
@@ -22,12 +22,12 @@ import LanguageToggle from './LanguageToggle'
  * tab is hidden so background tabs do zero clock renders.
  */
 const TopBarClock = memo(function TopBarClock() {
-  const [time, setTime] = useState(() => format(new Date(), 'HH:mm:ss'))
+  const [time, setTime] = useState(() => formatDateTime(new Date(), 'HH:mm:ss'))
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null
 
-    const sync = () => setTime(format(new Date(), 'HH:mm:ss'))
+    const sync = () => setTime(formatDateTime(new Date(), 'HH:mm:ss'))
     const start = () => {
       if (interval !== null) return
       sync()

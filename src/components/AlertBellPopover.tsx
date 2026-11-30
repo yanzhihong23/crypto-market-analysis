@@ -14,7 +14,6 @@ import CloseIcon from '@mui/icons-material/Close'
 import VolumeUpRoundedIcon from '@mui/icons-material/VolumeUpRounded'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { formatDistanceToNowStrict } from 'date-fns'
 
 import { useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
@@ -24,9 +23,10 @@ import {
   requestNotificationPermission,
 } from '../utils/alarm'
 import { summarizeAlertOutcomes } from '../utils/alertEngine'
+import { formatRelativeTime } from '../utils/dateFormat'
 import { formatNumber } from '../utils'
 import { numericFont } from '../fonts'
-import { useDateLocale, useMessages } from '../i18n'
+import { useLocale, useMessages } from '../i18n'
 
 const formatSignedPercent = (value: number) =>
   `${value > 0 ? '+' : ''}${value.toFixed(2)}%`
@@ -96,7 +96,7 @@ export default function AlertBellPopover({
     (state) => state.setHighPriorityOnly,
   )
   const t = useMessages()
-  const dateLocale = useDateLocale()
+  const locale = useLocale()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -466,10 +466,7 @@ export default function AlertBellPopover({
                           : [numericFont]),
                       ]}
                     >
-                      {formatDistanceToNowStrict(alert.at, {
-                        addSuffix: true,
-                        locale: dateLocale,
-                      })}
+                      {formatRelativeTime(alert.at, locale)}
                     </Typography>
                     <ChevronRightRoundedIcon
                       className="alert-chevron"

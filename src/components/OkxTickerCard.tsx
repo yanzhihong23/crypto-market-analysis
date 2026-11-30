@@ -24,7 +24,6 @@ import QueryStatsIcon from '@mui/icons-material/QueryStats'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
 
-import useOkxTicker from '../hooks/useOkxTicker'
 import useOkxSignals from '../hooks/useOkxSignals'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import {
@@ -229,11 +228,10 @@ const CardActions = memo(function CardActions({
 const COMPACT_CARD_SX = { px: 2, py: 1.5, gap: 1 } as const
 
 function OkxTickerCard({ instId }: { instId: string }) {
-  const t = useOkxTicker(instId)
-  // Signals, ring flag, and medium-term backdrop are computed once per render
-  // with referentially stable outputs so memoised children (`OkxMarketMetrics`,
-  // `SignalPulse`) skip re-rendering on routine price ticks.
-  const { signals, flag, backdrop } = useOkxSignals(instId)
+  // Single ticker + signal pass per card (reusing `useOkxSignals`'s live ticker
+  // subscription avoids registering two `tickerListeners` per card) with
+  // referentially stable outputs so memoised children skip routine ticks.
+  const { ticker: t, signals, flag, backdrop } = useOkxSignals(instId)
   const pinned = useWatchlistStore((state) =>
     state.pinnedInstIds.includes(instId),
   )

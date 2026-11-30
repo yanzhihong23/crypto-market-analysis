@@ -16,7 +16,6 @@ import {
   ingestOkxRawTicker,
   reformatAllOkxTickers,
   setOkxOpenInterest,
-  setOkxPercent,
   updateOkxTicker,
 } from '../store/okxRealtimeTicker'
 import {
@@ -43,6 +42,7 @@ import useOkxTickerFormat from './useOkxTickerFormat'
 const INITIAL_RECONNECT_DELAY_MS = 1000
 const MAX_RECONNECT_DELAY_MS = 30_000
 const SUBSCRIBE_CHUNK_SIZE = 40
+const HEARTBEAT_CHECK_MS = 5_000
 const PING_IDLE_MS = 20_000
 const PONG_TIMEOUT_MS = 10_000
 const WAKE_STALE_MS = 25_000
@@ -139,8 +139,9 @@ export const useOkxTickers = () => {
   const mountedRef = useRef(true)
   const reconnectAttemptRef = useRef(0)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const pongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const lastActivityAtRef = useRef(0)
   const watchedRef = useRef<{ instIds: string[]; set: Set<string> } | null>(
     null,
   )
@@ -167,23 +168,27 @@ export const useOkxTickers = () => {
     return set
   }
 
-  const clearReconnectTimer = () => {
+  const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current)
       reconnectTimerRef.current = null
     }
-  }
+  }, [])
 
-  const clearPingTimer = () => {
-    if (pingTimerRef.current) {
-      clearTimeout(pingTimerRef.current)
-      pingTimerRef.current = null
-    }
+  const clearPongTimer = useCallback(() => {
     if (pongTimerRef.current) {
       clearTimeout(pongTimerRef.current)
       pongTimerRef.current = null
     }
-  }
+  }, [])
+
+  const clearPingTimer = useCallback(() => {
+    if (heartbeatTimerRef.current) {
+      clearInterval(heartbeatTimerRef.current)
+      heartbeatTimerRef.current = null
+    }
+    clearPongTimer()
+  }, [clearPongTimer])
 
   const sendPingWithDeadline = (ws: WebSocket) => {
     if (ws.readyState !== WebSocket.OPEN) return
@@ -233,6 +238,17 @@ export const useOkxTickers = () => {
         return
       }
       reconnectAttemptRef.current = 0
+      lastActivityAtRef.current = Date.now()
+      clearPingTimer()
+      heartbeatTimerRef.current = setInterval(() => {
+        if (!isCurrent() || ws.readyState !== WebSocket.OPEN) return
+        if (
+          !pongTimerRef.current &&
+          Date.now() - lastActivityAtRef.current >= PING_IDLE_MS
+        ) {
+          sendPingWithDeadline(ws)
+        }
+      }, HEARTBEAT_CHECK_MS)
       setFeedStatus('live', 'okx')
       // The liquidation feed rides along on the same socket and is not part
       // of the per-instrument set, so it is subscribed here and never
@@ -250,11 +266,8 @@ export const useOkxTickers = () => {
     ws.onmessage = ({ data }: { data: string }) => {
       if (!isCurrent()) return
       markFeedMessage('okx')
-      clearPingTimer()
-      pingTimerRef.current = setTimeout(() => {
-        pingTimerRef.current = null
-        if (isCurrent()) sendPingWithDeadline(ws)
-      }, PING_IDLE_MS)
+      lastActivityAtRef.current = Date.now()
+      clearPongTimer()
 
       if (data === 'pong') return
       let res: TickerResponse
@@ -424,7 +437,6 @@ export const useOkxTickers = () => {
   useEffect(() => {
     useWatchlistStore.getState().instIds.forEach((instId) => {
       updateOkxTicker(instId, getEmptyTicker(instId))
-      setOkxPercent(instId, 0)
     })
   }, [])
 
@@ -440,7 +452,16 @@ export const useOkxTickers = () => {
 
     const checkLivenessOnWake = () => {
       const ws = wsRef.current
-      if (!ws) return
+      if (!ws) {
+        // Network returned or tab woke while sleeping on exponential backoff:
+        // reconnect immediately instead of waiting out up to 30s.
+        if (reconnectTimerRef.current) {
+          clearReconnectTimer()
+          reconnectAttemptRef.current = 0
+          connectRef.current()
+        }
+        return
+      }
       if (ws.readyState === WebSocket.OPEN) {
         const last = getLastFeedMessage('okx')
         if (last && Date.now() - last >= WAKE_STALE_MS) {
@@ -474,7 +495,7 @@ export const useOkxTickers = () => {
       }
       resetFeed('okx')
     }
-  }, [watching])
+  }, [watching, clearPingTimer, clearReconnectTimer])
 
   return {
     add,

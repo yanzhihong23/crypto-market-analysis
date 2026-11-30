@@ -1,4 +1,3 @@
-import './App.css'
 import { ThemeProvider, CssBaseline } from '@mui/material'
 import { useEffect } from 'react'
 

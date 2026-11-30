@@ -1,6 +1,3 @@
-import { enUS, zhCN } from 'date-fns/locale'
-import type { Locale as DateFnsLocale } from 'date-fns'
-
 import { useLocaleStore } from '../store/useLocaleStore'
 
 import { en, Messages } from './en'
@@ -10,8 +7,6 @@ import { Locale, browserLocale } from './locale'
 export type { Messages } from './en'
 
 const MESSAGES: Record<Locale, Messages> = { en, zh }
-
-const DATE_LOCALES: Record<Locale, DateFnsLocale> = { en: enUS, zh: zhCN }
 
 /**
  * The language in force: an explicit choice if one has been made, and whatever
@@ -43,10 +38,4 @@ export function useMessages(): Messages {
 
 export function useSetLocale() {
   return useLocaleStore((state) => state.setPreference)
-}
-
-/** For the relative times in the alert list, which date-fns writes itself. */
-export function useDateLocale(): DateFnsLocale {
-  const locale = useLocale()
-  return DATE_LOCALES[locale]
 }

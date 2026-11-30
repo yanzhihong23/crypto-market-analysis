@@ -1,29 +1,8 @@
-import {
-  DndContext,
-  DragEndEvent,
-  DragOverlay,
-  DragStartEvent,
-  MouseSensor,
-  TouchSensor,
-  pointerWithin,
-  useDraggable,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core'
-import { Box, ButtonBase, Stack, Typography } from '@mui/material'
-import AddIcon from '@mui/icons-material/Add'
-import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
-import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded'
-import { Suspense, memo, useCallback, useMemo, useState } from 'react'
+import { Box } from '@mui/material'
+import { Suspense, memo, useMemo } from 'react'
 
 import { SortBy } from '../types/okx'
-import {
-  DEFAULT_GROUP_ID,
-  TickerGroup,
-  groupIdOf,
-  orderedGroupIds,
-  useWatchlistStore,
-} from '../store/useWatchlistStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
 import {
   closeOkxDetail,
   closeOkxPriceAlert,
@@ -33,17 +12,12 @@ import {
 import { sortWatchlistInstIds } from '../utils/watchlistOrder'
 import { lazyPage } from '../utils/lazyPage'
 import OkxTickerCard from '../components/OkxTickerCard'
-import OkxPriceAlertDialog from '../components/OkxPriceAlertDialog'
-import AddTickerButton, { AddTickerDialog } from '../components/AddTickerButton'
+import AddTickerButton from '../components/AddTickerButton'
 import OkxMarketToolbar from '../components/OkxMarketToolbar'
-import OkxGroupSection from '../components/OkxGroupSection'
-import OkxGroupDialog from '../components/OkxGroupDialog'
-import SymbolAvatar from '../components/SymbolAvatar'
 import EmptyWatchlist from '../components/EmptyWatchlist'
 import useOkxSignals from '../hooks/useOkxSignals'
 import useOkxTickerPercents from '../hooks/useOkxTickerPercents'
 import { useTickerSortValues } from '../hooks/useTickerField'
-import { useMessages } from '../i18n'
 
 /**
  * A stable empty list for the sorts that do not read the live percent, so the
@@ -51,107 +25,22 @@ import { useMessages } from '../i18n'
  */
 const NO_INST_IDS: string[] = []
 
-const OkxTickerGridItem = memo(function OkxTickerGridItem({
-  instId,
-  sortIndex,
-  draggable,
-}: {
-  instId: string
-  sortIndex: number
-  draggable: boolean
-}) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: instId,
-    disabled: !draggable,
-  })
-
-  return (
-    <Box
-      ref={setNodeRef}
-      {...(draggable ? attributes : undefined)}
-      {...(draggable ? listeners : undefined)}
-      sx={{
-        // Grid auto-placement follows order-modified document order, so the
-        // cards can be re-sorted visually while their DOM order stays fixed
-        // and the subscribed cards are never torn down and remounted.
-        order: sortIndex,
-        minWidth: 0,
-        height: '100%',
-        contain: 'layout',
-        opacity: isDragging ? 0.35 : 1,
-        transition: 'opacity 150ms ease',
-        cursor: isDragging ? 'grabbing' : undefined,
-      }}
-    >
-      <OkxTickerCard instId={instId} />
-    </Box>
-  )
-})
-
-function DragCardPreview({ instId }: { instId: string }) {
-  const symbol = instId.split('-')[0]
-  return (
-    <Stack
-      direction="row"
-      sx={(theme) => ({
-        alignItems: 'center',
-        gap: 1,
-        px: 1.75,
-        py: 1,
-        borderRadius: '12px',
-        backgroundColor: theme.vars.palette.background.paper,
-        border: `1px solid ${theme.vars.palette.primary.main}`,
-        boxShadow: theme.vars.palette.surface.shadow,
-        pointerEvents: 'none',
-      })}
-    >
-      <DragIndicatorRoundedIcon
-        sx={{ fontSize: 16, color: 'text.secondary' }}
-      />
-      <SymbolAvatar instId={instId} size={22} />
-      <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{symbol}</Typography>
-    </Stack>
-  )
-}
+const OkxGroupedBoard = lazyPage(() => import('../components/OkxGroupedBoard'))
+const OkxTickerDetail = lazyPage(() => import('../components/OkxTickerDetail'))
+const OkxPriceAlertDialog = lazyPage(
+  () => import('../components/OkxPriceAlertDialog'),
+)
 
 const OkxTickerGrid = memo(function OkxTickerGrid() {
   const sortBy = useWatchlistStore((state) => state.sortBy)
   const instIds = useWatchlistStore((state) => state.instIds)
   const pinnedInstIds = useWatchlistStore((state) => state.pinnedInstIds)
   const compact = useWatchlistStore((state) => state.compactCard)
-  const groups = useWatchlistStore((state) => state.groups)
-  const groupOrder = useWatchlistStore((state) => state.groupOrder)
-  const defaultGroupCollapsed = useWatchlistStore(
-    (state) => state.defaultGroupCollapsed,
-  )
-  const symbolGroup = useWatchlistStore((state) => state.symbolGroup)
-  const addGroup = useWatchlistStore((state) => state.addGroup)
-  const renameGroup = useWatchlistStore((state) => state.renameGroup)
-  const deleteGroup = useWatchlistStore((state) => state.deleteGroup)
-  const moveGroup = useWatchlistStore((state) => state.moveGroup)
-  const toggleGroupCollapsed = useWatchlistStore(
-    (state) => state.toggleGroupCollapsed,
-  )
-  const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
-  const t = useMessages()
-
-  const [activeDragId, setActiveDragId] = useState<string | null>(null)
-  const [addTargetGroupId, setAddTargetGroupId] = useState<string | null>(null)
-  const [newGroupOpen, setNewGroupOpen] = useState(false)
-  const [renamingGroup, setRenamingGroup] = useState<TickerGroup | null>(null)
+  const hasGroups = useWatchlistStore((state) => state.groups.length > 0)
 
   const sortValues = useTickerSortValues(sortBy, instIds)
   const byChange = sortBy === SortBy.GAINERS || sortBy === SortBy.LOSERS
   const percentValues = useOkxTickerPercents(byChange ? instIds : NO_INST_IDS)
-
-  // Distance threshold on mouse keeps single-clicks and double-click-to-pin
-  // crisp; delay on touch keeps normal vertical scrolling unblocked on phones.
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 300, tolerance: 8 },
-    }),
-  )
 
   const sortIndexByInstId = useMemo(() => {
     // Scored up front: the comparator used to call indexOf on every comparison,
@@ -176,49 +65,13 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
     return map
   }, [instIds, percentValues, pinnedInstIds, sortBy, sortValues])
 
-  const instIdsByGroup = useMemo(() => {
-    const map = new Map<string, string[]>()
-    map.set(DEFAULT_GROUP_ID, [])
-    for (const group of groups) {
-      map.set(group.id, [])
-    }
-    for (const instId of instIds) {
-      const gid = groupIdOf(instId, groups, symbolGroup)
-      const bucket = map.get(gid)
-      if (bucket) bucket.push(instId)
-    }
-    return map
-  }, [groups, instIds, symbolGroup])
-
-  const activeDragGroupId = activeDragId
-    ? groupIdOf(activeDragId, groups, symbolGroup)
-    : null
-
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    setActiveDragId(String(event.active.id))
-  }, [])
-
-  const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      setActiveDragId(null)
-      if (!event.over) return
-      const instId = String(event.active.id)
-      const targetGroupId = String(event.over.id)
-      setSymbolGroup(instId, targetGroupId)
-    },
-    [setSymbolGroup],
-  )
-
-  const handleDragCancel = useCallback(() => {
-    setActiveDragId(null)
-  }, [])
-
-  if (!instIds.length && !groups.length) {
+  if (!instIds.length && !hasGroups) {
     return <EmptyWatchlist />
   }
 
-  // Zero custom groups: render the flat board with no section-header chrome.
-  if (!groups.length) {
+  // Zero custom groups: render the flat board with no section-header chrome
+  // and without loading `@dnd-kit/core`.
+  if (!hasGroups) {
     return (
       <Box
         sx={{
@@ -238,12 +91,20 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
         }}
       >
         {instIds.map((instId) => (
-          <OkxTickerGridItem
+          <Box
             key={instId}
-            instId={instId}
-            sortIndex={sortIndexByInstId.get(instId) ?? 0}
-            draggable={false}
-          />
+            sx={{
+              // Grid auto-placement follows order-modified document order, so
+              // the cards can be re-sorted visually while their DOM order stays
+              // fixed and the subscribed cards are never torn down and remounted.
+              order: sortIndexByInstId.get(instId) ?? 0,
+              minWidth: 0,
+              height: '100%',
+              contain: 'layout',
+            }}
+          >
+            <OkxTickerCard instId={instId} />
+          </Box>
         ))}
         {/* Ordered past every card so it holds the end of the grid. It used to be
             a floating button pinned to the corner of the viewport, which sat on
@@ -255,152 +116,16 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
     )
   }
 
-  const defaultInstIds = instIdsByGroup.get(DEFAULT_GROUP_ID) ?? []
-  const showDefaultSection =
-    defaultInstIds.length > 0 ||
-    (activeDragId !== null && activeDragGroupId !== DEFAULT_GROUP_ID)
-
-  const groupById = new Map(groups.map((group) => [group.id, group]))
-  const visibleSectionIds = orderedGroupIds(groups, groupOrder).filter(
-    (gid) => gid !== DEFAULT_GROUP_ID || showDefaultSection,
-  )
-
   return (
-    <>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragCancel={handleDragCancel}
-      >
-        <Stack sx={{ gap: 3 }}>
-          {visibleSectionIds.map((sectionId, index) => {
-            const isDefault = sectionId === DEFAULT_GROUP_ID
-            const group = isDefault ? undefined : groupById.get(sectionId)
-            if (!isDefault && !group) return null
-            const sectionInstIds = instIdsByGroup.get(sectionId) ?? []
-            const sectionName = isDefault ? t.groups.defaultName : group!.name
-            const collapsed = isDefault
-              ? defaultGroupCollapsed
-              : Boolean(group!.collapsed)
-
-            return (
-              <OkxGroupSection
-                key={sectionId}
-                groupId={sectionId}
-                name={sectionName}
-                instIds={sectionInstIds}
-                collapsed={collapsed}
-                compact={compact}
-                canMoveUp={index > 0}
-                canMoveDown={index < visibleSectionIds.length - 1}
-                isDraggingFromOtherGroup={
-                  activeDragId !== null && activeDragGroupId !== sectionId
-                }
-                onToggleCollapse={() => toggleGroupCollapsed(sectionId)}
-                onAddTicker={() => setAddTargetGroupId(sectionId)}
-                onRename={group ? () => setRenamingGroup(group) : undefined}
-                onMove={(direction) => moveGroup(sectionId, direction)}
-                onDelete={group ? () => deleteGroup(group.id) : undefined}
-              >
-                {sectionInstIds.map((instId) => (
-                  <OkxTickerGridItem
-                    key={instId}
-                    instId={instId}
-                    sortIndex={sortIndexByInstId.get(instId) ?? 0}
-                    draggable
-                  />
-                ))}
-              </OkxGroupSection>
-            )
-          })}
-
-          <Stack direction="row" sx={{ gap: 1.5, flexWrap: 'wrap' }}>
-            <ButtonBase
-              onClick={() => setAddTargetGroupId(DEFAULT_GROUP_ID)}
-              sx={(theme) => ({
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.75,
-                px: 2,
-                py: 1,
-                borderRadius: '12px',
-                fontSize: 13,
-                fontWeight: 600,
-                color: theme.vars.palette.text.secondary,
-                border: `1px dashed ${theme.vars.palette.surface.border}`,
-                transition: 'color 0.2s ease-out, border-color 0.2s ease-out',
-                '&:hover': {
-                  color: theme.vars.palette.text.primary,
-                  borderColor: theme.vars.palette.surface.marker,
-                },
-              })}
-            >
-              <AddIcon sx={{ fontSize: 18 }} />
-              {t.addTicker.action}
-            </ButtonBase>
-
-            <ButtonBase
-              onClick={() => setNewGroupOpen(true)}
-              sx={(theme) => ({
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.75,
-                px: 2,
-                py: 1,
-                borderRadius: '12px',
-                fontSize: 13,
-                fontWeight: 600,
-                color: theme.vars.palette.text.secondary,
-                border: `1px dashed ${theme.vars.palette.surface.border}`,
-                transition: 'color 0.2s ease-out, border-color 0.2s ease-out',
-                '&:hover': {
-                  color: theme.vars.palette.text.primary,
-                  borderColor: theme.vars.palette.surface.marker,
-                },
-              })}
-            >
-              <CreateNewFolderOutlinedIcon sx={{ fontSize: 17 }} />
-              {t.groups.newGroup}
-            </ButtonBase>
-          </Stack>
-        </Stack>
-
-        <DragOverlay dropAnimation={null}>
-          {activeDragId ? <DragCardPreview instId={activeDragId} /> : null}
-        </DragOverlay>
-      </DndContext>
-
-      <AddTickerDialog
-        open={addTargetGroupId !== null}
-        defaultGroupId={addTargetGroupId ?? DEFAULT_GROUP_ID}
-        onClose={() => setAddTargetGroupId(null)}
+    <Suspense fallback={null}>
+      <OkxGroupedBoard
+        instIds={instIds}
+        compact={compact}
+        sortIndexByInstId={sortIndexByInstId}
       />
-
-      <OkxGroupDialog
-        open={newGroupOpen}
-        title={t.groups.newGroup}
-        submitLabel={t.common.add}
-        onClose={() => setNewGroupOpen(false)}
-        onSubmit={addGroup}
-      />
-
-      <OkxGroupDialog
-        open={renamingGroup !== null}
-        title={t.groups.renameGroup}
-        initialName={renamingGroup?.name ?? ''}
-        submitLabel={t.groups.save}
-        onClose={() => setRenamingGroup(null)}
-        onSubmit={(name) => {
-          if (renamingGroup) renameGroup(renamingGroup.id, name)
-        }}
-      />
-    </>
+    </Suspense>
   )
 })
-
-const OkxTickerDetail = lazyPage(() => import('../components/OkxTickerDetail'))
 
 function OkxDetailDialog({
   instId,
@@ -449,12 +174,14 @@ function OkxPriceAlertHost() {
   const instId = useOkxDetailStore((state) => state.priceAlertInstId)
   if (!instId) return null
   return (
-    <OkxPriceAlertDialog
-      key={instId}
-      instId={instId}
-      open
-      onClose={closeOkxPriceAlert}
-    />
+    <Suspense fallback={null}>
+      <OkxPriceAlertDialog
+        key={instId}
+        instId={instId}
+        open
+        onClose={closeOkxPriceAlert}
+      />
+    </Suspense>
   )
 }
 

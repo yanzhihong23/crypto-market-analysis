@@ -14,11 +14,11 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
-import { format } from 'date-fns'
 
 import { numericFont } from '../../fonts'
 import { useMessages } from '../../i18n'
 import { formatNumber } from '../../utils'
+import { formatDateTime } from '../../utils/dateFormat'
 import type {
   BreakdownRow,
   HorizonMetric,
@@ -229,7 +229,7 @@ export function SignalStatsRecentSamplesTable({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {format(sample.at, 'MM-dd HH:mm')}
+                  {formatDateTime(sample.at, 'MM-dd HH:mm')}
                 </TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
                   <Button

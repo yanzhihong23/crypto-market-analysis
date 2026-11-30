@@ -84,11 +84,13 @@ export default function useOkxKlinesUpdater() {
     }
 
     const state = useOkxMarketStore.getState()
+    const updates: Record<string, string> = {}
     for (const [instId, klines] of Object.entries(state.klineData)) {
       if (klines?.length) {
-        state.setKlines(instId, klines, sessionVolumeOf(klines, openTime))
+        updates[instId] = sessionVolumeOf(klines, openTime)
       }
     }
+    state.setVolCcyQuotes(updates)
   }, [openTime])
 
   return { updateKlinesByInstId }

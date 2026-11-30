@@ -18,7 +18,6 @@ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
 import { useEffect, useId, useMemo, useState } from 'react'
-import { format } from 'date-fns'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import { getOkxPercentSnapshot } from '../store/okxRealtimeTicker'
@@ -39,6 +38,7 @@ import useOkxTickerDetail, {
   DetailWindow,
   FUNDING_TICK_FORMAT,
 } from '../hooks/useOkxTickerDetail'
+import { formatDateTime } from '../utils/dateFormat'
 import { compactNumberFormatter, formatNumber } from '../utils'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
@@ -206,9 +206,10 @@ export default function OkxTickerDetail({
 
   const symbol = instId.split('-')[0]
   const neutral = theme.vars.palette.primary.main
-  const formatWindowTime = (value: number) => format(value, detail.tickFormat)
+  const formatWindowTime = (value: number) =>
+    formatDateTime(value, detail.tickFormat)
   const formatTooltipTime = (value: number) =>
-    format(value, DETAIL_TOOLTIP_FORMAT)
+    formatDateTime(value, DETAIL_TOOLTIP_FORMAT)
   // A tooltip reads one figure rather than a scale, so it can afford the unit
   // the axis has to leave to the heading.
   const inCoin = (value: string) => `${value} ${symbol}`
@@ -657,7 +658,9 @@ export default function OkxTickerDetail({
                 referenceY={0}
                 height={150}
                 valueName={t.chart.funding}
-                xDataFormatter={(value) => format(value, FUNDING_TICK_FORMAT)}
+                xDataFormatter={(value) =>
+                  formatDateTime(value, FUNDING_TICK_FORMAT)
+                }
                 yDataFormatter={(value) => value.toFixed(1)}
                 // Signed, like the rate on the card: which side is paying is
                 // most of what a funding reading says, and around zero the sign

@@ -102,7 +102,7 @@ const sameBackdrop = (a: Backdrop, b: Backdrop): boolean => {
 export default function useOkxSignals(instId: string) {
   const t = useMessages()
 
-  useOkxTicker(instId)
+  const ticker = useOkxTicker(instId)
   useOkxIndexPrice(instId)
   useDailyStats(instId)
   useDailyOiPercentile(instId)
@@ -151,7 +151,7 @@ export default function useOkxSignals(instId: string) {
       : nextBackdrop
     const flag = sameFlag(prev.flag, nextFlag) ? prev.flag : nextFlag
     prevRef.current = { instId, signals, flag, backdrop }
-    return { signals, flag, backdrop }
+    return { ticker, signals, flag, backdrop }
   }
 
   prevRef.current = {
@@ -160,5 +160,10 @@ export default function useOkxSignals(instId: string) {
     flag: nextFlag,
     backdrop: nextBackdrop,
   }
-  return { signals: nextSignals, flag: nextFlag, backdrop: nextBackdrop }
+  return {
+    ticker,
+    signals: nextSignals,
+    flag: nextFlag,
+    backdrop: nextBackdrop,
+  }
 }

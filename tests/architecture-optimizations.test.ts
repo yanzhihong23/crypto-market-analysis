@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { FetchLimiter } from '../src/utils/FetchLimit'
+import { formatDateTime, formatRelativeTime } from '../src/utils/dateFormat'
 import {
   getEmptyTicker,
+  getOkxPercentOrNull,
   getOkxPercentSnapshot,
   getOkxTickerSnapshot,
   reformatAllOkxTickers,
@@ -11,6 +13,7 @@ import {
   subscribeOkxPercentBatch,
   updateOkxTicker,
 } from '../src/store/okxRealtimeTicker'
+import { useOkxMarketStore } from '../src/store/useOkxMarketStore'
 import {
   getFeedStatus,
   getLastFeedMessage,
@@ -146,6 +149,69 @@ describe('okxRealtimeTicker batch percent and reformatAllOkxTickers', () => {
       unsub()
       removeOkxTicker(idA)
       removeOkxTicker(idB)
+    }
+  })
+
+  it('keeps getOkxPercentOrNull as null for unloaded placeholder tickers', () => {
+    const id = 'COLD-PLACEHOLDER-USDT-SWAP'
+    removeOkxTicker(id)
+    try {
+      updateOkxTicker(id, getEmptyTicker(id))
+      assert.equal(getOkxPercentOrNull(id), null)
+      assert.equal(getOkxPercentSnapshot(id), 0)
+    } finally {
+      removeOkxTicker(id)
+    }
+  })
+})
+
+describe('dateFormat native replacement', () => {
+  it('formats fixed local patterns used by clocks and charts', () => {
+    const sample = new Date(2026, 4, 7, 9, 5, 3)
+    assert.equal(formatDateTime(sample, 'HH:mm:ss'), '09:05:03')
+    assert.equal(formatDateTime(sample, 'HH:mm'), '09:05')
+    assert.equal(formatDateTime(sample, 'dd HH:mm'), '07 09:05')
+    assert.equal(formatDateTime(sample, 'MM-dd'), '05-07')
+    assert.equal(formatDateTime(sample, 'MM-dd HH:mm'), '05-07 09:05')
+    assert.equal(formatDateTime(Number.NaN, 'HH:mm:ss'), '')
+  })
+
+  it('formats relative timestamps in en and zh without date-fns', () => {
+    const now = 1_700_000_000_000
+    assert.equal(formatRelativeTime(now - 30_000, 'en', now), '30 seconds ago')
+    assert.equal(formatRelativeTime(now - 120_000, 'en', now), '2 minutes ago')
+    assert.equal(formatRelativeTime(now - 7_200_000, 'en', now), '2 hours ago')
+    assert.match(formatRelativeTime(now - 120_000, 'zh', now), /2分钟前/)
+  })
+})
+
+describe('useOkxMarketStore setVolCcyQuotes batching', () => {
+  it('commits multiple session volume updates in one store notification', () => {
+    const idA = 'VOL-BATCH-A-USDT-SWAP'
+    const idB = 'VOL-BATCH-B-USDT-SWAP'
+    let notifications = 0
+    const unsub = useOkxMarketStore.subscribe(() => {
+      notifications += 1
+    })
+    try {
+      useOkxMarketStore.getState().setVolCcyQuotes({
+        [idA]: '1000',
+        [idB]: '2500',
+      })
+      assert.equal(notifications, 1)
+      assert.equal(useOkxMarketStore.getState().volCcyQuote[idA], '1000')
+      assert.equal(useOkxMarketStore.getState().volCcyQuote[idB], '2500')
+
+      // Identical values are a no-op with zero notifications.
+      useOkxMarketStore.getState().setVolCcyQuotes({
+        [idA]: '1000',
+        [idB]: '2500',
+      })
+      assert.equal(notifications, 1)
+    } finally {
+      unsub()
+      useOkxMarketStore.getState().clearInstId(idA)
+      useOkxMarketStore.getState().clearInstId(idB)
     }
   })
 })
