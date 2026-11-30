@@ -20,6 +20,7 @@ export interface Timeframes {
 }
 
 interface Fetched {
+  instId: string | null
   series: OkxKline[][]
   loading: boolean
   failed: boolean
@@ -59,6 +60,7 @@ export default function useOkxTimeframes(
   const openTime = useTickerStore((state) => state.openTime)
   const periods = useMemo(() => timeframesOf(openTime), [openTime])
   const [fetched, setFetched] = useState<Fetched>({
+    instId: null,
     series: [],
     loading: false,
     failed: false,
@@ -68,7 +70,14 @@ export default function useOkxTimeframes(
     if (!enabled) return
 
     let cancelled = false
-    setFetched((previous) => ({ ...previous, loading: true, failed: false }))
+    // Drop the previous symbol's bars immediately when switching instruments so
+    // the new symbol's live price is never measured against another symbol's
+    // candles while the fetch is in flight.
+    setFetched((previous) =>
+      previous.instId === instId
+        ? { ...previous, loading: true, failed: false }
+        : { instId, series: [], loading: true, failed: false },
+    )
 
     void Promise.all(
       periods.map((period) =>
@@ -77,12 +86,12 @@ export default function useOkxTimeframes(
     )
       .then((series) => {
         if (cancelled) return
-        setFetched({ series, loading: false, failed: false })
+        setFetched({ instId, series, loading: false, failed: false })
       })
       .catch((error) => {
         console.error('Failed to fetch the timeframe candles:', error)
         if (cancelled) return
-        setFetched({ series: [], loading: false, failed: true })
+        setFetched({ instId, series: [], loading: false, failed: true })
       })
 
     return () => {
@@ -91,16 +100,21 @@ export default function useOkxTimeframes(
   }, [instId, enabled, periods])
 
   const last = Number(useOkxTicker(instId).last)
+  const isCurrent = fetched.instId === instId
 
   const reads = useMemo(
     () =>
-      fetched.series.length
+      isCurrent && fetched.series.length
         ? periods.map((period, index) =>
             timeframeReadOf(period, fetched.series[index], last, t),
           )
         : [],
-    [fetched.series, last, t, periods],
+    [isCurrent, fetched.series, last, t, periods],
   )
 
-  return { reads, loading: fetched.loading, failed: fetched.failed }
+  return {
+    reads,
+    loading: isCurrent ? fetched.loading : enabled,
+    failed: isCurrent ? fetched.failed : false,
+  }
 }

@@ -9,16 +9,16 @@ import {
   isDailyStats,
 } from '../utils/klineStats'
 import { Baseline } from '../utils/signals'
+import {
+  DEFAULT_GROUP_ID,
+  groupIdOf,
+  orderedGroupIds,
+  type TickerGroup,
+} from '../utils/watchlistOrder'
 
 import { coalescedLocalStorage } from './coalescedStorage'
 
-export const DEFAULT_GROUP_ID = 'default'
-
-export interface TickerGroup {
-  id: string
-  name: string
-  collapsed?: boolean
-}
+export { DEFAULT_GROUP_ID, groupIdOf, orderedGroupIds, type TickerGroup }
 
 interface TickerStore {
   instruments: OkxInstrument[]
@@ -330,56 +330,6 @@ const clearInstIdRecords = (
   openInterestOpen: withoutInstId(state.openInterestOpen, instId),
   symbolGroup: withoutInstId(state.symbolGroup, instId),
 })
-
-/**
- * Resolves which section a symbol belongs to, falling back to the default
- * group if unassigned or if its group was removed.
- */
-export const groupIdOf = (
-  instId: string,
-  groups: TickerGroup[],
-  symbolGroup: Record<string, string>,
-): string => {
-  const assigned = symbolGroup[instId]
-  if (assigned && groups.some((group) => group.id === assigned)) {
-    return assigned
-  }
-  return DEFAULT_GROUP_ID
-}
-
-/**
- * Resolves the display order of all sections (default + custom), reconciling
- * any persisted order with newly added or deleted groups.
- */
-export const orderedGroupIds = (
-  groups: TickerGroup[],
-  groupOrder: string[] = [],
-): string[] => {
-  const valid = new Set<string>([
-    DEFAULT_GROUP_ID,
-    ...groups.map((group) => group.id),
-  ])
-  const result: string[] = []
-  const seen = new Set<string>()
-
-  for (const id of groupOrder) {
-    if (valid.has(id) && !seen.has(id)) {
-      result.push(id)
-      seen.add(id)
-    }
-  }
-  if (!seen.has(DEFAULT_GROUP_ID)) {
-    result.unshift(DEFAULT_GROUP_ID)
-    seen.add(DEFAULT_GROUP_ID)
-  }
-  for (const group of groups) {
-    if (!seen.has(group.id)) {
-      result.push(group.id)
-      seen.add(group.id)
-    }
-  }
-  return result
-}
 
 /**
  * Every watched symbol in the same section as `instId`. When no custom groups

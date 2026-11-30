@@ -9,7 +9,7 @@ import { OkxTickerFormatted } from '../types/okx'
 
 export default function useOkxTicker(instId: string): OkxTickerFormatted {
   const emptyTickerRef = useRef<OkxTickerFormatted | null>(null)
-  if (!emptyTickerRef.current) {
+  if (!emptyTickerRef.current || emptyTickerRef.current.instId !== instId) {
     emptyTickerRef.current = getEmptyTicker(instId)
   }
 

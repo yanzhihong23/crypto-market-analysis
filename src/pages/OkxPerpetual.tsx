@@ -28,8 +28,10 @@ import {
 import {
   closeOkxDetail,
   closeOkxPriceAlert,
+  openOkxDetail,
   useOkxDetailStore,
 } from '../store/useOkxDetailStore'
+import { sortWatchlistInstIds } from '../utils/watchlistOrder'
 import OkxTickerCard from '../components/OkxTickerCard'
 import OkxTickerDetail from '../components/OkxTickerDetail'
 import OkxPriceAlertDialog from '../components/OkxPriceAlertDialog'
@@ -173,21 +175,12 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
       )
     })
 
-    const ordered = [...instIds]
-    if (sortBy === SortBy.LOSERS) {
-      ordered.sort((a, b) => (score.get(a) ?? 0) - (score.get(b) ?? 0))
-    } else if (sortBy !== SortBy.DEFAULT) {
-      // Default is the order the tickers were added in, so it sorts by nothing.
-      ordered.sort((a, b) => (score.get(b) ?? 0) - (score.get(a) ?? 0))
-    }
-
-    // Pinned symbols take the front within whichever section holds them,
-    // keeping their relative order under the active sort.
-    const pinned = new Set(pinnedInstIds)
-    const finalOrder = [
-      ...ordered.filter((instId) => pinned.has(instId)),
-      ...ordered.filter((instId) => !pinned.has(instId)),
-    ]
+    const finalOrder = sortWatchlistInstIds(
+      instIds,
+      pinnedInstIds,
+      sortBy,
+      (id) => score.get(id) ?? 0,
+    )
 
     const map = new Map<string, number>()
     finalOrder.forEach((id, index) => map.set(id, index))
@@ -420,14 +413,22 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
 
 function OkxDetailDialog({
   instId,
+  onSelectInstId,
   onClose,
 }: {
   instId: string
+  onSelectInstId: (nextInstId: string) => void
   onClose: () => void
 }) {
   const { signals } = useOkxSignals(instId)
   return (
-    <OkxTickerDetail instId={instId} open onClose={onClose} signals={signals} />
+    <OkxTickerDetail
+      instId={instId}
+      open
+      onSelectInstId={onSelectInstId}
+      onClose={onClose}
+      signals={signals}
+    />
   )
 }
 
@@ -435,12 +436,19 @@ function OkxDetailDialog({
  * One dialog for the whole board, mounted only while a symbol is open. Driven
  * by `useOkxDetailStore` so a card's chart button, an alert in the bell or
  * tape, and a desktop notification all land on the same dialog.
+ *
+ * Kept mounted across symbol switches (no `key={instId}`) so stepping between
+ * tickers does not flash the dialog backdrop or reset the active chart window.
  */
 function OkxDetailHost() {
   const instId = useOkxDetailStore((state) => state.instId)
   if (!instId) return null
   return (
-    <OkxDetailDialog key={instId} instId={instId} onClose={closeOkxDetail} />
+    <OkxDetailDialog
+      instId={instId}
+      onSelectInstId={openOkxDetail}
+      onClose={closeOkxDetail}
+    />
   )
 }
 

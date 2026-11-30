@@ -13,16 +13,28 @@ import {
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import AddAlertOutlinedIcon from '@mui/icons-material/AddAlertOutlined'
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import useOkxBackdrop from '../hooks/useOkxBackdrop'
+import { getOkxPercentSnapshot } from '../store/okxRealtimeTicker'
 import { useAlertStore } from '../store/useAlertStore'
-import { openOkxPriceAlert } from '../store/useOkxDetailStore'
+import {
+  openOkxPriceAlert,
+  useOkxDetailStore,
+} from '../store/useOkxDetailStore'
+import { useTickerStore } from '../store/useTickerStore'
+import { SortBy } from '../types/okx'
 import { isMonthRungReading } from '../utils/backdrop'
+import {
+  adjacentInstIds,
+  buildWatchlistSections,
+} from '../utils/watchlistOrder'
 import useOkxTickerDetail, {
   DETAIL_TOOLTIP_FORMAT,
   DetailWindow,
@@ -37,8 +49,8 @@ import type { Signal } from '../utils/signals'
 
 import BaseAreaChart, { type SyncMethod } from './BaseAreaChart'
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
-import SymbolAvatar from './SymbolAvatar'
 import OkxMarketMetrics from './OkxMarketMetrics'
+import OkxTickerSwitcher from './OkxTickerSwitcher'
 import TimeframeGrid from './TimeframeGrid'
 
 const windowOptions = (t: Messages): SegmentedOption<DetailWindow>[] => [
@@ -333,11 +345,13 @@ function ChartSection({
 export default function OkxTickerDetail({
   instId,
   open,
+  onSelectInstId,
   onClose,
   signals,
 }: {
   instId: string
   open: boolean
+  onSelectInstId?: (nextInstId: string) => void
   onClose: () => void
   /** Same pass as the card — detail reuses chips without a second subscription. */
   signals: Signal[]
@@ -345,12 +359,22 @@ export default function OkxTickerDetail({
   const theme = useTheme()
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'))
   const [detailWindow, setDetailWindow] = useState(DetailWindow.DAY)
+  const [pickerOpen, setPickerOpen] = useState(false)
   const ticker = useOkxTicker(instId)
   // Nothing is fetched until the dialog is open, so a board of thirty cards
   // does not carry thirty sets of history it will never show.
   const detail = useOkxTickerDetail(instId, detailWindow, open)
   const allPriceRules = useAlertStore((state) => state.priceRules)
   const removePriceRule = useAlertStore((state) => state.removePriceRule)
+  const priceAlertOpen = useOkxDetailStore(
+    (state) => state.priceAlertInstId !== null,
+  )
+  const watchlistInstIds = useTickerStore((state) => state.instIds)
+  const pinnedInstIds = useTickerStore((state) => state.pinnedInstIds)
+  const sortBy = useTickerStore((state) => state.sortBy)
+  const groups = useTickerStore((state) => state.groups)
+  const groupOrder = useTickerStore((state) => state.groupOrder)
+  const symbolGroup = useTickerStore((state) => state.symbolGroup)
   const priceRules = useMemo(
     () => allPriceRules.filter((rule) => rule.instId === instId),
     [allPriceRules, instId],
@@ -359,6 +383,92 @@ export default function OkxTickerDetail({
   // Per dialog: two of these open at once would otherwise hand each other a
   // cursor for a symbol the other is not showing.
   const windowSyncId = useId()
+
+  // Snapshot the board's current section and sort order when the dialog opens
+  // (or when watchlist/sort/grouping changes) rather than subscribing to every
+  // live tick, so stepping through tickers stays predictable mid-browse.
+  const watchlistSections = useMemo(() => {
+    if (!open) return []
+    const { volCcyQuote, ratio } = useTickerStore.getState()
+    const scoreOf = (id: string) => {
+      if (sortBy === SortBy.VOLUME) return +(volCcyQuote[id] ?? 0)
+      if (sortBy === SortBy.RATIO) return +(ratio[id]?.value ?? 0)
+      if (sortBy === SortBy.GAINERS || sortBy === SortBy.LOSERS) {
+        return getOkxPercentSnapshot(id)
+      }
+      return 0
+    }
+    return buildWatchlistSections({
+      instIds: watchlistInstIds,
+      pinnedInstIds,
+      sortBy,
+      groups,
+      groupOrder,
+      symbolGroup,
+      scoreOf,
+    })
+  }, [
+    open,
+    watchlistInstIds,
+    pinnedInstIds,
+    sortBy,
+    groups,
+    groupOrder,
+    symbolGroup,
+  ])
+
+  const pinnedSet = useMemo(() => new Set(pinnedInstIds), [pinnedInstIds])
+  const flatWatchlistIds = useMemo(
+    () => watchlistSections.flatMap((section) => section.instIds),
+    [watchlistSections],
+  )
+  const { prev: prevInstId, next: nextInstId } = useMemo(
+    () => adjacentInstIds(flatWatchlistIds, instId),
+    [flatWatchlistIds, instId],
+  )
+
+  useEffect(() => {
+    if (
+      !open ||
+      pickerOpen ||
+      priceAlertOpen ||
+      !onSelectInstId ||
+      !prevInstId ||
+      !nextInstId
+    ) {
+      return
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return
+      }
+      const target = event.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        onSelectInstId(prevInstId)
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        onSelectInstId(nextInstId)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, pickerOpen, priceAlertOpen, onSelectInstId, prevInstId, nextInstId])
 
   const alertLines = useMemo(
     () =>
@@ -372,7 +482,7 @@ export default function OkxTickerDetail({
     [priceRules, t],
   )
 
-  const [symbol, ...rest] = instId.split('-')
+  const symbol = instId.split('-')[0]
   const neutral = theme.vars.palette.primary.main
   const formatWindowTime = (value: number) => format(value, detail.tickFormat)
   const formatTooltipTime = (value: number) =>
@@ -422,28 +532,24 @@ export default function OkxTickerDetail({
         direction="row"
         sx={{
           alignItems: 'center',
-          gap: 2,
-          px: 3,
+          gap: { xs: 1.25, sm: 2 },
+          px: { xs: 2, sm: 3 },
           pt: fullScreen ? 'max(20px, env(safe-area-inset-top, 0px))' : 2.5,
           pb: 1.5,
           flexShrink: 0,
           backgroundColor: 'background.paper',
         }}
       >
-        <SymbolAvatar instId={instId} size={28} />
-        {/* Never shrunk. Left free to, flexbox took the quote currency's
-            hyphen as licence to break the line there and squeezed this to
-            39px on a phone, which is how a two-line header became four. */}
-        <Stack sx={{ flexShrink: 0 }}>
-          <Typography sx={{ fontSize: 18, fontWeight: 600, lineHeight: 1.2 }}>
-            {symbol}
-          </Typography>
-          <Typography
-            sx={{ fontSize: 12, color: 'text.secondary', ...numericFont }}
-          >
-            {rest.join('-')}
-          </Typography>
-        </Stack>
+        <OkxTickerSwitcher
+          instId={instId}
+          sections={watchlistSections}
+          showSectionHeaders={groups.length > 0}
+          pinnedSet={pinnedSet}
+          fullScreen={fullScreen}
+          pickerOpen={pickerOpen}
+          onPickerOpenChange={setPickerOpen}
+          onSelect={onSelectInstId}
+        />
 
         {/* Live price is absent when opened from an alert for a symbol that is
             no longer subscribed on the board; skip the divider and readout
@@ -480,7 +586,7 @@ export default function OkxTickerDetail({
             >
               <Typography
                 sx={{
-                  fontSize: 22,
+                  fontSize: { xs: 19, sm: 22 },
                   fontWeight: 600,
                   // The last tick's direction, not the 24h one. The card has
                   // drawn it this way all along and says why on `LastPrice`:
@@ -532,6 +638,52 @@ export default function OkxTickerDetail({
           direction="row"
           sx={{ alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0 }}
         >
+          {onSelectInstId && prevInstId && nextInstId && (
+            <Stack
+              direction="row"
+              sx={{
+                display: { xs: 'none', sm: 'flex' },
+                alignItems: 'center',
+                gap: 0.25,
+              }}
+            >
+              <Tooltip
+                title={t.detail.prevTicker(prevInstId.split('-')[0])}
+                arrow
+              >
+                <IconButton
+                  size="small"
+                  aria-label={t.detail.prevTicker(prevInstId.split('-')[0])}
+                  onClick={() => onSelectInstId(prevInstId)}
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <ChevronLeftRoundedIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+              </Tooltip>
+              <Tooltip
+                title={t.detail.nextTicker(nextInstId.split('-')[0])}
+                arrow
+              >
+                <IconButton
+                  size="small"
+                  aria-label={t.detail.nextTicker(nextInstId.split('-')[0])}
+                  onClick={() => onSelectInstId(nextInstId)}
+                  sx={{ color: 'text.secondary' }}
+                >
+                  <ChevronRightRoundedIcon sx={{ fontSize: 20 }} />
+                </IconButton>
+              </Tooltip>
+              <Box
+                aria-hidden
+                sx={{
+                  width: '1px',
+                  height: 18,
+                  mx: 0.5,
+                  backgroundColor: 'surface.border',
+                }}
+              />
+            </Stack>
+          )}
           <Tooltip title={t.priceAlert.action} arrow>
             <IconButton
               aria-label={t.priceAlert.action}
@@ -559,7 +711,7 @@ export default function OkxTickerDetail({
 
       <DialogContent
         sx={{
-          px: 3,
+          px: { xs: 2, sm: 3 },
           pb: fullScreen ? 'max(24px, env(safe-area-inset-bottom, 0px))' : 3,
           pt: 0.5,
           ...(fullScreen && {

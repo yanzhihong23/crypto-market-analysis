@@ -150,12 +150,21 @@ const toPriceSeries = (
     }))
     .reverse()
 
+interface TickerDetailState extends TickerDetail {
+  instId: string | null
+}
+
+const EMPTY_STATE: TickerDetailState = {
+  ...EMPTY,
+  instId: null,
+}
+
 export default function useOkxTickerDetail(
   instId: string,
   detailWindow: DetailWindow,
   enabled: boolean,
-) {
-  const [detail, setDetail] = useState<TickerDetail>(EMPTY)
+): TickerDetail {
+  const [detail, setDetail] = useState<TickerDetailState>(EMPTY_STATE)
 
   useEffect(() => {
     if (!enabled) return
@@ -164,7 +173,20 @@ export default function useOkxTickerDetail(
     const since = Date.now() - config.ms
     let cancelled = false
 
-    setDetail((previous) => ({ ...previous, loading: true, failed: false }))
+    // Keep the previous window's charts on screen while refetching a new
+    // window for the same symbol, but drop them immediately when switching
+    // symbols so another instrument's series never flashes under the new title.
+    setDetail((previous) =>
+      previous.instId === instId
+        ? { ...previous, loading: true, failed: false }
+        : {
+            ...EMPTY,
+            instId,
+            tickFormat: config.tickFormat,
+            loading: true,
+            failed: false,
+          },
+    )
 
     // In parallel: four sequential round trips through the proxy is most of a
     // second of an empty dialog, and none of them depends on another.
@@ -184,6 +206,7 @@ export default function useOkxTickerDetail(
       .then(([klines, ratio, funding, openInterest]) => {
         if (cancelled) return
         setDetail({
+          instId,
           price: toPriceSeries(klines ?? [], since),
           ratio: toSeries(ratio ?? [], 1, since),
           // Settlements are their own window, and in the unit the card shows.
@@ -204,13 +227,21 @@ export default function useOkxTickerDetail(
       .catch((error) => {
         console.error('Failed to fetch the ticker detail:', error)
         if (cancelled) return
-        setDetail({ ...EMPTY, failed: true })
+        setDetail({ ...EMPTY, instId, failed: true })
       })
 
     return () => {
       cancelled = true
     }
   }, [instId, detailWindow, enabled])
+
+  if (detail.instId !== instId) {
+    return {
+      ...EMPTY,
+      tickFormat: WINDOWS[detailWindow].tickFormat,
+      loading: enabled,
+    }
+  }
 
   return detail
 }
