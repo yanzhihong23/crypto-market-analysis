@@ -240,6 +240,7 @@ function ChartSection({
   note,
   headerAction,
   data,
+  failed = false,
   stroke,
   referenceY,
   alertLines,
@@ -257,6 +258,7 @@ function ChartSection({
   note?: string
   headerAction?: React.ReactNode
   data: SeriesPoint[]
+  failed?: boolean
   stroke?: string
   referenceY?: number
   alertLines?: { y: number; label: string }[]
@@ -325,7 +327,7 @@ function ChartSection({
             textAlign: 'center',
           }}
         >
-          {t.detail.empty}
+          {failed ? t.detail.failed : t.detail.empty}
         </Typography>
       )}
     </Box>
@@ -882,6 +884,7 @@ export default function OkxTickerDetail({
                   )
                 }
                 data={detail.price}
+                failed={detail.failedSeries.price}
                 alertLines={alertLines}
                 height={220}
                 syncId={windowSyncId}
@@ -899,6 +902,7 @@ export default function OkxTickerDetail({
                 title={t.detail.ratio}
                 note={t.detail.ratioNote}
                 data={detail.ratio}
+                failed={detail.failedSeries.ratio}
                 stroke={neutral}
                 referenceY={1}
                 height={150}
@@ -911,6 +915,7 @@ export default function OkxTickerDetail({
               <ChartSection
                 title={t.detail.openInterest(symbol)}
                 data={detail.openInterest}
+                failed={detail.failedSeries.openInterest}
                 stroke={neutral}
                 height={150}
                 syncId={windowSyncId}
@@ -927,6 +932,7 @@ export default function OkxTickerDetail({
                 title={t.detail.funding}
                 note={t.detail.fundingNote(detail.funding.length)}
                 data={detail.funding}
+                failed={detail.failedSeries.funding}
                 stroke={neutral}
                 referenceY={0}
                 height={150}

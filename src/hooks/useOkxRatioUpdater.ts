@@ -1,34 +1,37 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 
 import { fetchOkxRatio } from '../apis'
 import { useTickerStore } from '../store/useTickerStore'
 import { baselineOf, deviationFrom } from '../utils/signals'
 
+import { useWatchlistPoller } from './useWatchlistPoller'
+
+const POLL_INTERVAL_MS = 1000 * 60 * 5
+const getInstIds = () => useTickerStore.getState().instIds
+
 export default function useOkxRatioUpdater() {
   const setRatio = useTickerStore((state) => state.setRatio)
 
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
-  const mountedRef = useRef(true)
-  const updateAllRatioRef = useRef<() => Promise<void>>(async () => {})
-
-  const updateRatioByInstId = useCallback(
-    async (instId: string) => {
+  const fetchItem = useCallback(
+    async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
       const ratio = useTickerStore.getState().ratio
       if (
         ratio[instId]?.updatedAt &&
-        ratio[instId]?.updatedAt > Date.now() - 1000 * 60 * 5 // 5 minutes
+        ratio[instId].updatedAt > Date.now() - POLL_INTERVAL_MS
       ) {
         return
       }
-      const res = await fetchOkxRatio({
-        coin: instId.split('-')[0],
-        period: '5m',
-      })
+      const res = await fetchOkxRatio(
+        {
+          coin: instId.split('-')[0],
+          period: '5m',
+        },
+        { signal },
+      )
       if (!res?.length) return
 
       // Newest first, so the head is the current reading and the tail is what
-      // counts as normal for this coin. The window is whatever the endpoint
-      // hands back, currently two days of five-minute samples.
+      // counts as normal for this coin.
       const [, latest] = res[0]
       const history = res.slice(1).map(([, value]) => Number(value))
       setRatio(
@@ -40,42 +43,17 @@ export default function useOkxRatioUpdater() {
     [setRatio],
   )
 
-  const updateAllRatio = useCallback(async () => {
-    try {
-      for (const instId of useTickerStore.getState().instIds) {
-        if (!mountedRef.current) return
-        await updateRatioByInstId(instId)
-      }
-    } catch (error) {
-      console.error('Failed to fetch ratio:', error)
-    }
+  const { runItem } = useWatchlistPoller({
+    label: 'okx-ratio',
+    getItems: getInstIds,
+    intervalMs: POLL_INTERVAL_MS,
+    fetchItem,
+  })
 
-    if (!mountedRef.current) return
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-    }
-
-    timerRef.current = setTimeout(
-      () => {
-        void updateAllRatioRef.current()
-      },
-      1000 * 60 * 5,
-    ) // 5 minutes
-  }, [updateRatioByInstId])
-
-  updateAllRatioRef.current = updateAllRatio
-
-  useEffect(() => {
-    mountedRef.current = true
-    void updateAllRatioRef.current()
-
-    return () => {
-      mountedRef.current = false
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
-      }
-    }
-  }, [])
+  const updateRatioByInstId = useCallback(
+    (instId: string) => runItem(instId),
+    [runItem],
+  )
 
   return { updateRatioByInstId }
 }

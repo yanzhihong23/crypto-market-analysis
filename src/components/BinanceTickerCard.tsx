@@ -1,8 +1,9 @@
+import { memo } from 'react'
 import { Chip, Stack, Tooltip, Typography } from '@mui/material'
 
-import { FullTicker } from '../types'
 import { compactNumberFormatter, formatNumber } from '../utils'
 import { useBinanceTickerStore } from '../store/useBinanceTickerStore'
+import { useBinanceTicker } from '../store/binanceRealtimeTicker'
 import { numericFont } from '../fonts'
 import { describeDeviation, isAnomalous } from '../utils/signals'
 import { useMessages } from '../i18n'
@@ -12,13 +13,16 @@ import TickerContainer from './TickerContainer'
 import PriceRange from './PriceRange'
 import { metricChipSx, signalChipSx } from './metricChipSx'
 
-// `t` is the ticker on this card, so the dictionary goes by another name here.
-export default function BinanceTickerCard({ t }: { t: FullTicker }) {
-  const ratio = useBinanceTickerStore((state) => state.ratio[t.s]?.value)
+function BinanceTickerCard({ symbol }: { symbol: string }) {
+  const t = useBinanceTicker(symbol)
+  const ratio = useBinanceTickerStore((state) => state.ratio[symbol]?.value)
   const ratioDeviation = useBinanceTickerStore(
-    (state) => state.ratio[t.s]?.deviation,
+    (state) => state.ratio[symbol]?.deviation,
   )
   const copy = useMessages()
+
+  if (!t) return null
+
   const up = +t.p > 0
   const priceColor = up ? 'market.up' : 'market.down'
   // No funding rate on this feed, so the card never earns the flagged ring the
@@ -121,3 +125,5 @@ export default function BinanceTickerCard({ t }: { t: FullTicker }) {
     </TickerContainer>
   )
 }
+
+export default memo(BinanceTickerCard)

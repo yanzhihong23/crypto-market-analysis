@@ -1,3 +1,4 @@
+import { useCallback, useRef, useSyncExternalStore } from 'react'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
@@ -268,3 +269,49 @@ export const useAlertStore = create<AlertStore>()(
     },
   ),
 )
+
+const EMPTY_PRICE_RULES: PriceAlertRule[] = []
+
+const samePriceRules = (a: PriceAlertRule[], b: PriceAlertRule[]): boolean => {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+/**
+ * Per-instrument price-rule subscription that keeps a stable array reference
+ * when unrelated symbols add, edit, or trigger rules.
+ */
+export function usePriceRulesForInstId(instId: string): PriceAlertRule[] {
+  const snapshotRef = useRef<PriceAlertRule[]>(EMPTY_PRICE_RULES)
+
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      useAlertStore.subscribe((state, prevState) => {
+        if (state.priceRules === prevState.priceRules) return
+        const next = state.priceRules.filter((rule) => rule.instId === instId)
+        const resolved = next.length ? next : EMPTY_PRICE_RULES
+        if (!samePriceRules(snapshotRef.current, resolved)) {
+          snapshotRef.current = resolved
+          listener()
+        }
+      }),
+    [instId],
+  )
+
+  const getSnapshot = useCallback(() => {
+    const next = useAlertStore
+      .getState()
+      .priceRules.filter((rule) => rule.instId === instId)
+    const resolved = next.length ? next : EMPTY_PRICE_RULES
+    if (!samePriceRules(snapshotRef.current, resolved)) {
+      snapshotRef.current = resolved
+    }
+    return snapshotRef.current
+  }, [instId])
+
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}

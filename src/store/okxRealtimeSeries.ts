@@ -368,14 +368,16 @@ export const boardMedianPricePercent = (instIds: string[]) => {
   return value
 }
 
-export const removeOkxSeries = (instId: string) => {
+export const removeOkxSeries = (instId: string, keepIndex = false) => {
   priceSamples.delete(instId)
   oiSamples.delete(instId)
   changes.delete(instId)
-  const indexInstId = indexInstIdOf(instId)
-  indexPrices.delete(indexInstId)
   dirtySeriesUi.delete(instId)
-  dirtyIndexUi.delete(indexInstId)
+  if (!keepIndex) {
+    const indexInstId = indexInstIdOf(instId)
+    indexPrices.delete(indexInstId)
+    dirtyIndexUi.delete(indexInstId)
+  }
   version++
   notifyKey(seriesListeners, instId)
   scheduleAnyNotify()

@@ -7,7 +7,7 @@ import {
   type SplitAdjustment,
 } from '../utils/corporateActions'
 
-import { okxGet, okxProxyGet } from './util'
+import { okxGet, okxProxyGet, type RequestOptions } from './util'
 
 const EQUITY_INST_CATEGORY = '3'
 const SPLIT_CACHE_TTL_MS = 1000 * 60 * 60 * 6
@@ -78,17 +78,24 @@ export type RubikPeriod = '5m' | '1H' | '1D'
 
 export type OkxRatio = [ts: string, ratio: string]
 
-export const fetchOkxRatio = ({
-  coin,
-  period = '5m',
-}: {
-  coin: string
-  period: RubikPeriod
-}): Promise<OkxRatio[]> =>
-  okxProxyGet('/rubik/stat/contracts/long-short-account-ratio', {
-    ccy: coin.toUpperCase(),
-    period,
-  })
+export const fetchOkxRatio = (
+  {
+    coin,
+    period = '5m',
+  }: {
+    coin: string
+    period: RubikPeriod
+  },
+  options?: RequestOptions,
+): Promise<OkxRatio[]> =>
+  okxProxyGet(
+    '/rubik/stat/contracts/long-short-account-ratio',
+    {
+      ccy: coin.toUpperCase(),
+      period,
+    },
+    options,
+  )
 
 /**
  * Everyone holding this contract, longs over shorts, counted by account.
@@ -98,17 +105,24 @@ export const fetchOkxRatio = ({
  * those are wrong for a divergence: the crowd has to be the crowd in *this*
  * contract, and it has to be stamped with the same bars the elite series is.
  */
-export const fetchOkxContractRatio = ({
-  instId,
-  period = '5m',
-}: {
-  instId: string
-  period?: RubikPeriod
-}): Promise<OkxRatio[]> =>
-  okxProxyGet('/rubik/stat/contracts/long-short-account-ratio-contract', {
+export const fetchOkxContractRatio = (
+  {
     instId,
-    period,
-  })
+    period = '5m',
+  }: {
+    instId: string
+    period?: RubikPeriod
+  },
+  options?: RequestOptions,
+): Promise<OkxRatio[]> =>
+  okxProxyGet(
+    '/rubik/stat/contracts/long-short-account-ratio-contract',
+    {
+      instId,
+      period,
+    },
+    options,
+  )
 
 /**
  * The top traders' positions, longs over shorts, weighted by size.
@@ -118,16 +132,20 @@ export const fetchOkxContractRatio = ({
  * money, so the two disagreeing is a real disagreement and not two views of the
  * same accounts.
  */
-export const fetchOkxTopTraderPositionRatio = ({
-  instId,
-  period = '5m',
-}: {
-  instId: string
-  period?: RubikPeriod
-}): Promise<OkxRatio[]> =>
+export const fetchOkxTopTraderPositionRatio = (
+  {
+    instId,
+    period = '5m',
+  }: {
+    instId: string
+    period?: RubikPeriod
+  },
+  options?: RequestOptions,
+): Promise<OkxRatio[]> =>
   okxProxyGet(
     '/rubik/stat/contracts/long-short-position-ratio-contract-top-trader',
     { instId, period },
+    options,
   )
 
 /**
@@ -149,16 +167,23 @@ export type OkxTakerVolumeRow = [ts: string, sellVol: string, buyVol: string]
  * currently forming; 100 rows of five minutes is a little over eight hours,
  * which is the same window the momentum baseline is taken over.
  */
-export const fetchOkxTakerVolume = ({
-  instId,
-  period = '5m',
-  limit = 100,
-}: {
-  instId: string
-  period?: RubikPeriod
-  limit?: number
-}): Promise<OkxTakerVolumeRow[]> =>
-  okxProxyGet('/rubik/stat/taker-volume-contract', { instId, period, limit })
+export const fetchOkxTakerVolume = (
+  {
+    instId,
+    period = '5m',
+    limit = 100,
+  }: {
+    instId: string
+    period?: RubikPeriod
+    limit?: number
+  },
+  options?: RequestOptions,
+): Promise<OkxTakerVolumeRow[]> =>
+  okxProxyGet(
+    '/rubik/stat/taker-volume-contract',
+    { instId, period, limit },
+    options,
+  )
 
 type OkxFundingRateHistoryRow = {
   instId: string
@@ -172,14 +197,21 @@ type OkxFundingRateHistoryRow = {
  * rate, so this is what says whether that rate is normal for this instrument:
  * 100 rows at one settlement every eight hours is roughly a month.
  */
-export const fetchOkxFundingRateHistory = ({
-  instId,
-  limit = 100,
-}: {
-  instId: string
-  limit?: number
-}): Promise<OkxFundingRateHistoryRow[]> =>
-  okxGet('/public/funding-rate-history', { instId, limit })
+export const fetchOkxFundingRateHistory = (
+  {
+    instId,
+    limit = 100,
+  }: {
+    instId: string
+    limit?: number
+  },
+  options?: RequestOptions,
+): Promise<OkxFundingRateHistoryRow[]> =>
+  okxGet<OkxFundingRateHistoryRow[]>(
+    '/public/funding-rate-history',
+    { instId, limit },
+    options,
+  )
 
 /** `[ts, oi, oiCcy, oiUsd]`, newest first. */
 export type OkxOpenInterestHistoryRow = [
@@ -201,15 +233,18 @@ export type OkxOpenInterestHistoryRow = [
  * The endpoint caps at 100 rows whatever is asked for, so a window longer than
  * 100 bars of the requested period has to be asked for at a coarser one.
  */
-export const fetchOkxOpenInterestHistory = async ({
-  instId,
-  period = '1H',
-  limit = 100,
-}: {
-  instId: string
-  period?: RubikPeriod
-  limit?: number
-}): Promise<OkxOpenInterestHistoryRow[]> => {
+export const fetchOkxOpenInterestHistory = async (
+  {
+    instId,
+    period = '1H',
+    limit = 100,
+  }: {
+    instId: string
+    period?: RubikPeriod
+    limit?: number
+  },
+  options?: RequestOptions,
+): Promise<OkxOpenInterestHistoryRow[]> => {
   const [rows, splits] = await Promise.all([
     okxProxyGet<OkxOpenInterestHistoryRow[]>(
       '/rubik/stat/contracts/open-interest-history',
@@ -218,6 +253,7 @@ export const fetchOkxOpenInterestHistory = async ({
         period,
         limit,
       },
+      options,
     ),
     fetchOkxSplits(instId),
   ])
@@ -225,10 +261,14 @@ export const fetchOkxOpenInterestHistory = async ({
   return adjustOpenInterestForSplits(rows, period, splits)
 }
 
-export const fetchOkxInstruments = async (): Promise<OkxInstrument[]> => {
-  const instruments = (await okxGet('/public/instruments', {
-    instType: 'SWAP',
-  })) as OkxInstrument[]
+export const fetchOkxInstruments = async (
+  options?: RequestOptions,
+): Promise<OkxInstrument[]> => {
+  const instruments = await okxGet<OkxInstrument[]>(
+    '/public/instruments',
+    { instType: 'SWAP' },
+    options,
+  )
   if (Array.isArray(instruments)) {
     equityInstIds = new Set(
       instruments
@@ -238,6 +278,22 @@ export const fetchOkxInstruments = async (): Promise<OkxInstrument[]> => {
   }
   return instruments
 }
+
+/**
+ * Shared pacing for `/market/candles` across the 1m board poller, 30m momentum
+ * baseline, 60m daily stats, 5m journal backfill, and interactive detail
+ * dialogs. OKX allows 40 req/2s per IP; a 60ms spacing (~16 req/s) keeps cold
+ * starts well below the ceiling while `priority: 'high'` lets interactive
+ * detail views jump ahead of background loops.
+ */
+const CANDLES_INTERVAL_MS = 60
+const candlesLimiter = new FetchLimiter(
+  (
+    params: Record<string, string | number | boolean | undefined>,
+    signal?: AbortSignal,
+  ) => okxGet<OkxKline[]>('/market/candles', params, { signal }),
+  CANDLES_INTERVAL_MS,
+)
 
 /**
  * Candles, newest first, the newest of them still forming.
@@ -251,48 +307,64 @@ export const fetchOkxInstruments = async (): Promise<OkxInstrument[]> => {
  * day — and the statistics read off it need a fixed number of bars, not a
  * fixed starting point. Whoever wants a session slices for one.
  */
-export const fetchOkxKlines = ({
-  instId,
-  period = Period.MINUTE_15,
-  limit = 96,
-  after,
-  before,
-}: {
-  instId: string
-  period?: Period
-  /** Capped at 300 by the endpoint. */
-  limit?: number
-  after?: string
-  before?: string
-}): Promise<OkxKline[]> =>
-  okxGet('/market/candles', {
+export const fetchOkxKlines = (
+  {
     instId,
-    bar: period,
-    limit,
-    adjust: 'forward',
-    ...(after ? { after } : {}),
-    ...(before ? { before } : {}),
-  })
+    period = Period.MINUTE_15,
+    limit = 96,
+    after,
+    before,
+  }: {
+    instId: string
+    period?: Period
+    /** Capped at 300 by the endpoint. */
+    limit?: number
+    after?: string
+    before?: string
+  },
+  options?: RequestOptions,
+): Promise<OkxKline[]> =>
+  candlesLimiter.enqueue(
+    [
+      {
+        instId,
+        bar: period,
+        limit,
+        adjust: 'forward',
+        ...(after ? { after } : {}),
+        ...(before ? { before } : {}),
+      },
+      options?.signal,
+    ],
+    options,
+  )
 
 /** Historical candles for windows older than `/market/candles` holds. */
-export const fetchOkxHistoryKlines = ({
-  instId,
-  period = Period.MINUTE_5,
-  limit = 300,
-  after,
-  before,
-}: {
-  instId: string
-  period?: Period
-  limit?: number
-  after?: string
-  before?: string
-}): Promise<OkxKline[]> =>
-  okxGet('/market/history-candles', {
+export const fetchOkxHistoryKlines = (
+  {
     instId,
-    bar: period,
-    limit,
-    adjust: 'forward',
-    ...(after ? { after } : {}),
-    ...(before ? { before } : {}),
-  })
+    period = Period.MINUTE_5,
+    limit = 300,
+    after,
+    before,
+  }: {
+    instId: string
+    period?: Period
+    limit?: number
+    after?: string
+    before?: string
+  },
+  options?: RequestOptions,
+): Promise<OkxKline[]> =>
+  okxGet<OkxKline[]>(
+    '/market/history-candles',
+    {
+      instId,
+      bar: period,
+      limit,
+      adjust: 'forward',
+      ...(after ? { after } : {}),
+      ...(before ? { before } : {}),
+    },
+    options,
+  )

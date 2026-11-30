@@ -1,7 +1,9 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { persist } from 'zustand/middleware'
 
 import { SortBy } from '../types/binance'
+
+import { coalescedLocalStorage } from './coalescedStorage'
 
 interface TickerStore {
   symbols: string[]
@@ -38,7 +40,9 @@ export const useBinanceTickerStore = create<TickerStore>()(
     }),
     {
       name: 'binance-tickers',
-      storage: createJSONStorage(() => localStorage),
+      // Coalesced so walking 300+ symbols on the ratio poller does not trigger
+      // 300 synchronous localStorage JSON.stringify writes in a burst.
+      storage: coalescedLocalStorage<TickerStore>(),
     },
   ),
 )

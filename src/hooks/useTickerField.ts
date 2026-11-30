@@ -4,7 +4,40 @@ import { useTickerStore } from '../store/useTickerStore'
 import { scheduleUiFlush } from '../store/uiFrameScheduler'
 import { SortBy } from '../types/okx'
 
-const dirtyListeners = new Set<() => void>()
+type TickerState = ReturnType<typeof useTickerStore.getState>
+type Listener = () => void
+
+type InstRecordField =
+  | 'volCcyQuote'
+  | 'ratio'
+  | 'takerFlow'
+  | 'divergence'
+  | 'fundingRate'
+  | 'fundingTime'
+  | 'fundingBaseline'
+  | 'fundingShiftBaseline'
+  | 'fundingPrev'
+  | 'fundingCarry'
+  | 'momentumBaseline'
+  | 'coil'
+  | 'betaBaseline'
+  | 'oiChangeBaseline'
+  | 'openInterestOpen'
+  | 'klineData'
+  | 'dailyStats'
+  | 'dailyOiPercentile'
+
+type TopLevelField = 'benchmarkDaily' | 'volCcyQuote' | 'ratio'
+
+const dirtyListeners = new Set<Listener>()
+const instFieldListeners = new Map<
+  InstRecordField,
+  Map<string, Set<Listener>>
+>()
+const topLevelListeners = new Map<TopLevelField, Set<Listener>>()
+
+let storeUnsubscribe: (() => void) | null = null
+let activeSubscriberCount = 0
 
 const flushListeners = () => {
   const batch = [...dirtyListeners]
@@ -14,287 +47,179 @@ const flushListeners = () => {
   }
 }
 
-const subscribeInstField = <T>(
-  read: (state: ReturnType<typeof useTickerStore.getState>) => T,
-) => {
-  return (listener: () => void) => {
-    const unsub = useTickerStore.subscribe((state, prevState) => {
-      if (!Object.is(read(state), read(prevState))) {
-        dirtyListeners.add(listener)
-        scheduleUiFlush(flushListeners)
+const markDirty = (listener: Listener) => {
+  dirtyListeners.add(listener)
+  scheduleUiFlush(flushListeners)
+}
+
+/**
+ * Single shared Zustand subscription for all per-instrument and sort-field
+ * hooks.
+ *
+ * On a 40-card board, registering one `useTickerStore.subscribe` per hook call
+ * ran ~1,000+ callbacks synchronously on every store write. Checking only the
+ * top-level slices whose references actually changed reduces dispatch work to
+ * the handful of cards touched by that write.
+ */
+const ensureStoreSubscription = () => {
+  if (storeUnsubscribe) return
+  storeUnsubscribe = useTickerStore.subscribe((state, prevState) => {
+    for (const [field, byInst] of instFieldListeners) {
+      const nextRec = state[field] as Record<string, unknown>
+      const prevRec = prevState[field] as Record<string, unknown>
+      if (nextRec === prevRec) continue
+      for (const [instId, listeners] of byInst) {
+        if (!Object.is(nextRec[instId], prevRec[instId])) {
+          listeners.forEach(markDirty)
+        }
       }
-    })
-    return () => {
-      dirtyListeners.delete(listener)
-      unsub()
     }
+
+    for (const [field, listeners] of topLevelListeners) {
+      if (!Object.is(state[field], prevState[field])) {
+        listeners.forEach(markDirty)
+      }
+    }
+  })
+}
+
+const releaseStoreSubscription = () => {
+  if (activeSubscriberCount === 0 && storeUnsubscribe) {
+    storeUnsubscribe()
+    storeUnsubscribe = null
   }
 }
 
-const getInstFieldSnapshot = <T>(
-  read: (state: ReturnType<typeof useTickerStore.getState>) => T,
-) => read(useTickerStore.getState())
+const subscribeInstRecord = (
+  field: InstRecordField,
+  instId: string,
+  listener: Listener,
+) => {
+  let byInst = instFieldListeners.get(field)
+  if (!byInst) {
+    byInst = new Map()
+    instFieldListeners.set(field, byInst)
+  }
+  let listeners = byInst.get(instId)
+  if (!listeners) {
+    listeners = new Set()
+    byInst.set(instId, listeners)
+  }
+  listeners.add(listener)
+  activeSubscriberCount += 1
+  ensureStoreSubscription()
 
-export function useVolCcyQuote(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.volCcyQuote[instId],
-    [instId],
-  )
+  return () => {
+    dirtyListeners.delete(listener)
+    listeners?.delete(listener)
+    if (listeners?.size === 0) {
+      byInst?.delete(instId)
+      if (byInst?.size === 0) {
+        instFieldListeners.delete(field)
+      }
+    }
+    activeSubscriberCount -= 1
+    releaseStoreSubscription()
+  }
+}
+
+const subscribeTopLevel = (field: TopLevelField, listener: Listener) => {
+  let listeners = topLevelListeners.get(field)
+  if (!listeners) {
+    listeners = new Set()
+    topLevelListeners.set(field, listeners)
+  }
+  listeners.add(listener)
+  activeSubscriberCount += 1
+  ensureStoreSubscription()
+
+  return () => {
+    dirtyListeners.delete(listener)
+    listeners?.delete(listener)
+    if (listeners?.size === 0) {
+      topLevelListeners.delete(field)
+    }
+    activeSubscriberCount -= 1
+    releaseStoreSubscription()
+  }
+}
+
+function useInstRecordField<K extends InstRecordField>(
+  field: K,
+  instId: string,
+): TickerState[K][string] {
   const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
+    (listener: Listener) => subscribeInstRecord(field, instId, listener),
+    [field, instId],
   )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
+  const getSnapshot = useCallback(
+    () => useTickerStore.getState()[field][instId] as TickerState[K][string],
+    [field, instId],
+  )
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-export function useRatio(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) => state.ratio[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useVolCcyQuote = (instId: string) =>
+  useInstRecordField('volCcyQuote', instId)
 
-export function useTakerFlow(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.takerFlow[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useRatio = (instId: string) => useInstRecordField('ratio', instId)
 
-export function useDivergence(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.divergence[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useTakerFlow = (instId: string) =>
+  useInstRecordField('takerFlow', instId)
 
-export function useFundingRate(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingRate[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useDivergence = (instId: string) =>
+  useInstRecordField('divergence', instId)
 
-export function useFundingTime(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingTime[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useFundingRate = (instId: string) =>
+  useInstRecordField('fundingRate', instId)
 
-export function useFundingBaseline(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingBaseline[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useFundingTime = (instId: string) =>
+  useInstRecordField('fundingTime', instId)
 
-export function useFundingShiftBaseline(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingShiftBaseline[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useFundingBaseline = (instId: string) =>
+  useInstRecordField('fundingBaseline', instId)
 
-export function useFundingPrev(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingPrev[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useFundingShiftBaseline = (instId: string) =>
+  useInstRecordField('fundingShiftBaseline', instId)
 
-export function useMomentumBaseline(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.momentumBaseline[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useFundingPrev = (instId: string) =>
+  useInstRecordField('fundingPrev', instId)
 
-export function useCoil(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) => state.coil[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useMomentumBaseline = (instId: string) =>
+  useInstRecordField('momentumBaseline', instId)
 
-export function useOiChangeBaseline(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.oiChangeBaseline[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useCoil = (instId: string) => useInstRecordField('coil', instId)
 
-export function useOpenInterestOpen(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.openInterestOpen[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useOiChangeBaseline = (instId: string) =>
+  useInstRecordField('oiChangeBaseline', instId)
 
-export function useKlineData(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.klineData[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useOpenInterestOpen = (instId: string) =>
+  useInstRecordField('openInterestOpen', instId)
 
-export function useBetaBaseline(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.betaBaseline[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useKlineData = (instId: string) =>
+  useInstRecordField('klineData', instId)
 
-export function useDailyStats(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.dailyStats[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useBetaBaseline = (instId: string) =>
+  useInstRecordField('betaBaseline', instId)
 
-export function useDailyOiPercentile(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.dailyOiPercentile[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useDailyStats = (instId: string) =>
+  useInstRecordField('dailyStats', instId)
 
-export function useFundingCarry(instId: string) {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) =>
-      state.fundingCarry[instId],
-    [instId],
-  )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
-  )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-}
+export const useDailyOiPercentile = (instId: string) =>
+  useInstRecordField('dailyOiPercentile', instId)
+
+export const useFundingCarry = (instId: string) =>
+  useInstRecordField('fundingCarry', instId)
 
 export function useBenchmarkDaily() {
-  const read = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>) => state.benchmarkDaily,
+  const subscribe = useCallback(
+    (listener: Listener) => subscribeTopLevel('benchmarkDaily', listener),
     [],
   )
-  const subscribe = useCallback(
-    (listener: () => void) => subscribeInstField(read)(listener),
-    [read],
+  const getSnapshot = useCallback(
+    () => useTickerStore.getState().benchmarkDaily,
+    [],
   )
-  const getSnapshot = useCallback(() => getInstFieldSnapshot(read), [read])
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
@@ -310,7 +235,7 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
   const snapshotRef = useRef<string[] | null>(null)
 
   const readValues = useCallback(
-    (state: ReturnType<typeof useTickerStore.getState>): string[] | null => {
+    (state: TickerState): string[] | null => {
       if (sortBy === SortBy.VOLUME) {
         return instIds.map((id) => state.volCcyQuote[id] ?? '0')
       }
@@ -323,24 +248,14 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
   )
 
   const subscribe = useCallback(
-    (listener: () => void) => {
-      if (sortBy !== SortBy.VOLUME && sortBy !== SortBy.RATIO) {
-        return () => {}
+    (listener: Listener) => {
+      if (sortBy === SortBy.VOLUME) {
+        return subscribeTopLevel('volCcyQuote', listener)
       }
-      const unsub = useTickerStore.subscribe((state, prevState) => {
-        const changed =
-          sortBy === SortBy.VOLUME
-            ? state.volCcyQuote !== prevState.volCcyQuote
-            : state.ratio !== prevState.ratio
-        if (changed) {
-          dirtyListeners.add(listener)
-          scheduleUiFlush(flushListeners)
-        }
-      })
-      return () => {
-        dirtyListeners.delete(listener)
-        unsub()
+      if (sortBy === SortBy.RATIO) {
+        return subscribeTopLevel('ratio', listener)
       }
+      return () => {}
     },
     [sortBy],
   )

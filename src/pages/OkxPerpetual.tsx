@@ -14,7 +14,7 @@ import { Box, ButtonBase, Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { Suspense, memo, useCallback, useMemo, useState } from 'react'
 
 import { SortBy } from '../types/okx'
 import {
@@ -31,11 +31,10 @@ import {
   useOkxDetailStore,
 } from '../store/useOkxDetailStore'
 import { sortWatchlistInstIds } from '../utils/watchlistOrder'
+import { lazyPage } from '../utils/lazyPage'
 import OkxTickerCard from '../components/OkxTickerCard'
-import OkxTickerDetail from '../components/OkxTickerDetail'
 import OkxPriceAlertDialog from '../components/OkxPriceAlertDialog'
 import AddTickerButton, { AddTickerDialog } from '../components/AddTickerButton'
-import OkxDataSync from '../components/OkxDataSync'
 import OkxMarketToolbar from '../components/OkxMarketToolbar'
 import OkxGroupSection from '../components/OkxGroupSection'
 import OkxGroupDialog from '../components/OkxGroupDialog'
@@ -401,6 +400,8 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
   )
 })
 
+const OkxTickerDetail = lazyPage(() => import('../components/OkxTickerDetail'))
+
 function OkxDetailDialog({
   instId,
   onSelectInstId,
@@ -412,13 +413,15 @@ function OkxDetailDialog({
 }) {
   const { signals } = useOkxSignals(instId)
   return (
-    <OkxTickerDetail
-      instId={instId}
-      open
-      onSelectInstId={onSelectInstId}
-      onClose={onClose}
-      signals={signals}
-    />
+    <Suspense fallback={null}>
+      <OkxTickerDetail
+        instId={instId}
+        open
+        onSelectInstId={onSelectInstId}
+        onClose={onClose}
+        signals={signals}
+      />
+    </Suspense>
   )
 }
 
@@ -458,7 +461,6 @@ function OkxPriceAlertHost() {
 export default function OkxPerpetual() {
   return (
     <Box>
-      <OkxDataSync />
       <OkxMarketToolbar />
       <OkxTickerGrid />
       <OkxDetailHost />

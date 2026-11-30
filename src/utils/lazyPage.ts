@@ -7,7 +7,8 @@ import { isChunkLoadError, reloadOnceForStaleChunk } from './staleChunk'
  * A hanging promise after the reload is intentional: resolving with a broken
  * module would paint the empty tree the reload is there to avoid.
  */
-export function lazyPage<T extends ComponentType>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function lazyPage<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {
   return lazy(() =>

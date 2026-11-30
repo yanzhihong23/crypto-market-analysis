@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Box, Tooltip } from '@mui/material'
 
 import { Signal, SignalKind, signalFamily } from '../utils/signals'
@@ -72,11 +73,10 @@ const pulseSx = {
  * cards — the badge appearing is the signal, and a permanent slot holding a dash
  * would be one more thing to read past on every card that has nothing to say.
  *
- * Not memoised, unlike the rest of the card's parts: the signal set is rebuilt
- * on each of the card's renders by design, so a shallow compare here would only
- * ever confirm that the prop is new.
+ * Memoised now that `useOkxSignals` stabilizes the `signals` reference across
+ * routine ticker ticks that did not change any signal.
  */
-export default function SignalPulse({ signals }: { signals: Signal[] }) {
+function SignalPulse({ signals }: { signals: Signal[] }) {
   const price = signals
     .filter((signal) => signalFamily(signal.kind) === 'price')
     .sort((a, b) => leadRank(a.kind) - leadRank(b.kind))
@@ -89,3 +89,5 @@ export default function SignalPulse({ signals }: { signals: Signal[] }) {
     </Tooltip>
   )
 }
+
+export default memo(SignalPulse)

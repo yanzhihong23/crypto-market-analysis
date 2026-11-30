@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useRef } from 'react'
 
 import { fetchOkxKlines } from '../apis'
 import { seedOkxPriceSamples } from '../store/okxRealtimeSeries'
@@ -7,28 +7,16 @@ import { OkxKline, Period } from '../types/okx'
 import { barReturnsOf, betaBaselineOf, coilOf } from '../utils/klineStats'
 import { baselineOf } from '../utils/signals'
 
-/**
- * How much of its own history a five-minute move is judged against. A hundred
- * bars is a little over eight hours, which is long enough for the spread to
- * settle and short enough to still describe the session the move is happening
- * in — a month of returns would call an ordinary move in a volatile week
- * unusual, and miss a violent one in a quiet fortnight.
- */
+import { useWatchlistPoller } from './useWatchlistPoller'
+
 const BARS = 100
 const BAR_MS = 1000 * 60 * 5
 const BENCHMARK_INST_ID = 'BTC-USDT-SWAP'
-
-/**
- * The spread of returns drifts with the volatility regime rather than jumping,
- * so half an hour is often enough. The move it is compared against is taken off
- * the live buffer and is current to the second; only the yardstick is polled.
- */
 const STALE_AFTER_MS = 1000 * 60 * 30
 const POLL_INTERVAL_MS = 1000 * 60 * 30
+const getInstIds = () => useTickerStore.getState().instIds
 
 const seedPriceFromKlines = (instId: string, klines: OkxKline[]) => {
-  // Seed from the two most recent bars (open + close timestamps) so a freshly
-  // opened page already has a 5m price anchor once the first live tick lands.
   const points: Array<{ ts: number; value: number }> = []
   for (const bar of klines.slice(0, 3)) {
     const openTs = Number(bar[0])
@@ -46,24 +34,23 @@ export default function useOkxMomentumBaselineUpdater() {
   const setMomentumBaseline = useTickerStore(
     (state) => state.setMomentumBaseline,
   )
-
-  const timerRef = useRef<ReturnType<typeof setTimeout>>(null)
-  const mountedRef = useRef(true)
-  const updateAllRef = useRef<() => Promise<void>>(async () => {})
   const benchmarkRef = useRef<{ klines: OkxKline[]; fetchedAt: number } | null>(
     null,
   )
 
-  const getBenchmarkKlines = useCallback(async () => {
+  const getBenchmarkKlines = useCallback(async (signal?: AbortSignal) => {
     const cached = benchmarkRef.current
     if (cached && cached.fetchedAt > Date.now() - STALE_AFTER_MS) {
       return cached.klines
     }
-    const res = await fetchOkxKlines({
-      instId: BENCHMARK_INST_ID,
-      period: Period.MINUTE_5,
-      limit: BARS,
-    })
+    const res = await fetchOkxKlines(
+      {
+        instId: BENCHMARK_INST_ID,
+        period: Period.MINUTE_5,
+        limit: BARS,
+      },
+      { signal },
+    )
     if (res?.length) {
       benchmarkRef.current = { klines: res, fetchedAt: Date.now() }
       return res
@@ -71,8 +58,12 @@ export default function useOkxMomentumBaselineUpdater() {
     return cached?.klines ?? null
   }, [])
 
-  const updateByInstId = useCallback(
-    async (instId: string, benchmarkKlines?: OkxKline[] | null) => {
+  const fetchItem = useCallback(
+    async (
+      instId: string,
+      benchmarkKlines: OkxKline[] | null | undefined,
+      signal: AbortSignal,
+    ) => {
       const state = useTickerStore.getState()
       const fetchedAt = state.momentumBaselineAt[instId]
       const hasBetaEntry = instId in state.betaBaseline
@@ -84,29 +75,28 @@ export default function useOkxMomentumBaselineUpdater() {
         return
       }
 
-      // Deliberately not cut to the board's session open, which the sparkline
-      // candles are: this is a spread rather than a shape, and clipping it to a
-      // session that started twenty minutes ago would leave nothing to measure.
       const res =
         instId === BENCHMARK_INST_ID && benchmarkKlines?.length
           ? benchmarkKlines
-          : await fetchOkxKlines({
-              instId,
-              period: Period.MINUTE_5,
-              limit: BARS,
-            })
+          : await fetchOkxKlines(
+              {
+                instId,
+                period: Period.MINUTE_5,
+                limit: BARS,
+              },
+              { signal },
+            )
       if (!res?.length) return
 
       seedPriceFromKlines(instId, res)
 
-      // Closed bars only, the way every other series here is read.
       const closed = res.filter((kline) => kline[8] === '1')
       if (!closed.length) return
 
       const bench =
         instId === BENCHMARK_INST_ID
           ? null
-          : (benchmarkKlines ?? (await getBenchmarkKlines()))
+          : (benchmarkKlines ?? (await getBenchmarkKlines(signal)))
       const beta = bench ? betaBaselineOf(closed, bench) : null
 
       setMomentumBaseline(
@@ -119,40 +109,18 @@ export default function useOkxMomentumBaselineUpdater() {
     [getBenchmarkKlines, setMomentumBaseline],
   )
 
-  const updateAll = useCallback(async () => {
-    try {
-      const benchmark = await getBenchmarkKlines()
-      for (const instId of useTickerStore.getState().instIds) {
-        if (!mountedRef.current) return
-        await updateByInstId(instId, benchmark)
-      }
-    } catch (error) {
-      console.error('Failed to fetch momentum baseline candles:', error)
-    }
+  const { runItem } = useWatchlistPoller<OkxKline[] | null>({
+    label: 'okx-momentum-baseline',
+    getItems: getInstIds,
+    intervalMs: POLL_INTERVAL_MS,
+    beforePass: getBenchmarkKlines,
+    fetchItem,
+  })
 
-    if (!mountedRef.current) return
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-    }
+  const updateMomentumBaselineByInstId = useCallback(
+    (instId: string) => runItem(instId),
+    [runItem],
+  )
 
-    timerRef.current = setTimeout(() => {
-      void updateAllRef.current()
-    }, POLL_INTERVAL_MS)
-  }, [getBenchmarkKlines, updateByInstId])
-
-  updateAllRef.current = updateAll
-
-  useEffect(() => {
-    mountedRef.current = true
-    void updateAllRef.current()
-
-    return () => {
-      mountedRef.current = false
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
-      }
-    }
-  }, [])
-
-  return { updateMomentumBaselineByInstId: updateByInstId }
+  return { updateMomentumBaselineByInstId }
 }

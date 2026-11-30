@@ -1,19 +1,27 @@
 import { useEffect } from 'react'
 
 import { fetchOkxInstruments } from '../apis/okx'
+import { isAbortError } from '../apis/util'
 import { useTickerStore } from '../store/useTickerStore'
 
 export default function useOkxInstrumentsUpdater() {
-  const instruments = useTickerStore((state) => state.instruments)
   const setInstruments = useTickerStore((state) => state.setInstruments)
 
   useEffect(() => {
-    fetchOkxInstruments().then((instruments) => {
-      setInstruments(
-        instruments.filter((instrument) => instrument.settleCcy === 'USDT'),
-      )
-    })
+    const controller = new AbortController()
+    fetchOkxInstruments({ signal: controller.signal })
+      .then((instruments) => {
+        if (controller.signal.aborted || !Array.isArray(instruments)) return
+        setInstruments(
+          instruments.filter((instrument) => instrument.settleCcy === 'USDT'),
+        )
+      })
+      .catch((error) => {
+        if (isAbortError(error)) return
+        console.error('Failed to fetch OKX instruments:', error)
+      })
+    return () => {
+      controller.abort()
+    }
   }, [setInstruments])
-
-  return instruments
 }

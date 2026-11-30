@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import { fetchOkxKlines } from '../apis'
 import { useTickerStore } from '../store/useTickerStore'
 import { OkxKline, OpenTime } from '../types/okx'
 import { sessionKlines } from '../utils/session'
+
+import { useWatchlistPoller } from './useWatchlistPoller'
 
 const POLL_INTERVAL_MS = 1000 * 60
 
@@ -12,12 +13,6 @@ const POLL_INTERVAL_MS = 1000 * 60
  * Quarter hours held per symbol. Twenty-five hours, which covers any of the
  * three sessions in full — each is at most a day long — with a bar of margin at
  * the boundary.
- *
- * Fetched uncut and sliced where a session is wanted, rather than cut here.
- * Cutting here is what left the statistics taken off these bars short of the
- * twenty closed bars a baseline needs for the first five hours of every
- * session, which took `volume`, `volatility` and `rejection` off the whole
- * board daily.
  */
 const BARS = 100
 
@@ -27,56 +22,36 @@ const sessionVolumeOf = (klines: OkxKline[], openTime: OpenTime) =>
     .reduce((sum, kline) => sum + Number(kline[7]), 0)
     .toString()
 
+const getInstIds = () => useTickerStore.getState().instIds
+
 export default function useOkxKlinesUpdater() {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const mountedRef = useRef(true)
   const instIds = useTickerStore((state) => state.instIds)
   const openTime = useTickerStore((state) => state.openTime)
   const setKlines = useTickerStore((state) => state.setKlines)
 
-  // Held in a ref so the fetch does not have to be rebuilt when the session
-  // moves. The candles it asks for no longer depend on the session at all;
-  // only the figure derived from them does.
   const openTimeRef = useRef(openTime)
   openTimeRef.current = openTime
 
-  const updateKlinesByInstId = useCallback(
-    async (instId: string) => {
-      const kline = await fetchOkxKlines({ instId, limit: BARS })
-      // The getter returns the exchange's error body when the code is not `0`,
-      // and that is not an array. Treating it as candles would throw inside
-      // `sessionVolumeOf` and abort the whole walk of the watchlist.
+  const fetchItem = useCallback(
+    async (instId: string, _ctx: void | undefined, signal: AbortSignal) => {
+      const kline = await fetchOkxKlines({ instId, limit: BARS }, { signal })
       if (!Array.isArray(kline)) return
       setKlines(instId, kline, sessionVolumeOf(kline, openTimeRef.current))
     },
     [setKlines],
   )
 
-  const updateAllRef = useRef<() => Promise<void>>(async () => {})
+  const { runItem } = useWatchlistPoller({
+    label: 'okx-klines',
+    getItems: getInstIds,
+    intervalMs: POLL_INTERVAL_MS,
+    fetchItem,
+  })
 
-  const updateAllKlines = useCallback(async () => {
-    try {
-      // Read off the store rather than closed over, so the loop follows the
-      // watchlist without having to be restarted when it changes.
-      for (const instId of useTickerStore.getState().instIds) {
-        if (!mountedRef.current) return
-        await updateKlinesByInstId(instId)
-      }
-    } catch (error) {
-      console.error('Failed to fetch klines:', error)
-    } finally {
-      // Schedule after the pass completes rather than before: a slow network or
-      // wake from display sleep can no longer stack overlapping 40-symbol loops.
-      if (mountedRef.current) {
-        if (timerRef.current) clearTimeout(timerRef.current)
-        timerRef.current = setTimeout(() => {
-          void updateAllRef.current()
-        }, POLL_INTERVAL_MS)
-      }
-    }
-  }, [updateKlinesByInstId])
-
-  updateAllRef.current = updateAllKlines
+  const updateKlinesByInstId = useCallback(
+    (instId: string) => runItem(instId),
+    [runItem],
+  )
 
   const prevInstIdsRef = useRef<string[]>([])
   const firstPassRef = useRef(true)
@@ -98,24 +73,7 @@ export default function useOkxKlinesUpdater() {
     void Promise.all(addedInstIds.map((id) => updateKlinesByInstId(id)))
   }, [instIds, updateKlinesByInstId])
 
-  useEffect(() => {
-    mountedRef.current = true
-    void updateAllRef.current()
-
-    return () => {
-      mountedRef.current = false
-      if (timerRef.current) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-    }
-  }, [])
-
   // A session change re-slices what is already held rather than refetching it.
-  // The candles are the same twenty-five hours whichever session is selected,
-  // and the only thing that moves is the volume summed out of them — this used
-  // to walk the whole watchlist against the exchange to arrive back at the same
-  // bars. The sparkline re-slices on its own, since it reads the session too.
   const firstSliceRef = useRef(true)
 
   useEffect(() => {

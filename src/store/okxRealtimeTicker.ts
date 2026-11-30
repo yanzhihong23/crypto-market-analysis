@@ -315,7 +315,7 @@ export const updateOkxTicker = (instId: string, ticker: OkxTickerFormatted) => {
   notifyLivePrice(instId, ticker.last)
 }
 
-export const removeOkxTicker = (instId: string) => {
+export const removeOkxTicker = (instId: string, keepIndex = false) => {
   tickers.delete(instId)
   pendingTickers.delete(instId)
   pendingRawTickers.delete(instId)
@@ -336,7 +336,7 @@ export const removeOkxTicker = (instId: string) => {
   // Everything realtime about this symbol goes at once, so a symbol added back
   // later starts from nothing rather than from a five-minute-old buffer that
   // brackets a window it was not on the board for.
-  removeOkxSeries(instId)
+  removeOkxSeries(instId, keepIndex)
   removeOkxBasis(instId)
   removeOkxSpread(instId)
   removeOkxLiquidation(instId)

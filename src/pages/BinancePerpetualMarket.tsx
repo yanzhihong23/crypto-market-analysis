@@ -1,12 +1,16 @@
 import { Box, CircularProgress, Stack } from '@mui/material'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useIntersectionObserver } from 'usehooks-ts'
 
-import { FullTicker } from '../types'
+import type { FullTicker } from '../types'
 import BinanceTickerCard from '../components/BinanceTickerCard'
 import BinanceTickerActionBar from '../components/BinanceTickerActionBar'
 import { useBinanceTickerStore } from '../store/useBinanceTickerStore'
-import { SortBy } from '../types/binance'
+import {
+  clearBinanceRealtimeTickers,
+  ingestBinanceTickers,
+  useBinanceRankedSymbols,
+} from '../store/binanceRealtimeTicker'
 import useBinanceSymbolUpdater from '../hooks/useBinanceSymbolUpdater'
 import useBinanceRatioUpdater from '../hooks/useBinanceRatioUpdater'
 import {
@@ -15,23 +19,24 @@ import {
   setFeedStatus,
 } from '../store/useConnectionStore'
 
-const RECONNECT_DELAY_MS = 3000
+const INITIAL_RECONNECT_DELAY_MS = 1000
+const MAX_RECONNECT_DELAY_MS = 30_000
+
+const nextReconnectDelay = (attempt: number) => {
+  const base = Math.min(
+    INITIAL_RECONNECT_DELAY_MS * 2 ** attempt,
+    MAX_RECONNECT_DELAY_MS,
+  )
+  return Math.round(base * (0.8 + Math.random() * 0.4))
+}
 
 export default function Market() {
   const [count, setCount] = useState(20)
-  const [tickers, setTickers] = useState<FullTicker[]>([])
   const sortBy = useBinanceTickerStore((state) => state.sortBy)
-  const showTickers = useMemo(() => {
-    return tickers
-      .sort((a, b) => {
-        if (sortBy === SortBy.PERCENT) {
-          return +b.P - +a.P
-        }
-
-        return +b.q - +a.q
-      })
-      .slice(0, count)
-  }, [tickers, count, sortBy])
+  const { symbols: visibleSymbols, total } = useBinanceRankedSymbols(
+    sortBy,
+    count,
+  )
 
   const { isIntersecting, ref } = useIntersectionObserver({
     threshold: 0.5,
@@ -41,12 +46,10 @@ export default function Market() {
   useBinanceRatioUpdater()
 
   const loadMore = useCallback(() => {
-    console.log('load more')
     setCount((prevCount) => prevCount + 20)
   }, [])
 
   useEffect(() => {
-    console.log('isIntersecting', isIntersecting)
     let timeoutId: ReturnType<typeof setTimeout> | null = null
     if (isIntersecting) {
       loadMore()
@@ -63,6 +66,7 @@ export default function Market() {
   useEffect(() => {
     let socket: WebSocket | null = null
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let reconnectAttempt = 0
     let disposed = false
 
     const connect = () => {
@@ -82,67 +86,57 @@ export default function Market() {
           ws.close()
           return
         }
-        setFeedStatus('live')
+        reconnectAttempt = 0
+        setFeedStatus('live', 'binance')
       }
 
       ws.onclose = () => {
         if (!isCurrent() || disposed) return
         socket = null
-        setFeedStatus('reconnecting')
-        reconnectTimer = setTimeout(connect, RECONNECT_DELAY_MS)
+        setFeedStatus('reconnecting', 'binance')
+        const delay = nextReconnectDelay(reconnectAttempt)
+        reconnectAttempt += 1
+        reconnectTimer = setTimeout(connect, delay)
       }
 
-      ws.onmessage = handleMessage
-    }
+      ws.onerror = (error) => {
+        console.error('Binance WebSocket error:', error)
+        if (!isCurrent()) return
+        ws.close()
+      }
 
-    const handleMessage = (event: MessageEvent) => {
-      markFeedMessage()
-      try {
-        const data = JSON.parse(event.data)
-        if (data.ping) {
-          socket?.send(JSON.stringify({ pong: Date.now() }))
-        } else if (data.length) {
-          setTickers((prevTickers) => {
-            const updatedTickers: FullTicker[] = []
-            const existingTickers = prevTickers.reduce(
-              (acc, cur) => {
-                acc[cur.s] = cur
-                return acc
-              },
-              {} as Record<string, FullTicker>,
-            )
-            data
-              .filter((d: FullTicker) => /USDT$/.test(d.s))
-              .forEach((d: FullTicker) => {
-                if (existingTickers[d.s]) {
-                  Object.assign(existingTickers[d.s], d)
-                  updatedTickers.push(existingTickers[d.s])
-                  delete existingTickers[d.s]
-                } else {
-                  updatedTickers.push(d)
-                }
-              })
-            return [...updatedTickers, ...Object.values(existingTickers)]
-          })
+      ws.onmessage = (event: MessageEvent) => {
+        if (!isCurrent()) return
+        markFeedMessage('binance')
+        try {
+          const data = JSON.parse(event.data) as
+            { ping?: unknown } | FullTicker[]
+          if (!Array.isArray(data)) {
+            if (data?.ping) {
+              ws.send(JSON.stringify({ pong: Date.now() }))
+            }
+            return
+          }
+          if (data.length) {
+            ingestBinanceTickers(data)
+          }
+        } catch (error) {
+          console.error('Failed to parse Binance WebSocket message:', error)
         }
-      } catch (error) {
-        // TODO
-        console.log(error)
       }
     }
 
-    setFeedStatus('connecting')
+    setFeedStatus('connecting', 'binance')
     connect()
 
     return () => {
       disposed = true
       if (reconnectTimer) clearTimeout(reconnectTimer)
-      // Detached before closing, so the outgoing socket fails its own identity
-      // check and does not report a reconnect that will never be attempted.
       const ws = socket
       socket = null
       ws?.close()
-      resetFeed()
+      clearBinanceRealtimeTickers()
+      resetFeed('binance')
     }
   }, [])
 
@@ -159,12 +153,12 @@ export default function Market() {
           gap: 2,
         }}
       >
-        {showTickers.map((t) => (
-          <BinanceTickerCard key={t.s} t={t} />
+        {visibleSymbols.map((symbol) => (
+          <BinanceTickerCard key={symbol} symbol={symbol} />
         ))}
       </Box>
 
-      {showTickers.length < tickers.length && (
+      {visibleSymbols.length < total && (
         <Stack
           direction="row"
           sx={{

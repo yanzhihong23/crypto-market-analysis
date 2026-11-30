@@ -1,7 +1,9 @@
 import { Box, Stack, Tooltip, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 
 import {
+  type FeedSource,
   getLastFeedMessage,
   useConnectionStore,
 } from '../store/useConnectionStore'
@@ -24,7 +26,9 @@ const STALE_AFTER_MS = 10_000
  * everywhere else on the page.
  */
 export default function FeedStatus() {
-  const status = useConnectionStore((state) => state.status)
+  const { pathname } = useLocation()
+  const source: FeedSource = pathname === '/binance' ? 'binance' : 'okx'
+  const status = useConnectionStore((state) => state.statuses[source])
   /** Zero while healthy, or rounded stale seconds once past `STALE_AFTER_MS`. */
   const [staleSeconds, setStaleSeconds] = useState(0)
   const t = useMessages()
@@ -37,7 +41,7 @@ export default function FeedStatus() {
     let interval: ReturnType<typeof setInterval> | null = null
 
     const tick = () => {
-      const last = getLastFeedMessage()
+      const last = getLastFeedMessage(source)
       const elapsed = last ? Date.now() - last : 0
       // Holding 0 while healthy avoids a React state change and re-render
       // every second when the feed is live and the label stays identical.
@@ -66,7 +70,7 @@ export default function FeedStatus() {
       unsubscribe()
       stop()
     }
-  }, [status])
+  }, [source, status])
 
   // Nothing is subscribed on this page, so there is nothing to report.
   if (status === 'idle') return null

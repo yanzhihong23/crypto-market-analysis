@@ -12,14 +12,33 @@
  * behind it run on minutes, so nothing here is in a hurry.
  */
 
+export type QueuePriority = 'high' | 'normal'
+
+export interface QueueOptions {
+  signal?: AbortSignal
+  priority?: QueuePriority
+}
+
 type FetchFunction<TArgs extends unknown[], TResult> = (
   ...args: TArgs
 ) => Promise<TResult>
 
 type QueueItem<TArgs extends unknown[], TResult> = {
   args: TArgs
+  priority: QueuePriority
+  signal?: AbortSignal
+  onAbort?: () => void
   resolve: (value: TResult) => void
   reject: (reason: unknown) => void
+}
+
+const createAbortError = () => {
+  if (typeof DOMException !== 'undefined') {
+    return new DOMException('The operation was aborted.', 'AbortError')
+  }
+  const error = new Error('The operation was aborted.')
+  error.name = 'AbortError'
+  return error
 }
 
 export class FetchLimiter<TArgs extends unknown[], TResult> {
@@ -40,8 +59,18 @@ export class FetchLimiter<TArgs extends unknown[], TResult> {
       return
     }
 
+    const item = this.queue.shift()!
+    if (item.signal && item.onAbort) {
+      item.signal.removeEventListener('abort', item.onAbort)
+    }
+    if (item.signal?.aborted) {
+      item.reject(createAbortError())
+      this.processQueue()
+      return
+    }
+
     this.processing = true
-    const { args, resolve, reject } = this.queue.shift()!
+    const { args, resolve, reject } = item
 
     this.fetchFunction(...args)
       .then(resolve, reject)
@@ -61,15 +90,63 @@ export class FetchLimiter<TArgs extends unknown[], TResult> {
   }
 
   /**
+   * Queue a request with optional cancellation and priority.
+   *
+   * High-priority items (interactive detail charts) jump ahead of normal
+   * background polls without starving earlier high-priority items, and aborted
+   * entries are removed before dispatch so rapid symbol stepping never clogs a
+   * serial queue.
+   */
+  enqueue(args: TArgs, options?: QueueOptions): Promise<TResult> {
+    const signal = options?.signal
+    const priority = options?.priority ?? 'normal'
+
+    if (signal?.aborted) {
+      return Promise.reject(createAbortError())
+    }
+
+    return new Promise<TResult>((resolve, reject) => {
+      const item: QueueItem<TArgs, TResult> = {
+        args,
+        priority,
+        signal,
+        resolve,
+        reject,
+      }
+
+      if (signal) {
+        const onAbort = () => {
+          const index = this.queue.indexOf(item)
+          if (index !== -1) {
+            this.queue.splice(index, 1)
+            reject(createAbortError())
+          }
+        }
+        item.onAbort = onAbort
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+
+      if (priority === 'high') {
+        const insertAt = this.queue.findIndex(
+          (queued) => queued.priority !== 'high',
+        )
+        if (insertAt === -1) this.queue.push(item)
+        else this.queue.splice(insertAt, 0, item)
+      } else {
+        this.queue.push(item)
+      }
+
+      this.processQueue()
+    })
+  }
+
+  /**
    * Rejects when the request does. It used to answer a failure with `null`,
    * which reads as an empty series rather than as a series that could not be
    * fetched — the detail dialog tells those two apart and says so, and it can
    * only do that if the failure reaches it.
    */
   fetchWithLimit(...args: TArgs): Promise<TResult> {
-    return new Promise<TResult>((resolve, reject) => {
-      this.queue.push({ args, resolve, reject })
-      this.processQueue()
-    })
+    return this.enqueue(args)
   }
 }

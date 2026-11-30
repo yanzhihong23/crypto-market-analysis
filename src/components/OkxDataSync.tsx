@@ -57,6 +57,10 @@ export default function OkxDataSync() {
       )
     }
     okxTickerActions.remove = remove
+    return () => {
+      okxTickerActions.add = async () => {}
+      okxTickerActions.remove = async () => {}
+    }
   }, [
     add,
     remove,

@@ -26,15 +26,15 @@ import StarBorderIcon from '@mui/icons-material/StarBorder'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import useOkxSignals from '../hooks/useOkxSignals'
-import useOkxBackdrop from '../hooks/useOkxBackdrop'
 import {
   DEFAULT_GROUP_ID,
   groupIdOf,
   useTickerStore,
 } from '../store/useTickerStore'
-import { useAlertStore } from '../store/useAlertStore'
+import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
 import { openOkxDetail, openOkxPriceAlert } from '../store/useOkxDetailStore'
 import { removeOkxTicker } from '../store/okxRealtimeTicker'
+import { indexInstIdOf } from '../store/okxRealtimeSeries'
 import { okxTickerActions } from '../okx/okxTickerActions'
 import { formatNumber } from '../utils'
 import { numericFont } from '../fonts'
@@ -229,19 +229,14 @@ const COMPACT_CARD_SX = { px: 2, py: 1.5, gap: 1 } as const
 
 function OkxTickerCard({ instId }: { instId: string }) {
   const t = useOkxTicker(instId)
-  const { signals, flag } = useOkxSignals(instId)
-  // The month behind the day. Nothing here can ring the card — it is read
-  // separately from the signals for exactly that reason — so it reaches the
-  // screen as the second track under the range and as that track's tooltip.
-  const backdrop = useOkxBackdrop(instId)
+  // Signals, ring flag, and medium-term backdrop are computed once per render
+  // with referentially stable outputs so memoised children (`OkxMarketMetrics`,
+  // `SignalPulse`) skip re-rendering on routine price ticks.
+  const { signals, flag, backdrop } = useOkxSignals(instId)
   const pinned = useTickerStore((state) => state.pinnedInstIds.includes(instId))
   const compact = useTickerStore((state) => state.compactCard)
-  const allPriceRules = useAlertStore((state) => state.priceRules)
+  const priceRules = usePriceRulesForInstId(instId)
   const messages = useMessages()
-  const priceRules = useMemo(
-    () => allPriceRules.filter((rule) => rule.instId === instId),
-    [allPriceRules, instId],
-  )
   const hasPriceAlerts = priceRules.length > 0
 
   // A chip or the badge carries any single reading on its own; the card only
@@ -256,8 +251,14 @@ function OkxTickerCard({ instId }: { instId: string }) {
   const changePercent = useMemo(() => +(+t.percent).toFixed(2), [t.percent])
 
   const handleRemove = useCallback(() => {
+    const indexId = indexInstIdOf(instId)
+    const keepIndex = useTickerStore
+      .getState()
+      .instIds.some(
+        (other) => other !== instId && indexInstIdOf(other) === indexId,
+      )
     void okxTickerActions.remove(instId)
-    removeOkxTicker(instId)
+    removeOkxTicker(instId, keepIndex)
     useTickerStore.getState().removeInstId(instId)
     useAlertStore.getState().removePriceRulesForInstId(instId)
   }, [instId])

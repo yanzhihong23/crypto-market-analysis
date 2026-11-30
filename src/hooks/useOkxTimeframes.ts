@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { fetchOkxKlines } from '../apis'
+import { isAbortError } from '../apis/util'
 import { useMessages } from '../i18n'
 import { useTickerStore } from '../store/useTickerStore'
 import { OkxKline } from '../types/okx'
@@ -69,7 +70,7 @@ export default function useOkxTimeframes(
   useEffect(() => {
     if (!enabled) return
 
-    let cancelled = false
+    const controller = new AbortController()
     // Drop the previous symbol's bars immediately when switching instruments so
     // the new symbol's live price is never measured against another symbol's
     // candles while the fetch is in flight.
@@ -81,21 +82,24 @@ export default function useOkxTimeframes(
 
     void Promise.all(
       periods.map((period) =>
-        fetchOkxKlines({ instId, period, limit: TIMEFRAME_BARS }),
+        fetchOkxKlines(
+          { instId, period, limit: TIMEFRAME_BARS },
+          { signal: controller.signal, priority: 'high' },
+        ),
       ),
     )
       .then((series) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
         setFetched({ instId, series, loading: false, failed: false })
       })
       .catch((error) => {
+        if (controller.signal.aborted || isAbortError(error)) return
         console.error('Failed to fetch the timeframe candles:', error)
-        if (cancelled) return
         setFetched({ instId, series: [], loading: false, failed: true })
       })
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [instId, enabled, periods])
 

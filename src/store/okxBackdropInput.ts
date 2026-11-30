@@ -10,11 +10,25 @@
  */
 
 import { Backdrop, collectBackdrop } from '../utils/backdrop'
+import type { DailyStats } from '../utils/klineStats'
 import { MIN_BOARD_SYMBOLS, medianOf } from '../utils/signals'
 import type { Messages } from '../i18n/en'
 
 import { getOkxLatestTicker } from './okxRealtimeTicker'
 import { peerInstIdsOf, useTickerStore } from './useTickerStore'
+
+/**
+ * Cached per peer-group key and invalidated automatically whenever the hourly
+ * `dailyStats` record or `benchmarkDaily` reference updates. Avoids re-filtering
+ * and re-sorting the peer list on every 150ms ticker flush across all cards.
+ */
+let excessCache:
+  | {
+      dailyStatsRef: Record<string, DailyStats | null>
+      benchmarkRef: DailyStats | null
+      values: Map<string, number | null>
+    }
+  | undefined
 
 /**
  * The middle of the board's excess returns over the benchmark, in points.
@@ -32,12 +46,31 @@ export function boardExcess30d(instIds: string[]) {
   const benchmark = state.benchmarkDaily
   if (!benchmark) return null
 
+  if (
+    !excessCache ||
+    excessCache.dailyStatsRef !== state.dailyStats ||
+    excessCache.benchmarkRef !== benchmark
+  ) {
+    excessCache = {
+      dailyStatsRef: state.dailyStats,
+      benchmarkRef: benchmark,
+      values: new Map(),
+    }
+  }
+
+  const key = instIds.join(',')
+  if (excessCache.values.has(key)) {
+    return excessCache.values.get(key) ?? null
+  }
+
   const excesses = instIds
     .map((instId) => state.dailyStats[instId])
     .filter((daily): daily is NonNullable<typeof daily> => !!daily)
     .map((daily) => daily.return30d - benchmark.return30d)
 
-  return excesses.length >= MIN_BOARD_SYMBOLS ? medianOf(excesses) : null
+  const value = excesses.length >= MIN_BOARD_SYMBOLS ? medianOf(excesses) : null
+  excessCache.values.set(key, value)
+  return value
 }
 
 export function readBackdrop(

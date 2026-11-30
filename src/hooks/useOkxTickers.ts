@@ -28,20 +28,31 @@ import { recordOkxBasis } from '../store/okxRealtimeBasis'
 import { recordOkxSpread } from '../store/okxRealtimeSpread'
 import { recordOkxLiquidations } from '../store/okxRealtimeLiquidation'
 import {
+  getFeedStatus,
   getLastFeedMessage,
   markFeedMessage,
   resetFeed,
   setFeedStatus,
-  useConnectionStore,
 } from '../store/useConnectionStore'
 import { onVisibilityChange } from '../store/uiFrameScheduler'
 
 import useOkxTickerFormat from './useOkxTickerFormat'
 
-const RECONNECT_DELAY_MS = 3000
+const INITIAL_RECONNECT_DELAY_MS = 1000
+const MAX_RECONNECT_DELAY_MS = 30_000
+const SUBSCRIBE_CHUNK_SIZE = 40
 const PING_IDLE_MS = 20_000
 const PONG_TIMEOUT_MS = 10_000
 const WAKE_STALE_MS = 25_000
+
+const nextReconnectDelay = (attempt: number) => {
+  const base = Math.min(
+    INITIAL_RECONNECT_DELAY_MS * 2 ** attempt,
+    MAX_RECONNECT_DELAY_MS,
+  )
+  // +/-20% jitter avoids synchronized reconnect storms after exchange maintenance.
+  return Math.round(base * (0.8 + Math.random() * 0.4))
+}
 
 interface TickerResponse {
   arg: {
@@ -71,19 +82,45 @@ const LIQUIDATION_ARG = {
   instType: 'SWAP',
 }
 
-const generateSubscribeArgsByInstId = (instId: string) => {
-  return [
+const generateSubscribeArgsByInstId = (instId: string, includeIndex = true) => {
+  const args = [
     { channel: OkxChannel.TICKERS, instId },
     { channel: OkxChannel.OPEN_INTEREST, instId },
     { channel: OkxChannel.FUNDING_RATE, instId },
+  ]
+  if (includeIndex) {
     // The contract's own price says nothing about what it is worth; the gap to
     // the index it settles against is the premium being paid for the leverage.
-    { channel: OkxChannel.INDEX_TICKERS, instId: indexInstIdOf(instId) },
-  ]
+    args.push({
+      channel: OkxChannel.INDEX_TICKERS,
+      instId: indexInstIdOf(instId),
+    })
+  }
+  return args
 }
 
 const generateSubscribeArgsByInstIds = (instIds: string[]) => {
-  return instIds.map(generateSubscribeArgsByInstId).flat()
+  const seenIndices = new Set<string>()
+  return instIds.flatMap((instId) => {
+    const indexId = indexInstIdOf(instId)
+    const includeIndex = !seenIndices.has(indexId)
+    seenIndices.add(indexId)
+    return generateSubscribeArgsByInstId(instId, includeIndex)
+  })
+}
+
+const sendChunkedSubscribe = (
+  ws: WebSocket,
+  args: Array<Record<string, string>>,
+) => {
+  for (let i = 0; i < args.length; i += SUBSCRIBE_CHUNK_SIZE) {
+    ws.send(
+      JSON.stringify({
+        op: 'subscribe',
+        args: args.slice(i, i + SUBSCRIBE_CHUNK_SIZE),
+      }),
+    )
+  }
 }
 
 export const useOkxTickers = () => {
@@ -98,6 +135,7 @@ export const useOkxTickers = () => {
   const { formatTicker } = useOkxTickerFormat()
   const wsRef = useRef<WebSocket | null>(null)
   const mountedRef = useRef(true)
+  const reconnectAttemptRef = useRef(0)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pongTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -163,9 +201,8 @@ export const useOkxTickers = () => {
     clearPingTimer()
 
     setFeedStatus(
-      useConnectionStore.getState().status === 'idle'
-        ? 'connecting'
-        : 'reconnecting',
+      getFeedStatus('okx') === 'idle' ? 'connecting' : 'reconnecting',
+      'okx',
     )
 
     const ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public')
@@ -184,31 +221,24 @@ export const useOkxTickers = () => {
         ws.close()
         return
       }
-      setFeedStatus('live')
-      ws.send(
-        JSON.stringify({
-          op: 'subscribe',
-          // The liquidation feed rides along on the same socket and is not part
-          // of the per-instrument set, so it is subscribed here and never
-          // unsubscribed — adding or removing a symbol does not change what this
-          // channel sends, only which of it we keep.
-          args: [
-            // Read off the store rather than closed over. Every socket that
-            // opens — the first one and each reconnect after it — subscribes
-            // the watchlist as it stands at that moment, which is what lets a
-            // symbol added while the feed was down come back with the rest.
-            ...generateSubscribeArgsByInstIds(
-              useTickerStore.getState().instIds,
-            ),
-            LIQUIDATION_ARG,
-          ],
-        }),
-      )
+      reconnectAttemptRef.current = 0
+      setFeedStatus('live', 'okx')
+      // The liquidation feed rides along on the same socket and is not part
+      // of the per-instrument set, so it is subscribed here and never
+      // unsubscribed — adding or removing a symbol does not change what this
+      // channel sends, only which of it we keep.
+      // Read off the store rather than closed over so every reconnect
+      // subscribes the current watchlist, chunked to stay well under per-frame
+      // arg limits.
+      sendChunkedSubscribe(ws, [
+        ...generateSubscribeArgsByInstIds(useTickerStore.getState().instIds),
+        LIQUIDATION_ARG,
+      ])
     }
 
     ws.onmessage = ({ data }: { data: string }) => {
       if (!isCurrent()) return
-      markFeedMessage()
+      markFeedMessage('okx')
       clearPingTimer()
       pingTimerRef.current = setTimeout(() => {
         pingTimerRef.current = null
@@ -216,8 +246,14 @@ export const useOkxTickers = () => {
       }, PING_IDLE_MS)
 
       if (data === 'pong') return
-      const res = JSON.parse(data) as TickerResponse
-      if (!res.data) return
+      let res: TickerResponse
+      try {
+        res = JSON.parse(data) as TickerResponse
+      } catch (error) {
+        console.error('Failed to parse OKX WebSocket message:', error)
+        return
+      }
+      if (!res?.data || !res.arg) return
 
       const instId = res.arg.instId
 
@@ -309,12 +345,14 @@ export const useOkxTickers = () => {
 
       if (!mountedRef.current) return
 
-      setFeedStatus('reconnecting')
+      setFeedStatus('reconnecting', 'okx')
       clearReconnectTimer()
+      const delay = nextReconnectDelay(reconnectAttemptRef.current)
+      reconnectAttemptRef.current += 1
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null
         connectRef.current()
-      }, RECONNECT_DELAY_MS)
+      }, delay)
     }
   }
 
@@ -333,8 +371,21 @@ export const useOkxTickers = () => {
     (op: 'subscribe' | 'unsubscribe', instId: string) => {
       const ws = wsRef.current
       if (ws?.readyState !== WebSocket.OPEN) return
+      let includeIndex = true
+      if (op === 'unsubscribe') {
+        const indexId = indexInstIdOf(instId)
+        const sharedByOther = useTickerStore
+          .getState()
+          .instIds.some(
+            (other) => other !== instId && indexInstIdOf(other) === indexId,
+          )
+        includeIndex = !sharedByOther
+      }
       ws.send(
-        JSON.stringify({ op, args: generateSubscribeArgsByInstId(instId) }),
+        JSON.stringify({
+          op,
+          args: generateSubscribeArgsByInstId(instId, includeIndex),
+        }),
       )
     },
     [],
@@ -380,7 +431,7 @@ export const useOkxTickers = () => {
       const ws = wsRef.current
       if (!ws) return
       if (ws.readyState === WebSocket.OPEN) {
-        const last = getLastFeedMessage()
+        const last = getLastFeedMessage('okx')
         if (last && Date.now() - last >= WAKE_STALE_MS) {
           sendPingWithDeadline(ws)
         }
@@ -401,7 +452,7 @@ export const useOkxTickers = () => {
       const ws = wsRef.current
       wsRef.current = null
       ws?.close()
-      resetFeed()
+      resetFeed('okx')
     }
   }, [watching])
 

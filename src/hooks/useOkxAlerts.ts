@@ -4,7 +4,7 @@ import { groupIdOf, useTickerStore } from '../store/useTickerStore'
 import { useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
 import { readSignalInput } from '../store/okxSignalInput'
-import { readBackdrop } from '../store/okxBackdropInput'
+import { boardExcess30d, readBackdrop } from '../store/okxBackdropInput'
 import {
   boardMedianPricePercent,
   subscribeOkxSeriesAny,
@@ -75,8 +75,10 @@ export default function useOkxAlerts() {
         else peersByGroup.set(gid, [instId])
       }
       const boardPercentByGroup = new Map<string, number | null>()
+      const boardExcessByGroup = new Map<string, number | null>()
       for (const [gid, peers] of peersByGroup) {
         boardPercentByGroup.set(gid, boardMedianPricePercent(peers))
+        boardExcessByGroup.set(gid, boardExcess30d(peers))
       }
       // Read once per pass rather than subscribed to: an entry is written in
       // whatever language was in force when it fired, and switching afterwards
@@ -92,7 +94,9 @@ export default function useOkxAlerts() {
           }),
           t,
         )
-        const backdropReadings = readBackdrop(instId, t).readings
+        const backdropReadings = readBackdrop(instId, t, {
+          boardExcess: boardExcessByGroup.get(gid),
+        }).readings
         const flag = flagStateOf(signals, t, backdropReadings)
         const isNow = flag !== null
 

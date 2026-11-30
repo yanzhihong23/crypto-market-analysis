@@ -7,6 +7,7 @@ import {
   fetchOkxRatio,
   type RubikPeriod,
 } from '../apis'
+import { isAbortError } from '../apis/util'
 import { Period } from '../types/okx'
 
 export enum DetailWindow {
@@ -17,6 +18,8 @@ export enum DetailWindow {
 
 const HOUR_MS = 1000 * 60 * 60
 const DAY_MS = HOUR_MS * 24
+const DETAIL_CACHE_TTL_MS = 30_000
+const MAX_DETAIL_CACHE_ENTRIES = 24
 
 /**
  * One window covers every series it governs, so those charts are always
@@ -95,6 +98,20 @@ export interface SeriesPoint {
   value: number
 }
 
+export interface FailedSeries {
+  price: boolean
+  ratio: boolean
+  funding: boolean
+  openInterest: boolean
+}
+
+const NO_FAILED_SERIES: FailedSeries = {
+  price: false,
+  ratio: false,
+  funding: false,
+  openInterest: false,
+}
+
 export interface TickerDetail {
   price: SeriesPoint[]
   ratio: SeriesPoint[]
@@ -107,7 +124,9 @@ export interface TickerDetail {
    */
   tickFormat: string
   loading: boolean
+  /** True only when all four series failed; partial failures degrade per chart. */
   failed: boolean
+  failedSeries: FailedSeries
 }
 
 const EMPTY: TickerDetail = {
@@ -118,6 +137,7 @@ const EMPTY: TickerDetail = {
   tickFormat: WINDOWS[DetailWindow.DAY].tickFormat,
   loading: false,
   failed: false,
+  failedSeries: NO_FAILED_SERIES,
 }
 
 /** Rows arrive newest first everywhere; charts read oldest to newest. */
@@ -159,6 +179,33 @@ const EMPTY_STATE: TickerDetailState = {
   instId: null,
 }
 
+interface CachedDetail {
+  fetchedAt: number
+  state: TickerDetailState
+}
+
+const detailCache = new Map<string, CachedDetail>()
+
+const readCachedDetail = (key: string): TickerDetailState | null => {
+  const entry = detailCache.get(key)
+  if (!entry) return null
+  if (Date.now() - entry.fetchedAt > DETAIL_CACHE_TTL_MS) {
+    detailCache.delete(key)
+    return null
+  }
+  return entry.state
+}
+
+const writeCachedDetail = (key: string, state: TickerDetailState) => {
+  if (detailCache.has(key)) detailCache.delete(key)
+  detailCache.set(key, { fetchedAt: Date.now(), state })
+  while (detailCache.size > MAX_DETAIL_CACHE_ENTRIES) {
+    const oldest = detailCache.keys().next().value
+    if (oldest === undefined) break
+    detailCache.delete(oldest)
+  }
+}
+
 export default function useOkxTickerDetail(
   instId: string,
   detailWindow: DetailWindow,
@@ -169,69 +216,144 @@ export default function useOkxTickerDetail(
   useEffect(() => {
     if (!enabled) return
 
+    const cacheKey = `${instId}:${detailWindow}`
+    const cached = readCachedDetail(cacheKey)
+    if (cached) {
+      setDetail(cached)
+      return
+    }
+
     const config = WINDOWS[detailWindow]
     const since = Date.now() - config.ms
-    let cancelled = false
+    const controller = new AbortController()
+    const requestOptions = {
+      signal: controller.signal,
+      priority: 'high' as const,
+    }
 
     // Keep the previous window's charts on screen while refetching a new
     // window for the same symbol, but drop them immediately when switching
     // symbols so another instrument's series never flashes under the new title.
     setDetail((previous) =>
       previous.instId === instId
-        ? { ...previous, loading: true, failed: false }
+        ? {
+            ...previous,
+            loading: true,
+            failed: false,
+            failedSeries: NO_FAILED_SERIES,
+          }
         : {
             ...EMPTY,
             instId,
             tickFormat: config.tickFormat,
             loading: true,
             failed: false,
+            failedSeries: NO_FAILED_SERIES,
           },
     )
 
-    // In parallel: four sequential round trips through the proxy is most of a
-    // second of an empty dialog, and none of them depends on another.
-    void Promise.all([
-      fetchOkxKlines({
-        instId,
-        period: config.klinePeriod,
-        limit: config.klineLimit,
-      }),
-      fetchOkxRatio({ coin: instId.split('-')[0], period: config.ratioPeriod }),
-      fetchOkxFundingRateHistory({ instId, limit: FUNDING_SETTLEMENTS }),
-      fetchOkxOpenInterestHistory({
-        instId,
-        period: config.openInterestPeriod,
-      }),
-    ])
-      .then(([klines, ratio, funding, openInterest]) => {
-        if (cancelled) return
-        setDetail({
+    // In parallel and settled independently: an error on one statistics path
+    // (such as a newly listed contract lacking ratio history or a transient
+    // proxy 502) degrades only that chart instead of blanking the whole modal.
+    void Promise.allSettled([
+      fetchOkxKlines(
+        {
           instId,
-          price: toPriceSeries(klines ?? [], since),
-          ratio: toSeries(ratio ?? [], 1, since),
-          // Settlements are their own window, and in the unit the card shows.
-          funding: (funding ?? [])
-            .map((row) => ({
-              time: Number(row.fundingTime),
-              value: Number(row.realizedRate || row.fundingRate) * 10000,
-            }))
-            .reverse(),
-          // Coin rather than USD: a notional series rises with the price even
-          // when not one contract has changed hands.
-          openInterest: toSeries(openInterest ?? [], 2, since),
+          period: config.klinePeriod,
+          limit: config.klineLimit,
+        },
+        requestOptions,
+      ),
+      fetchOkxRatio(
+        { coin: instId.split('-')[0], period: config.ratioPeriod },
+        requestOptions,
+      ),
+      fetchOkxFundingRateHistory(
+        { instId, limit: FUNDING_SETTLEMENTS },
+        requestOptions,
+      ),
+      fetchOkxOpenInterestHistory(
+        {
+          instId,
+          period: config.openInterestPeriod,
+        },
+        requestOptions,
+      ),
+    ]).then(([klinesRes, ratioRes, fundingRes, oiRes]) => {
+      if (controller.signal.aborted) return
+
+      const failedSeries: FailedSeries = {
+        price: klinesRes.status === 'rejected',
+        ratio: ratioRes.status === 'rejected',
+        funding: fundingRes.status === 'rejected',
+        openInterest: oiRes.status === 'rejected',
+      }
+
+      for (const result of [klinesRes, ratioRes, fundingRes, oiRes]) {
+        if (result.status === 'rejected' && !isAbortError(result.reason)) {
+          console.error('Failed to fetch ticker detail series:', result.reason)
+        }
+      }
+
+      const allFailed =
+        failedSeries.price &&
+        failedSeries.ratio &&
+        failedSeries.funding &&
+        failedSeries.openInterest
+
+      if (allFailed) {
+        setDetail({
+          ...EMPTY,
+          instId,
           tickFormat: config.tickFormat,
-          loading: false,
-          failed: false,
+          failed: true,
+          failedSeries,
         })
-      })
-      .catch((error) => {
-        console.error('Failed to fetch the ticker detail:', error)
-        if (cancelled) return
-        setDetail({ ...EMPTY, instId, failed: true })
-      })
+        return
+      }
+
+      const klines = klinesRes.status === 'fulfilled' ? klinesRes.value : []
+      const ratio = ratioRes.status === 'fulfilled' ? ratioRes.value : []
+      const funding = fundingRes.status === 'fulfilled' ? fundingRes.value : []
+      const openInterest = oiRes.status === 'fulfilled' ? oiRes.value : []
+
+      const nextState: TickerDetailState = {
+        instId,
+        price: toPriceSeries(Array.isArray(klines) ? klines : [], since),
+        ratio: toSeries(Array.isArray(ratio) ? ratio : [], 1, since),
+        // Settlements are their own window, and in the unit the card shows.
+        funding: (Array.isArray(funding) ? funding : [])
+          .map((row) => ({
+            time: Number(row.fundingTime),
+            value: Number(row.realizedRate || row.fundingRate) * 10000,
+          }))
+          .reverse(),
+        // Coin rather than USD: a notional series rises with the price even
+        // when not one contract has changed hands.
+        openInterest: toSeries(
+          Array.isArray(openInterest) ? openInterest : [],
+          2,
+          since,
+        ),
+        tickFormat: config.tickFormat,
+        loading: false,
+        failed: false,
+        failedSeries,
+      }
+
+      const anyFailed =
+        failedSeries.price ||
+        failedSeries.ratio ||
+        failedSeries.funding ||
+        failedSeries.openInterest
+      if (!anyFailed) {
+        writeCachedDetail(cacheKey, nextState)
+      }
+      setDetail(nextState)
+    })
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [instId, detailWindow, enabled])
 

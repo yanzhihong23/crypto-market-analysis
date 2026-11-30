@@ -1,18 +1,39 @@
-import axios, { AxiosInstance, AxiosResponse } from 'axios'
+import { pathcat } from 'pathcat'
 
-const http: AxiosInstance = axios.create({
-  baseURL: 'https://fapi.binance.com',
-  timeout: 5000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-})
+const BINANCE_BASE = 'https://fapi.binance.com'
+const FETCH_TIMEOUT_MS = 10_000
 
-http.interceptors.response.use((res: AxiosResponse) => {
-  return res.data
-})
+type Params = Record<string, string | number | boolean | undefined>
 
-interface Params {
+const binanceGet = async <T>(
+  path: string,
+  params?: Params,
+  signal?: AbortSignal,
+): Promise<T> => {
+  const controller = new AbortController()
+  const onExternalAbort = () => controller.abort()
+
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  try {
+    const res = await fetch(pathcat(BINANCE_BASE, path, params ?? {}), {
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      throw new Error(`Binance HTTP ${res.status} on ${path}`)
+    }
+    return (await res.json()) as T
+  } finally {
+    clearTimeout(timeoutId)
+    signal?.removeEventListener('abort', onExternalAbort)
+  }
+}
+
+interface KlineParams {
   symbol: string
   interval?: string
   period?: string
@@ -36,31 +57,36 @@ export interface Ratio {
  * @param params.limit eg. 96
  * @returns
  */
-export const fetchBinanceRatio = async ({
-  symbol,
-  period = '15m',
-  limit = 1,
-}: {
-  symbol: string
-  period?: string
-  limit?: number
-}): Promise<Ratio[]> => {
-  return http.get('/futures/data/globalLongShortAccountRatio', {
-    params: {
+export const fetchBinanceRatio = (
+  {
+    symbol,
+    period = '15m',
+    limit = 1,
+  }: {
+    symbol: string
+    period?: string
+    limit?: number
+  },
+  signal?: AbortSignal,
+): Promise<Ratio[]> =>
+  binanceGet<Ratio[]>(
+    '/futures/data/globalLongShortAccountRatio',
+    {
       symbol: symbol.toUpperCase(),
       period,
       limit,
     },
-  })
-}
+    signal,
+  )
 
 export interface ExchangeInfo {
   symbols: { symbol: string }[]
 }
 
-export const fetchBinanceExchangeInfo = (): Promise<ExchangeInfo> => {
-  return http.get('/fapi/v1/exchangeInfo')
-}
+export const fetchBinanceExchangeInfo = (
+  signal?: AbortSignal,
+): Promise<ExchangeInfo> =>
+  binanceGet<ExchangeInfo>('/fapi/v1/exchangeInfo', undefined, signal)
 
 type Kline = [
   openTime: number,
@@ -74,9 +100,11 @@ type Kline = [
   takerQuoteVolume: string,
 ]
 
-export const fetchBinanceKlines = (params: Params): Promise<Kline[]> => {
-  return http.get('fapi/v1/klines', { params })
-}
+export const fetchBinanceKlines = (
+  params: KlineParams,
+  signal?: AbortSignal,
+): Promise<Kline[]> =>
+  binanceGet<Kline[]>('/fapi/v1/klines', { ...params }, signal)
 
 export interface OpenInterestHist {
   symbol: string
@@ -86,7 +114,11 @@ export interface OpenInterestHist {
 }
 
 export const fetchBinanceOpenInterestHist = (
-  params: Params,
-): Promise<OpenInterestHist[]> => {
-  return http.get('/futures/data/openInterestHist', { params })
-}
+  params: KlineParams,
+  signal?: AbortSignal,
+): Promise<OpenInterestHist[]> =>
+  binanceGet<OpenInterestHist[]>(
+    '/futures/data/openInterestHist',
+    { ...params },
+    signal,
+  )

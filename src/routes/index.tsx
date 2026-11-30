@@ -4,6 +4,7 @@ import { Box } from '@mui/material'
 
 import TopBar from '../components/TopBar'
 import AlertTape from '../components/AlertTape'
+import OkxDataSync from '../components/OkxDataSync'
 import RouteErrorBoundary from '../components/RouteErrorBoundary'
 import { useMessages } from '../i18n'
 import { lazyPage } from '../utils/lazyPage'
@@ -27,6 +28,10 @@ export default function Pages() {
     <RouteErrorBoundary fallback={<div>{t.common.loading}</div>}>
       <Suspense fallback={<div>{t.common.loading}</div>}>
         <Router>
+          {/* Kept resident at the router shell so OKX prices, signals, alerts
+              and target price rules keep running while the user visits
+              /signals, /discipline, /theories, or /indicators. */}
+          <OkxDataSync />
           <TopBar />
           {/* 16px on a phone, matching the app bar, so the logo and the content
               below it start on the same line. */}
