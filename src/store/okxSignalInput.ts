@@ -18,6 +18,7 @@ import {
   indexInstIdOf,
 } from './okxRealtimeSeries'
 import { getOkxLiquidation } from './okxRealtimeLiquidation'
+import { getOkxBasis } from './okxRealtimeBasis'
 import { getOkxSpread } from './okxRealtimeSpread'
 import {
   getOkxLatestTicker,
@@ -35,6 +36,7 @@ export function readSignalInput(
   const state = useTickerStore.getState()
   const ticker = getOkxLatestTicker(instId)
   const change = getOkxSeriesChange(instId)
+  const basis = getOkxBasis(instId)
   const spread = getOkxSpread(instId)
 
   return {
@@ -69,6 +71,8 @@ export function readSignalInput(
     fundingShiftBaseline: state.fundingShiftBaseline[instId],
     fundingPrev: state.fundingPrev[instId],
     indexPrice: getOkxIndexPrice(indexInstIdOf(instId)),
+    basisPercent: basis?.percent,
+    basisBaseline: basis?.baseline,
     now,
   }
 }

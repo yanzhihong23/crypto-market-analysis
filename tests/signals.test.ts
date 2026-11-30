@@ -12,6 +12,7 @@ import {
 } from '../src/utils/signals'
 import { betaBaselineOf, klineStatsOf } from '../src/utils/klineStats'
 import {
+  basisSignal,
   openInterestSignal,
   strengthSignal,
   volatilitySignal,
@@ -366,6 +367,43 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.equal(getOkxLatestTicker(instId)?.last, '61234.5')
     removeOkxTicker(instId)
   })
+
+  it('suppresses chronic steady basis discount while catching blowouts and extremes', () => {
+    const steadyDiscount = { mean: -0.17, sigma: 0.015 }
+    // Steady -0.18% discount (shift only -0.01%) -> suppressed
+    assert.equal(
+      basisSignal(
+        {
+          last: 99.82,
+          indexPrice: 100,
+          basisPercent: -0.18,
+          baseline: steadyDiscount,
+        },
+        en,
+      ),
+      null,
+    )
+    // Sudden blowout to -0.32% (shift -0.15%, -10σ) -> fires
+    const blowout = basisSignal(
+      {
+        last: 99.68,
+        indexPrice: 100,
+        basisPercent: -0.32,
+        baseline: steadyDiscount,
+      },
+      en,
+    )
+    assert.ok(blowout)
+    assert.equal(blowout.direction, 'down')
+
+    // Extreme +0.55% basis fires even without a warmed-up baseline
+    const extreme = basisSignal(
+      { last: 100.55, indexPrice: 100, basisPercent: 0.55, baseline: null },
+      en,
+    )
+    assert.ok(extreme)
+    assert.equal(extreme.direction, 'up')
+  })
 })
 
 describe('escalation cooldown and outcome tracking', () => {
@@ -396,44 +434,65 @@ describe('escalation cooldown and outcome tracking', () => {
     ...overrides,
   })
 
-  it('breaks cooldown on tier upgrade after 60s and substantiated direction flip after 5m', () => {
+  it('enforces 2m critical floor, 10m routine escalation floor, and max 1 escalation per window', () => {
     const t0 = 1_700_000_000_000
     const initial = makeFlag()
     const memory = memoryOfFlag(initial, t0)
 
-    // Same tier & direction 5 minutes later -> suppressed
+    // Same tier & direction 12 minutes later -> suppressed
     assert.equal(
-      shouldEmitAlert(memory, initial, t0 + 5 * 60_000, { wasFlagged: false }),
+      shouldEmitAlert(memory, initial, t0 + 12 * 60_000, { wasFlagged: false }),
       false,
     )
 
-    // Escalation within 30s -> suppressed by 60s anti-flap floor
+    // Routine tier upgrade at 2m -> suppressed by 10m routine floor (stops 60s spike chaining)
     const upgraded = makeFlag({ tier: 'high' })
     assert.equal(
-      shouldEmitAlert(memory, upgraded, t0 + 30_000, { wasFlagged: true }),
-      false,
-    )
-
-    // Escalation after 2 minutes -> breaks cooldown even if card stayed flagged
-    assert.equal(
       shouldEmitAlert(memory, upgraded, t0 + 2 * 60_000, { wasFlagged: true }),
-      true,
-    )
-
-    // Direction reversal at 2 minutes -> suppressed by 5m flip floor
-    const flipped = makeFlag({ direction: 'down' })
-    assert.equal(
-      shouldEmitAlert(memory, flipped, t0 + 2 * 60_000, { wasFlagged: true }),
       false,
     )
 
-    // Direction reversal with real price momentum after 6 minutes -> breaks cooldown
+    // Routine tier upgrade at 11m -> allowed once
     assert.equal(
-      shouldEmitAlert(memory, flipped, t0 + 6 * 60_000, { wasFlagged: true }),
+      shouldEmitAlert(memory, upgraded, t0 + 11 * 60_000, { wasFlagged: true }),
       true,
     )
 
-    // Non-price OI+divergence direction flip even after 10 minutes -> suppressed (prevents ping-pong)
+    // After 1 escalation in this 30m window, a 2nd escalation is capped
+    const afterFirstEsc = memoryOfFlag(upgraded, t0 + 11 * 60_000, memory)
+    assert.equal(afterFirstEsc.escalationCount, 1)
+    const flipped = makeFlag({ tier: 'high', direction: 'down' })
+    assert.equal(
+      shouldEmitAlert(afterFirstEsc, flipped, t0 + 25 * 60_000, {
+        wasFlagged: true,
+      }),
+      false,
+    )
+
+    // Brand-new liquidation breaks through after 2m critical floor
+    const liqFlag = makeFlag({
+      tier: 'high',
+      reasons: [
+        ...initial.reasons,
+        {
+          kind: 'liquidation',
+          deviation: null,
+          direction: 'down',
+          label: 'liq',
+          detail: 'liq',
+        },
+      ],
+    })
+    assert.equal(
+      shouldEmitAlert(memory, liqFlag, t0 + 90_000, { wasFlagged: true }),
+      false,
+    )
+    assert.equal(
+      shouldEmitAlert(memory, liqFlag, t0 + 3 * 60_000, { wasFlagged: true }),
+      true,
+    )
+
+    // Non-price OI+divergence direction flip even after 15 minutes -> suppressed
     const oiDivUp = makeFlag({
       families: ['flow', 'positioning'],
       reasons: [
@@ -456,7 +515,7 @@ describe('escalation cooldown and outcome tracking', () => {
     })
     const oiDivDown = { ...oiDivUp, direction: 'down' as const }
     assert.equal(
-      shouldEmitAlert(memoryOfFlag(oiDivUp, t0), oiDivDown, t0 + 10 * 60_000, {
+      shouldEmitAlert(memoryOfFlag(oiDivUp, t0), oiDivDown, t0 + 15 * 60_000, {
         wasFlagged: true,
       }),
       false,

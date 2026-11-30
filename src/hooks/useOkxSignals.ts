@@ -6,6 +6,7 @@ import { flagStateOf } from '../utils/signals'
 import { useMessages } from '../i18n'
 
 import { useOkxIndexPrice, useOkxSeriesChange } from './useOkxSeries'
+import { useOkxBasisRead } from './useOkxBasis'
 import { useOkxSpreadRead } from './useOkxSpread'
 import { useOkxLiquidationRead } from './useOkxLiquidation'
 import { useOkxOpenInterest } from './useOkxOpenInterest'
@@ -54,6 +55,7 @@ export default function useOkxSignals(instId: string) {
   useCoil(instId)
   useOiChangeBaseline(instId)
   useOkxSeriesChange(instId)
+  useOkxBasisRead(instId)
   useOkxSpreadRead(instId)
   useOkxLiquidationRead(instId)
   useOkxOpenInterest(instId)

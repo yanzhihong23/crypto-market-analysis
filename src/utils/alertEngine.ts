@@ -7,11 +7,17 @@ import type {
 
 export const DEFAULT_COOLDOWN_MS = 1000 * 60 * 30
 
-/** Short anti-flap floor even when an escalation would break cooldown. */
-export const DEFAULT_ESCALATION_FLOOR_MS = 1000 * 60
+/** Anti-flap floor for brand-new critical events (`liquidation` / `range-break`). */
+export const DEFAULT_CRITICAL_FLOOR_MS = 1000 * 60 * 2
 
-/** Longer floor for direction flips so noisy oscillations do not ping-pong. */
-export const DEFAULT_FLIP_FLOOR_MS = 1000 * 60 * 5
+/** Longer floor for routine tier/family escalations to prevent 1-2m burst chaining. */
+export const DEFAULT_ESCALATION_FLOOR_MS = 1000 * 60 * 10
+
+/** Floor for substantiated direction flips so oscillations do not ping-pong. */
+export const DEFAULT_FLIP_FLOOR_MS = 1000 * 60 * 10
+
+/** Cap on in-cooldown escalations per symbol per cooldown window. */
+export const DEFAULT_MAX_ESCALATIONS = 1
 
 const CRITICAL_KINDS = new Set<SignalKind>(['liquidation', 'range-break'])
 /** Signals representing a genuine directional price/forcing event (not subtle OI/ratio drift). */
@@ -25,6 +31,10 @@ const DIRECTIONAL_EVENT_KINDS = new Set<SignalKind>([
 
 export interface AlertMemory {
   at: number
+  /** Timestamp of the initial fresh alert that opened this cooldown window. */
+  windowStartAt: number
+  /** How many escalations have already broken through inside this window. */
+  escalationCount: number
   tier: FlagTier
   familiesCount: number
   direction: SignalDirection
@@ -32,26 +42,42 @@ export interface AlertMemory {
   criticalKinds: SignalKind[]
 }
 
-export function memoryOfFlag(flag: FlagState, at: number): AlertMemory {
+export function memoryOfFlag(
+  flag: FlagState,
+  at: number,
+  previous?: AlertMemory,
+  cooldownMs = DEFAULT_COOLDOWN_MS,
+): AlertMemory {
+  const sameWindow =
+    previous !== undefined && at - previous.windowStartAt < cooldownMs
+  const currentCritical = flag.reasons
+    .map((reason) => reason.kind)
+    .filter((kind) => CRITICAL_KINDS.has(kind))
+  const criticalKinds = sameWindow
+    ? [...new Set([...previous.criticalKinds, ...currentCritical])]
+    : currentCritical
+
   return {
     at,
+    windowStartAt: sameWindow ? previous.windowStartAt : at,
+    escalationCount: sameWindow ? previous.escalationCount + 1 : 0,
     tier: flag.tier,
     familiesCount: flag.families.length,
     direction: flag.direction,
     hasDirectionalEvent: flag.reasons.some((reason) =>
       DIRECTIONAL_EVENT_KINDS.has(reason.kind),
     ),
-    criticalKinds: flag.reasons
-      .map((reason) => reason.kind)
-      .filter((kind) => CRITICAL_KINDS.has(kind)),
+    criticalKinds,
   }
 }
 
 /**
- * Decides whether a currently ringing flag should emit an alert, allowing
- * genuine escalations (tier upgrade, 3-family convergence, newly fired
- * liquidation/range-break, or substantiated direction reversal) to break
- * through the 30m per-symbol cooldown instead of being silently swallowed.
+ * Decides whether a currently ringing flag should emit an alert.
+ *
+ * Inside the 30m per-symbol cooldown window, allows at most one genuine
+ * escalation (brand-new liquidation/range-break after 2m, or tier/family
+ * expansion / substantiated direction flip after 10m) so a single 2-minute
+ * price burst cannot chain 2–3 redundant alerts at the spike apex.
  */
 export function shouldEmitAlert(
   previous: AlertMemory | undefined,
@@ -60,27 +86,44 @@ export function shouldEmitAlert(
   {
     wasFlagged,
     cooldownMs = DEFAULT_COOLDOWN_MS,
+    criticalFloorMs = DEFAULT_CRITICAL_FLOOR_MS,
     escalationFloorMs = DEFAULT_ESCALATION_FLOOR_MS,
     flipFloorMs = DEFAULT_FLIP_FLOOR_MS,
+    maxEscalations = DEFAULT_MAX_ESCALATIONS,
   }: {
     wasFlagged: boolean
     cooldownMs?: number
+    criticalFloorMs?: number
     escalationFloorMs?: number
     flipFloorMs?: number
+    maxEscalations?: number
   },
 ): boolean {
   if (!previous) return !wasFlagged
 
   const elapsed = now - previous.at
-  if (elapsed >= cooldownMs) {
+  if (now - previous.windowStartAt >= cooldownMs && elapsed >= cooldownMs) {
     return !wasFlagged
   }
 
-  // Inside cooldown: never double-ping within the anti-flap floor.
-  if (elapsed < escalationFloorMs) return false
+  if (previous.escalationCount >= maxEscalations) return false
 
-  const tierUpgraded = previous.tier !== 'high' && flag.tier === 'high'
-  const familiesExpanded = flag.families.length > previous.familiesCount
+  const prevCritical = new Set(previous.criticalKinds)
+  const newCriticalEvent =
+    elapsed >= criticalFloorMs &&
+    flag.reasons.some(
+      (reason) =>
+        CRITICAL_KINDS.has(reason.kind) && !prevCritical.has(reason.kind),
+    )
+
+  const tierUpgraded =
+    elapsed >= escalationFloorMs &&
+    previous.tier !== 'high' &&
+    flag.tier === 'high'
+  const familiesExpanded =
+    elapsed >= escalationFloorMs &&
+    flag.families.length > previous.familiesCount
+
   const currentHasDirectionalEvent = flag.reasons.some((reason) =>
     DIRECTIONAL_EVENT_KINDS.has(reason.kind),
   )
@@ -91,14 +134,9 @@ export function shouldEmitAlert(
     previous.direction !== 'neutral' &&
     flag.direction !== 'neutral' &&
     previous.direction !== flag.direction
-  const prevCritical = new Set(previous.criticalKinds)
-  const newCriticalEvent = flag.reasons.some(
-    (reason) =>
-      CRITICAL_KINDS.has(reason.kind) && !prevCritical.has(reason.kind),
-  )
 
   return (
-    tierUpgraded || familiesExpanded || directionFlipped || newCriticalEvent
+    newCriticalEvent || tierUpgraded || familiesExpanded || directionFlipped
   )
 }
 

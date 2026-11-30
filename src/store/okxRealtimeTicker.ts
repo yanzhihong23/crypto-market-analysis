@@ -1,6 +1,7 @@
 import type { OkxTickerFormatted } from '../types/okx'
 
 import { removeOkxSeries } from './okxRealtimeSeries'
+import { removeOkxBasis } from './okxRealtimeBasis'
 import { removeOkxSpread } from './okxRealtimeSpread'
 import { removeOkxLiquidation } from './okxRealtimeLiquidation'
 
@@ -248,6 +249,7 @@ export const removeOkxTicker = (instId: string) => {
   // later starts from nothing rather than from a five-minute-old buffer that
   // brackets a window it was not on the board for.
   removeOkxSeries(instId)
+  removeOkxBasis(instId)
   removeOkxSpread(instId)
   removeOkxLiquidation(instId)
   notify(tickerListeners, instId)

@@ -615,7 +615,7 @@ export function runBacktest(
         continue
       }
 
-      c.lastAlert = memoryOfFlag(flag, now)
+      c.lastAlert = memoryOfFlag(flag, now, c.lastAlert, cooldownMs)
 
       const sample: SignalSample = {
         id: `bt-${sym.instId}-${now}`,

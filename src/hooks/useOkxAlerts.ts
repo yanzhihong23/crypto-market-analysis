@@ -10,6 +10,7 @@ import {
   subscribeOkxSeriesAny,
 } from '../store/okxRealtimeSeries'
 import { subscribeOkxLiquidationAny } from '../store/okxRealtimeLiquidation'
+import { subscribeOkxBasisAny } from '../store/okxRealtimeBasis'
 import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
 import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
 import { putJournalSample } from '../store/signalJournalDb'
@@ -116,7 +117,10 @@ export default function useOkxAlerts() {
           continue
         }
 
-        lastAlert.set(instId, memoryOfFlag(flag, now))
+        lastAlert.set(
+          instId,
+          memoryOfFlag(flag, now, previous, DEFAULT_COOLDOWN_MS),
+        )
 
         const livePrice = Number(getOkxLatestTicker(instId)?.last)
         const triggerPrice =
@@ -219,6 +223,7 @@ export default function useOkxAlerts() {
     const unsubscribeStore = useTickerStore.subscribe(schedulePass)
     const unsubscribeSeries = subscribeOkxSeriesAny(schedulePass)
     const unsubscribeLiquidation = subscribeOkxLiquidationAny(schedulePass)
+    const unsubscribeBasis = subscribeOkxBasisAny(schedulePass)
     const unsubscribeSpread = subscribeOkxSpreadAny(schedulePass)
 
     const outcomeInterval = setInterval(() => {
@@ -239,6 +244,7 @@ export default function useOkxAlerts() {
       unsubscribeStore()
       unsubscribeSeries()
       unsubscribeLiquidation()
+      unsubscribeBasis()
       unsubscribeSpread()
     }
   }, [])

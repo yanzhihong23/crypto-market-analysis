@@ -70,6 +70,8 @@ const MIN_MOVE_PERCENT = 0.3
  * instrument instead of with the dollar.
  */
 const SURGE_MULTIPLE = 1.5
+/** Stricter raw-volume multiple before a forming bar reaches 20% elapsed. */
+const FORMING_RAW_SURGE_MULTIPLE = 2.2
 
 /** How much of a bar has to be shadow before the bar is a rejection. */
 const WICK_SHARE = 0.6
@@ -89,6 +91,10 @@ const MIN_BREAKOUT_RANGE_PERCENT = 0.5
  * baseline would also need a history of a series nothing on this board keeps.
  */
 const MAX_BASIS_PERCENT = 0.15
+/** Extreme basis that always fires regardless of the 30m rolling baseline. */
+const EXTREME_BASIS_PERCENT = 0.5
+/** Minimum basis shift away from this symbol's own 30m mean when not extreme. */
+const MIN_BASIS_SHIFT_PERCENT = 0.08
 
 /** In the unit the card shows funding in, so a shift reads off the same scale. */
 const MIN_FUNDING_SHIFT = 1
@@ -495,21 +501,21 @@ export function volumeSignal(
 ): Signal | null {
   if (!stats?.volume || !(stats.volume.mean > 0)) return null
 
-  const evaluateVolume = (volume: number) => {
+  const evaluateVolume = (volume: number, minMultiple = SURGE_MULTIPLE) => {
     if (!Number.isFinite(volume) || !(volume > 0)) return null
     const deviation = stats.logVolume
       ? logDeviationFrom(volume, stats.logVolume)
       : deviationFrom(volume, stats.volume)
     if (!isAnomalous(deviation) || deviation! < 0) return null
     const multiple = volume / stats.volume!.mean
-    if (multiple < SURGE_MULTIPLE) return null
+    if (multiple < minMultiple) return null
     return { multiple, deviation: deviation! }
   }
 
   const rawForming = Number(stats.forming?.[7])
   const projected = projectedVolume(stats, now)
   const hit =
-    evaluateVolume(rawForming) ??
+    evaluateVolume(rawForming, FORMING_RAW_SURGE_MULTIPLE) ??
     (projected !== null
       ? evaluateVolume(projected)
       : evaluateVolume(Number(stats.closed?.[7])))
@@ -826,21 +832,43 @@ export function basisSignal(
   {
     last,
     indexPrice,
+    basisPercent,
+    baseline,
   }: {
     last: number
     indexPrice?: number
+    /** Smoothed ~30s basis off the rolling basis buffer, when available. */
+    basisPercent?: number | null
+    /** Rolling 30m basis baseline to suppress chronically discounted/off-hours contracts. */
+    baseline?: Baseline | null
   },
   t: Messages,
 ): Signal | null {
-  if (!(last > 0) || !indexPrice || !(indexPrice > 0)) return null
+  const basis =
+    basisPercent != null && Number.isFinite(basisPercent)
+      ? basisPercent
+      : last > 0 && indexPrice && indexPrice > 0
+        ? ((last - indexPrice) / indexPrice) * 100
+        : null
+  if (basis === null || Math.abs(basis) < MAX_BASIS_PERCENT) return null
 
-  const basis = ((last - indexPrice) / indexPrice) * 100
-  if (Math.abs(basis) < MAX_BASIS_PERCENT) return null
+  // Extreme basis always fires. Moderate basis (0.15%–0.50%) must also depart
+  // meaningfully from this instrument's own 30m baseline so steady -0.17% alts
+  // and weekend off-hours equity/metal perps do not ring continuously.
+  let deviation: number | null = null
+  if (Math.abs(basis) < EXTREME_BASIS_PERCENT) {
+    if (!baseline) return null
+    const shift = basis - baseline.mean
+    deviation = deviationFrom(basis, baseline)
+    if (!isAnomalousChange(deviation, shift, MIN_BASIS_SHIFT_PERCENT)) {
+      return null
+    }
+  }
 
   const basisLabel = formatPercent(basis, 2)
   return {
     kind: 'basis',
-    deviation: null,
+    deviation,
     direction: basis > 0 ? 'up' : 'down',
     label: t.signal.basis(basisLabel),
     detail: t.signal.basisDetail(basisLabel, basis > 0),
@@ -954,6 +982,10 @@ export interface SignalInput {
   fundingPrev?: string
   /** Spot index the contract settles against. */
   indexPrice?: number
+  /** Smoothed basis off the 30m rolling basis buffer, in percent. */
+  basisPercent?: number | null
+  /** Rolling 30m basis baseline for suppressing chronic steady-state discounts. */
+  basisBaseline?: Baseline | null
   now?: number
 }
 
@@ -1037,7 +1069,15 @@ export function collectSignals(input: SignalInput, t: Messages): Signal[] {
       },
       t,
     ),
-    basisSignal({ last: input.last, indexPrice: input.indexPrice }, t),
+    basisSignal(
+      {
+        last: input.last,
+        indexPrice: input.indexPrice,
+        basisPercent: input.basisPercent,
+        baseline: input.basisBaseline,
+      },
+      t,
+    ),
     spreadSignal({ bps: input.spreadBps, baseline: input.spreadBaseline }, t),
   ].filter((signal): signal is Signal => signal !== null)
 }

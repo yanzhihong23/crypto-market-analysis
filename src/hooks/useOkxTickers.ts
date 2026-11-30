@@ -11,16 +11,19 @@ import { OkxTicker } from '../types/okx'
 import { useTickerStore } from '../store/useTickerStore'
 import {
   getEmptyTicker,
+  getOkxLatestTicker,
   setOkxOpenInterest,
   setOkxPercent,
   updateOkxTicker,
 } from '../store/okxRealtimeTicker'
 import {
+  getOkxIndexPrice,
   indexInstIdOf,
   recordOkxOpenInterest,
   recordOkxPrice,
   setOkxIndexPrice,
 } from '../store/okxRealtimeSeries'
+import { recordOkxBasis } from '../store/okxRealtimeBasis'
 import { recordOkxSpread } from '../store/okxRealtimeSpread'
 import { recordOkxLiquidations } from '../store/okxRealtimeLiquidation'
 import {
@@ -225,13 +228,28 @@ export const useOkxTickers = () => {
           Number(ticker.askPx),
           Number(ticker.ts),
         )
+        const idxPx = getOkxIndexPrice(indexInstIdOf(ticker.instId))
+        if (idxPx) {
+          recordOkxBasis(
+            ticker.instId,
+            Number(ticker.last),
+            idxPx,
+            Number(ticker.ts),
+          )
+        }
       } else if (res.arg.channel === OkxChannel.OPEN_INTEREST) {
         const { oi, ts } = res.data[0] as OkxOpenInterest
         setOkxOpenInterest(instId, oi)
         recordOkxOpenInterest(instId, Number(oi), Number(ts))
       } else if (res.arg.channel === OkxChannel.INDEX_TICKERS) {
-        const { idxPx } = res.data[0] as OkxIndexTicker
-        setOkxIndexPrice(instId, Number(idxPx))
+        const { idxPx, ts } = res.data[0] as OkxIndexTicker
+        const indexNum = Number(idxPx)
+        setOkxIndexPrice(instId, indexNum)
+        const swapInstId = `${instId}-SWAP`
+        const last = Number(getOkxLatestTicker(swapInstId)?.last)
+        if (last > 0) {
+          recordOkxBasis(swapInstId, last, indexNum, Number(ts) || Date.now())
+        }
       } else if (res.arg.channel === OkxChannel.FUNDING_RATE) {
         const { fundingRate, fundingTime } = res.data[0] as OkxFundingRate
         setFundingRef.current(
