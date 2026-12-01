@@ -125,7 +125,7 @@ describe('okxRealtimeTicker batch percent and reformatAllOkxTickers', () => {
         open: '200',
       })
 
-      await new Promise((resolve) => setTimeout(resolve, 180))
+      await new Promise((resolve) => setTimeout(resolve, 340))
 
       batchCalls = 0
       reformatAllOkxTickers(({ ticker }) => {

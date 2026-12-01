@@ -110,10 +110,6 @@ const ruleSx = {
   backgroundColor: 'surface.marker',
 } as const
 
-/** Entries do not stop dead at the edges; they arrive and leave. */
-const fade =
-  'linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)'
-
 function useRecentAlerts(): Alert[] {
   const enabled = useAlertStore((state) => state.tapeEnabled)
   const alerts = useAlertStore((state) => state.alerts)
@@ -187,8 +183,18 @@ export default function AlertTape() {
   const groupRef = useRef<HTMLDivElement>(null)
   /** Seconds for one pass, or zero for a row with nowhere to go. */
   const [duration, setDuration] = useState(0)
+  const [visible, setVisible] = useState(() => isDocumentVisible())
 
   const showing = alerts.length > 0
+  const alertMeasureKey = useMemo(
+    () => `${locale}:${alerts.map((alert) => alert.id).join(',')}`,
+    [alerts, locale],
+  )
+
+  useEffect(() => {
+    setVisible(isDocumentVisible())
+    return onVisibilityChange(setVisible)
+  }, [])
 
   // The strip is fixed over the bottom of the viewport, so the page underneath
   // has to stop short of it — and it is the strip's own coming and going that
@@ -208,8 +214,11 @@ export default function AlertTape() {
 
   // Measured rather than derived from the number of entries: two alerts can be
   // a third of the width of twelve, and a duration per entry would run a short
-  // tape at a crawl and a long one past reading speed.
+  // tape at a crawl and a long one past reading speed. Keyed on the visible
+  // alert IDs so 30s relative-time refreshes do not tear down and recreate the
+  // ResizeObserver when the same entries are still on screen.
   useLayoutEffect(() => {
+    if (!showing) return
     const viewport = viewportRef.current
     const group = groupRef.current
     if (!viewport || !group) return
@@ -218,7 +227,8 @@ export default function AlertTape() {
       const width = group.getBoundingClientRect().width
       // A row that already fits has nothing to reveal by moving, and moving it
       // anyway would drag text past a reader to no end.
-      setDuration(width > viewport.clientWidth ? width / SPEED : 0)
+      const next = width > viewport.clientWidth ? width / SPEED : 0
+      setDuration((prev) => (Math.abs(prev - next) < 0.05 ? prev : next))
     }
 
     measure()
@@ -226,7 +236,7 @@ export default function AlertTape() {
     observer.observe(viewport)
     observer.observe(group)
     return () => observer.disconnect()
-  }, [alerts])
+  }, [showing, alertMeasureKey])
 
   if (!showing) return null
 
@@ -377,20 +387,41 @@ export default function AlertTape() {
 
       <Box
         ref={viewportRef}
-        sx={{
+        sx={(theme) => ({
+          position: 'relative',
           flex: 1,
           minWidth: 0,
           overflow: 'hidden',
-          maskImage: fade,
-          WebkitMaskImage: fade,
+          // Static edge-fade overlays instead of `maskImage`/`WebkitMaskImage`:
+          // wrapping an infinitely scrolling child in a CSS mask forces WebKit
+          // to allocate and continuously re-composite an offscreen GPU mask
+          // layer at 60-120fps.
+          '&::before, &::after': {
+            content: '""',
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            width: 12,
+            zIndex: 1,
+            pointerEvents: 'none',
+          },
+          '&::before': {
+            left: 0,
+            background: `linear-gradient(to right, ${theme.vars.palette.background.paper}, transparent)`,
+          },
+          '&::after': {
+            right: 0,
+            background: `linear-gradient(to left, ${theme.vars.palette.background.paper}, transparent)`,
+          },
           // Nothing moves, so nothing is out of reach on a timer; the row
           // becomes one you push along yourself.
           '@media (prefers-reduced-motion: reduce)': {
             overflowX: 'auto',
-            maskImage: 'none',
-            WebkitMaskImage: 'none',
+            '&::before, &::after': {
+              display: 'none',
+            },
           },
-        }}
+        })}
       >
         <Box
           data-tape-track
@@ -409,6 +440,7 @@ export default function AlertTape() {
             animation: duration
               ? `${scroll} var(--tape-duration) linear infinite`
               : 'none',
+            animationPlayState: visible ? 'running' : 'paused',
             '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
           }}
         >

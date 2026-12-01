@@ -16,6 +16,17 @@ import AlertBell from './AlertBell'
 import ColorSchemeToggle from './ColorSchemeToggle'
 import LanguageToggle from './LanguageToggle'
 
+const clockSx = [
+  {
+    fontSize: 13,
+    color: 'text.secondary',
+    // A phone already prints the time an inch above this one, and
+    // the row needs the width more than it needs to repeat it.
+    display: { xs: 'none', sm: 'block' },
+  },
+  ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
+]
+
 /**
  * Isolated so the one-second tick never re-renders the whole TopBar (including
  * NavMenu, FeedStatus, and AlertBell's 50-entry drawer), and paused while the
@@ -52,22 +63,7 @@ const TopBarClock = memo(function TopBarClock() {
     }
   }, [])
 
-  return (
-    <Typography
-      sx={[
-        {
-          fontSize: 13,
-          color: 'text.secondary',
-          // A phone already prints the time an inch above this one, and
-          // the row needs the width more than it needs to repeat it.
-          display: { xs: 'none', sm: 'block' },
-        },
-        ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
-      ]}
-    >
-      {time}
-    </Typography>
-  )
+  return <Typography sx={clockSx}>{time}</Typography>
 })
 
 export default function TopBar() {

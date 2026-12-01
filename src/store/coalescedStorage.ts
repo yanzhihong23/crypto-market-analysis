@@ -27,12 +27,12 @@ import type { PersistStorage, StorageValue } from 'zustand/middleware'
 import { isDocumentVisible, onVisibilityChange } from './uiFrameScheduler'
 
 /**
- * How long a write may sit unsaved. The ceiling on what a crash costs, and
- * everything in these stores is either refetched on mount or a preference the
- * same hand is about to set again — so seconds are affordable where the write
- * rate is not.
+ * How long a write may sit unsaved. `pagehide` and visibility-loss flush
+ * synchronously, and everything in these stores is either refetched on mount or
+ * a preference the same hand is about to set again — so spacing foreground
+ * `localStorage` IPC writes to 15s cuts synchronous Safari storage churn by 5x.
  */
-const WRITE_INTERVAL_MS = 3000
+const WRITE_INTERVAL_MS = 15_000
 /**
  * Hidden/occluded tabs already flush synchronously on visibility loss and
  * `pagehide`, so light background alert polls do not need to serialise the

@@ -243,6 +243,63 @@ describe('background tab visibility gating and memory hygiene', () => {
     }
   })
 
+  it('skips UI ticker notifications when heartbeat ticks leave displayed fields unchanged', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+    const env = installVisibilityAndRafMock(false)
+    const instId = 'MEM-NOOP-TICK-SWAP'
+    removeOkxTicker(instId)
+
+    let uiNotifications = 0
+    const format = ({ ticker }: { ticker: OkxTicker }): OkxTickerFormatted => ({
+      ...getEmptyTicker(ticker.instId),
+      ...ticker,
+      percent: '0.00',
+      dif: '0',
+      vol: '',
+      color: 'market.down',
+      open: '100',
+    })
+
+    const unsub = subscribeOkxTicker(instId, () => uiNotifications++)
+
+    try {
+      ingestOkxRawTicker(
+        instId,
+        makeRawTicker(instId, '100', '1700000000001'),
+        format,
+      )
+      t.mock.timers.tick(350)
+      env.flushFrames()
+      assert.equal(uiNotifications, 1)
+
+      // Heartbeat tick with identical displayed fields (only `ts` moved) must not wake UI.
+      ingestOkxRawTicker(
+        instId,
+        makeRawTicker(instId, '100', '1700000000999'),
+        format,
+      )
+      t.mock.timers.tick(350)
+      env.flushFrames()
+      assert.equal(uiNotifications, 1)
+
+      // A real price move notifies the UI normally.
+      ingestOkxRawTicker(
+        instId,
+        makeRawTicker(instId, '101', '1700000001500'),
+        format,
+      )
+      t.mock.timers.tick(350)
+      env.flushFrames()
+      assert.equal(uiNotifications, 2)
+      assert.equal(getOkxTickerSnapshot(instId)?.last, '101')
+    } finally {
+      unsub()
+      removeOkxTicker(instId)
+      env.restore()
+      t.mock.timers.reset()
+    }
+  })
+
   it('holds OI, index, series, basis, and spread UI listeners silent while hidden', () => {
     const env = installVisibilityAndRafMock(true)
     const instId = 'MEM-STREAM-SWAP'

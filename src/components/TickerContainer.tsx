@@ -48,6 +48,7 @@ const subscribeFinePointer = (listener: (fine: boolean) => void) => {
 function TickerContainer({
   up,
   changePercent = 0,
+  strong: strongProp,
   minWidth = 236,
   width,
   pending = false,
@@ -66,6 +67,8 @@ function TickerContainer({
   /** Only decides whether this is a strong mover; the size of the move is
    * drawn on the range track, between the open and the live price. */
   changePercent?: number
+  /** Pre-computed strong-mover flag so hot cards do not churn props per tick. */
+  strong?: boolean
   minWidth?: number
   width?: number
   /** No data yet, so the card claims no direction. */
@@ -85,7 +88,8 @@ function TickerContainer({
   children: React.ReactNode
   sx?: SxProps
 }) {
-  const strong = !pending && Math.abs(changePercent) >= STRONG_MOVE_PERCENT
+  const strong =
+    !pending && (strongProp ?? Math.abs(changePercent) >= STRONG_MOVE_PERCENT)
   // The tinted edge a mover earns, and the one every card shows on hover.
   const edgeColor = useCallback(
     (theme: Theme) =>

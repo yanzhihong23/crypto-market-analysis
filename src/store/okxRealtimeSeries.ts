@@ -125,11 +125,11 @@ const notifyKey = (registry: Map<string, Set<Listener>>, key: string) => {
 
 /**
  * The whole-board listener is the alert pass, which walks every symbol each time
- * it runs. Firing it once per instrument per sample would run it several times a
- * second on a busy watchlist to answer a question none of whose inputs moved
- * more than once in that time.
+ * it runs. Five-minute series sample at most once every 10 seconds per symbol,
+ * so coalescing whole-board notifications to 4 seconds keeps alerts responsive
+ * without running a full-board scan every second on a 40-symbol watchlist.
  */
-const ANY_FLUSH_MS = 1000
+const ANY_FLUSH_MS = 4000
 let anyFlushTimer: ReturnType<typeof setTimeout> | undefined
 
 const scheduleAnyNotify = () => {

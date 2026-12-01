@@ -19,6 +19,49 @@ function priceFontSize(last: string, compact: boolean) {
   return 22
 }
 
+const rowSx = {
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+  gap: 1,
+  flexWrap: 'nowrap',
+} as const
+
+const priceBaseSx = {
+  fontWeight: 600,
+  lineHeight: 1.15,
+  ...numericFont,
+  whiteSpace: 'nowrap',
+} as const
+
+const PRICE_SX = {
+  up: {
+    19: { ...priceBaseSx, fontSize: 19, color: 'market.up' },
+    22: { ...priceBaseSx, fontSize: 22, color: 'market.up' },
+    26: { ...priceBaseSx, fontSize: 26, color: 'market.up' },
+    32: { ...priceBaseSx, fontSize: 32, color: 'market.up' },
+  },
+  down: {
+    19: { ...priceBaseSx, fontSize: 19, color: 'market.down' },
+    22: { ...priceBaseSx, fontSize: 22, color: 'market.down' },
+    26: { ...priceBaseSx, fontSize: 26, color: 'market.down' },
+    32: { ...priceBaseSx, fontSize: 32, color: 'market.down' },
+  },
+} as const
+
+const sizeDefaultSx = {
+  fontSize: 13,
+  color: 'text.secondary',
+  ...numericFont,
+  whiteSpace: 'nowrap',
+} as const
+
+const sizeCompactSx = {
+  fontSize: 12,
+  color: 'text.secondary',
+  ...numericFont,
+  whiteSpace: 'nowrap',
+} as const
+
 function LastPrice({
   last,
   lastSz,
@@ -37,36 +80,12 @@ function LastPrice({
   up?: boolean
   compact?: boolean
 }) {
+  const size = priceFontSize(last, compact)
+
   return (
-    <Stack
-      direction="row"
-      sx={{
-        alignItems: 'baseline',
-        justifyContent: 'space-between',
-        gap: 1,
-        flexWrap: 'nowrap',
-      }}
-    >
-      <Typography
-        sx={{
-          fontSize: priceFontSize(last, compact),
-          fontWeight: 600,
-          lineHeight: 1.15,
-          color: up ? 'market.up' : 'market.down',
-          ...numericFont,
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {last}
-      </Typography>
-      <Typography
-        sx={{
-          fontSize: compact ? 12 : 13,
-          color: 'text.secondary',
-          ...numericFont,
-          whiteSpace: 'nowrap',
-        }}
-      >
+    <Stack direction="row" sx={rowSx}>
+      <Typography sx={PRICE_SX[up ? 'up' : 'down'][size]}>{last}</Typography>
+      <Typography sx={compact ? sizeCompactSx : sizeDefaultSx}>
         {lastSz}
       </Typography>
     </Stack>

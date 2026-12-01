@@ -239,11 +239,28 @@ const schedulePercentUpdate = (instId: string, value: number) => {
 /**
  * How long a price may sit unpublished.
  *
- * Seven a second is still live to look at, and it is a ceiling rather than a
- * rate: a storm on a watchlist of forty costs exactly what a quiet market on a
- * watchlist of three does.
+ * Roughly three frames a second matches the Binance board (`350ms`) and keeps
+ * live prints crisp while halving foreground React, Emotion, and WebKit style
+ * churn across long-running Safari sessions.
  */
-const TICKER_FLUSH_MS = 150
+const TICKER_FLUSH_MS = 300
+
+const sameDisplayedTicker = (
+  a: OkxTickerFormatted | undefined,
+  b: OkxTickerFormatted,
+): boolean =>
+  Boolean(
+    a &&
+    a.last === b.last &&
+    a.lastSz === b.lastSz &&
+    a.open === b.open &&
+    a.high24h === b.high24h &&
+    a.low24h === b.low24h &&
+    a.percent === b.percent &&
+    a.dif === b.dif &&
+    a.color === b.color &&
+    a.isUp === b.isUp,
+  )
 
 /** Newest raw arrival per instrument, formatted lazily on a visible frame. */
 const pendingRawTickers = new Map<string, PendingRawTicker>()
@@ -265,8 +282,10 @@ const flushTickers = () => {
   for (const [instId, { raw, isUp, format }] of rawBatch) {
     const formatted = format({ ticker: raw })
     formatted.isUp = isUp
-    tickers.set(instId, formatted)
-    notify(tickerListeners, instId)
+    if (!sameDisplayedTicker(tickers.get(instId), formatted)) {
+      tickers.set(instId, formatted)
+      notify(tickerListeners, instId)
+    }
     const pct = Number(formatted.percent)
     if (Number.isFinite(pct)) {
       schedulePercentUpdate(instId, pct)
@@ -274,8 +293,10 @@ const flushTickers = () => {
   }
 
   for (const [instId, ticker] of formattedBatch) {
-    tickers.set(instId, ticker)
-    notify(tickerListeners, instId)
+    if (!sameDisplayedTicker(tickers.get(instId), ticker)) {
+      tickers.set(instId, ticker)
+      notify(tickerListeners, instId)
+    }
   }
 }
 

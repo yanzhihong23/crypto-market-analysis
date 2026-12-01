@@ -226,6 +226,64 @@ const CardActions = memo(function CardActions({
 })
 
 const COMPACT_CARD_SX = { px: 2, py: 1.5, gap: 1 } as const
+const STRONG_MOVE_PERCENT = 5
+const cardHeaderSx = {
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 1,
+  zIndex: 2,
+} as const
+const cardIdentitySx = { alignItems: 'center', gap: 0.75, minWidth: 0 } as const
+const pinIconSx = { fontSize: 14, color: 'primary.main' } as const
+const alertIconSx = {
+  fontSize: 14,
+  color: 'signal.main',
+  flexShrink: 0,
+} as const
+const changeColSx = { alignItems: 'end', flexShrink: 0 } as const
+const chartSlotSx = { position: 'relative' } as const
+const PERCENT_SX = {
+  defaultUp: {
+    fontSize: 20,
+    fontWeight: 600,
+    color: 'market.up',
+    ...numericFont,
+  },
+  defaultDown: {
+    fontSize: 20,
+    fontWeight: 600,
+    color: 'market.down',
+    ...numericFont,
+  },
+  compactUp: {
+    fontSize: 18,
+    fontWeight: 600,
+    lineHeight: 1.2,
+    color: 'market.up',
+    ...numericFont,
+  },
+  compactDown: {
+    fontSize: 18,
+    fontWeight: 600,
+    lineHeight: 1.2,
+    color: 'market.down',
+    ...numericFont,
+  },
+} as const
+const DIFF_SX = {
+  up: {
+    fontSize: 12,
+    color: 'market.up',
+    lineHeight: 1.2,
+    ...numericFont,
+  },
+  down: {
+    fontSize: 12,
+    color: 'market.down',
+    lineHeight: 1.2,
+    ...numericFont,
+  },
+} as const
 
 function OkxTickerCard({ instId }: { instId: string }) {
   // Single ticker + signal pass per card (reusing `useOkxSignals`'s live ticker
@@ -248,8 +306,42 @@ function OkxTickerCard({ instId }: { instId: string }) {
   // The placeholder ticker carries empty strings until the first message for
   // this instrument arrives, which may never happen for a delisted symbol.
   const ready = t.last !== ''
-  const up = useMemo(() => +t.percent > 0, [t.percent])
-  const changePercent = useMemo(() => +(+t.percent).toFixed(2), [t.percent])
+  const up = +t.percent > 0
+  const strong = Math.abs(+t.percent) >= STRONG_MOVE_PERCENT
+  const isUpColor = t.color === 'market.up'
+  const percentSx = compact
+    ? isUpColor
+      ? PERCENT_SX.compactUp
+      : PERCENT_SX.compactDown
+    : isUpColor
+      ? PERCENT_SX.defaultUp
+      : PERCENT_SX.defaultDown
+  const diffSx = isUpColor ? DIFF_SX.up : DIFF_SX.down
+
+  const priceAlertTooltip = useMemo(
+    () =>
+      priceRules.length
+        ? priceRules
+            .map((rule) =>
+              [
+                messages.priceAlert.ruleShort(
+                  rule.direction === 'above',
+                  formatNumber(rule.price, 8),
+                ),
+                rule.note,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            )
+            .join(' / ')
+        : '',
+    [messages, priceRules],
+  )
+
+  const monthLabel = useMemo(
+    () => backdrop.readings.map((reading) => reading.detail).join(' · '),
+    [backdrop.readings],
+  )
 
   const handleRemove = useCallback(() => {
     const indexId = indexInstIdOf(instId)
@@ -291,76 +383,31 @@ function OkxTickerCard({ instId }: { instId: string }) {
   return (
     <TickerContainer
       up={up}
-      changePercent={changePercent}
+      strong={strong}
       minWidth={compact ? 200 : 236}
       flagged={flagged}
       tapActions
       onDoubleClick={handleTogglePin}
       sx={compact ? COMPACT_CARD_SX : undefined}
     >
-      <Stack
-        direction="row"
-        sx={{
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 1,
-          zIndex: 2,
-        }}
-      >
-        <Stack
-          direction="row"
-          sx={{ alignItems: 'center', gap: 0.75, minWidth: 0 }}
-        >
+      <Stack direction="row" sx={cardHeaderSx}>
+        <Stack direction="row" sx={cardIdentitySx}>
           <OkxLogoSymbol instId={instId} />
-          {pinned && <StarIcon sx={{ fontSize: 14, color: 'primary.main' }} />}
+          {pinned && <StarIcon sx={pinIconSx} />}
           {hasPriceAlerts && (
-            <Tooltip
-              title={priceRules
-                .map((rule) =>
-                  [
-                    messages.priceAlert.ruleShort(
-                      rule.direction === 'above',
-                      formatNumber(rule.price, 8),
-                    ),
-                    rule.note,
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                )
-                .join(' / ')}
-              arrow
-            >
-              <NotificationsActiveOutlinedIcon
-                sx={{ fontSize: 14, color: 'signal.main', flexShrink: 0 }}
-              />
+            <Tooltip title={priceAlertTooltip} arrow>
+              <NotificationsActiveOutlinedIcon sx={alertIconSx} />
             </Tooltip>
           )}
         </Stack>
 
         {/* Both readings of the same 24h change, so they sit together. */}
-        <Stack sx={{ alignItems: 'end', flexShrink: 0 }}>
-          <Typography
-            sx={{
-              fontSize: compact ? 18 : 20,
-              fontWeight: 600,
-              lineHeight: compact ? 1.2 : undefined,
-              color: t.color,
-              ...numericFont,
-            }}
-          >
-            {+t.percent > 0 ? '+' : ''}
+        <Stack sx={changeColSx}>
+          <Typography sx={percentSx}>
+            {up ? '+' : ''}
             {t.percent}%
           </Typography>
-          <Typography
-            sx={{
-              fontSize: 12,
-              color: t.color,
-              lineHeight: 1.2,
-              ...numericFont,
-            }}
-          >
-            {t.dif}
-          </Typography>
+          <Typography sx={diffSx}>{t.dif}</Typography>
         </Stack>
       </Stack>
 
@@ -391,14 +438,12 @@ function OkxTickerCard({ instId }: { instId: string }) {
             open={t.open}
             up={up}
             monthPosition={backdrop.rangePosition}
-            monthLabel={backdrop.readings
-              .map((reading) => reading.detail)
-              .join(' · ')}
+            monthLabel={monthLabel}
           />
 
           {/* The action bar is positioned against the chart, so the chart owns
               the containing block rather than the card. */}
-          <Box sx={{ position: 'relative' }}>
+          <Box sx={chartSlotSx}>
             <OkxKlineChart instId={instId} />
 
             <SignalPulse signals={signals} />

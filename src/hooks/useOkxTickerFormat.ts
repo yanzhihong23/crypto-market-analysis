@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { OkxTicker, OkxTickerFormatted } from '../types/okx'
-import { compactNumberFormatter, formatNumber } from '../utils'
+import { formatNumber } from '../utils'
 
 /**
  * Built once rather than per message: this runs on every ticker the feed
@@ -31,7 +31,6 @@ export default function useOkxTickerFormat() {
       const open = Number(ticker[openTime])
       const change = +ticker.last - open
       const percent = ((change / open) * 100).toFixed(2)
-      const vol = compactNumberFormatter(+ticker.volCcy24h * +ticker.last)
       let dif = difFormatter.format(change)
       if (change > 0) dif = '+' + dif
 
@@ -41,7 +40,9 @@ export default function useOkxTickerFormat() {
       return {
         dif,
         percent,
-        vol,
+        // Cards read session quote volume from `OkxMarketMetrics`; skip
+        // formatting the unused 24h `vol` string on every live ticker tick.
+        vol: '',
         color,
         ...ticker,
         open: ticker[openTime],

@@ -1,10 +1,104 @@
-import { Box, Stack, Tooltip, Typography } from '@mui/material'
-import { memo, useCallback, type CSSProperties } from 'react'
+import { Box, Stack, Tooltip, Typography, type Theme } from '@mui/material'
+import { memo, useCallback, useMemo, type CSSProperties } from 'react'
 
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
 const MARKER_WIDTH = 3
+/** Quantize track positions to 0.25% (~0.5px on a 220px card) so sub-pixel price jitter skips DOM style writes. */
+const POSITION_STEPS = 400
+
+const quantizeRatio = (ratio: number | null): number | null =>
+  ratio === null ? null : Math.round(ratio * POSITION_STEPS) / POSITION_STEPS
+
+const rootSx = { gap: 0.75 } as const
+const labelsRowSx = {
+  alignItems: 'baseline',
+  justifyContent: 'space-between',
+} as const
+const boundLabelSx = [
+  { fontSize: 12, color: 'text.secondary' },
+  ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
+]
+const dayTrackSx = {
+  position: 'relative',
+  height: 3,
+  borderRadius: 1.5,
+  backgroundColor: 'surface.subtle',
+} as const
+const changeBarBaseSx = {
+  position: 'absolute',
+  top: 0,
+  left: 'var(--change-left)',
+  width: 'var(--change-width)',
+  height: '100%',
+  borderRadius: 'inherit',
+} as const
+const changeBarUpSx = {
+  ...changeBarBaseSx,
+  backgroundColor: 'market.up',
+} as const
+const changeBarDownSx = {
+  ...changeBarBaseSx,
+  backgroundColor: 'market.down',
+} as const
+const referenceMarkerSx = (theme: Theme) => ({
+  position: 'absolute',
+  top: -1,
+  left: 'var(--marker-left)',
+  width: MARKER_WIDTH,
+  height: 5,
+  borderRadius: 1,
+  backgroundColor: 'surface.marker',
+  // The same ring the live marker carries, for the same reason it needs one
+  // more than it used to: this mark spends most of its life inside the
+  // coloured run now, and a neutral grey on a saturated up/down fill was the
+  // one thing on the track you had to hunt for. Against the ring it reads as a
+  // notch cut into the run, which is also what it means — the traded average
+  // splits the session's travel in two.
+  boxShadow: `0 0 0 1.5px ${theme.vars.palette.background.paper}`,
+})
+const liveMarkerUpSx = (theme: Theme) => ({
+  position: 'absolute',
+  top: -2,
+  left: 'var(--marker-left)',
+  width: MARKER_WIDTH,
+  height: 7,
+  borderRadius: 1,
+  backgroundColor: 'market.up',
+  // Separates the marker from the track behind it at this size.
+  boxShadow: `0 0 0 1.5px ${theme.vars.palette.background.paper}`,
+})
+const liveMarkerDownSx = (theme: Theme) => ({
+  position: 'absolute',
+  top: -2,
+  left: 'var(--marker-left)',
+  width: MARKER_WIDTH,
+  height: 7,
+  borderRadius: 1,
+  backgroundColor: 'market.down',
+  boxShadow: `0 0 0 1.5px ${theme.vars.palette.background.paper}`,
+})
+const monthTrackSx = {
+  position: 'relative',
+  height: 2,
+  mt: -0.25,
+  borderRadius: 1,
+  // The same surface as the track above, not a fainter one. Held back by being
+  // thinner and by carrying no colour; dimming it as well left the marker
+  // looking like a stray dot rather than a position on something, which is the
+  // one thing it has to be.
+  backgroundColor: 'surface.subtle',
+} as const
+const monthMarkerSx = {
+  position: 'absolute',
+  top: -1,
+  left: 'var(--marker-left)',
+  width: MARKER_WIDTH,
+  height: 4,
+  borderRadius: 1,
+  backgroundColor: 'surface.marker',
+} as const
 
 /**
  * The 24h range used to be plain text, which left the reader to work out where
@@ -71,140 +165,92 @@ function PriceRange({
     [low, high],
   )
 
-  const position = positionOf(last)
-  const referencePosition = positionOf(reference)
-  const openPosition = positionOf(open)
+  const position = quantizeRatio(positionOf(last))
+  const referencePosition = quantizeRatio(positionOf(reference))
+  const openPosition = quantizeRatio(positionOf(open))
+  const clampedMonthPosition =
+    monthPosition !== null && monthPosition !== undefined
+      ? quantizeRatio(Math.min(Math.max(monthPosition, 0), 1))
+      : null
 
   // Nudged back by its own width at the far end so a marker stays inside the
   // track when the price is sitting on the high.
   //
   // This rides in on a custom property set through the plain `style` attribute
-  // rather than through `sx`: the price changes on every ticker message, and
-  // emotion mints a class per distinct value, so an `sx` offset would grow the
-  // document a stylesheet at a time for as long as the board stays open.
-  const offset = (ratio: number) =>
-    ({
-      '--marker-left': `calc(${ratio * 100}% - ${ratio * MARKER_WIDTH}px)`,
-    }) as CSSProperties
+  // rather than through `sx` (so emotion never mints new stylesheet rules) and
+  // without CSS `transition` on `left`/`width`: retargeting 300ms layout
+  // transitions on every live tick never let them finish and forced continuous
+  // WebKit style/layout/CSSTransition churn across the entire board.
+  const positionStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      position === null
+        ? undefined
+        : ({
+            '--marker-left': `calc(${position * 100}% - ${position * MARKER_WIDTH}px)`,
+          } as CSSProperties),
+    [position],
+  )
+
+  const referenceStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      referencePosition === null
+        ? undefined
+        : ({
+            '--marker-left': `calc(${referencePosition * 100}% - ${referencePosition * MARKER_WIDTH}px)`,
+          } as CSSProperties),
+    [referencePosition],
+  )
+
+  const monthStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      clampedMonthPosition === null
+        ? undefined
+        : ({
+            '--marker-left': `calc(${clampedMonthPosition * 100}% - ${clampedMonthPosition * MARKER_WIDTH}px)`,
+          } as CSSProperties),
+    [clampedMonthPosition],
+  )
 
   // The run between the open and the live price, in the same coordinates as the
   // markers so its far end lands under the one it reaches. A flat session
   // leaves it one marker wide rather than nothing, which is the honest reading:
   // the price is where it opened.
-  const changeOffset = (from: number, to: number) => {
-    const start = Math.min(from, to)
-    const span = Math.abs(to - from)
+  const changeStyle = useMemo<CSSProperties | undefined>(() => {
+    if (openPosition === null || position === null) return undefined
+    const start = Math.min(openPosition, position)
+    const span = Math.abs(position - openPosition)
     return {
       '--change-left': `calc(${start * 100}% - ${start * MARKER_WIDTH}px)`,
       '--change-width': `calc(${span * 100}% - ${
         span * MARKER_WIDTH - MARKER_WIDTH
       }px)`,
     } as CSSProperties
-  }
+  }, [openPosition, position])
 
   return (
-    <Stack
-      sx={{
-        gap: 0.75,
-      }}
-    >
-      <Stack
-        direction="row"
-        sx={{
-          alignItems: 'baseline',
-          justifyContent: 'space-between',
-        }}
-      >
-        <Typography
-          sx={[
-            {
-              fontSize: 12,
-              color: 'text.secondary',
-            },
-            ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
-          ]}
-        >
-          {low}
-        </Typography>
-        <Typography
-          sx={[
-            {
-              fontSize: 12,
-              color: 'text.secondary',
-            },
-            ...(Array.isArray(numericFont) ? numericFont : [numericFont]),
-          ]}
-        >
-          {high}
-        </Typography>
+    <Stack sx={rootSx}>
+      <Stack direction="row" sx={labelsRowSx}>
+        <Typography sx={boundLabelSx}>{low}</Typography>
+        <Typography sx={boundLabelSx}>{high}</Typography>
       </Stack>
-      <Box
-        role="presentation"
-        sx={{
-          position: 'relative',
-          height: 3,
-          borderRadius: 1.5,
-          backgroundColor: 'surface.subtle',
-        }}
-      >
-        {openPosition !== null && position !== null && (
+      <Box role="presentation" sx={dayTrackSx}>
+        {changeStyle && (
           <Tooltip title={t.priceRange.open(open!)} arrow>
             <Box
-              style={changeOffset(openPosition, position)}
-              sx={{
-                position: 'absolute',
-                top: 0,
-                left: 'var(--change-left)',
-                width: 'var(--change-width)',
-                height: '100%',
-                borderRadius: 'inherit',
-                backgroundColor: up ? 'market.up' : 'market.down',
-                transition: 'left 0.3s ease-out, width 0.3s ease-out',
-              }}
+              style={changeStyle}
+              sx={up ? changeBarUpSx : changeBarDownSx}
             />
           </Tooltip>
         )}
-        {referencePosition !== null && (
+        {referenceStyle && (
           <Tooltip title={t.priceRange.weightedAverage(reference!)} arrow>
-            <Box
-              style={offset(referencePosition)}
-              sx={{
-                position: 'absolute',
-                top: -1,
-                left: 'var(--marker-left)',
-                width: MARKER_WIDTH,
-                height: 5,
-                borderRadius: 1,
-                backgroundColor: 'surface.marker',
-                // The same ring the live marker carries, for the same reason it
-                // needs one more than it used to: this mark spends most of its
-                // life inside the coloured run now, and a neutral grey on a
-                // saturated up/down fill was the one thing on the track you had
-                // to hunt for. Against the ring it reads as a notch cut into
-                // the run, which is also what it means — the traded average
-                // splits the session's travel in two.
-                boxShadow: (theme) =>
-                  `0 0 0 1.5px ${theme.vars.palette.background.paper}`,
-              }}
-            />
+            <Box style={referenceStyle} sx={referenceMarkerSx} />
           </Tooltip>
         )}
-        {position !== null && (
+        {positionStyle && (
           <Box
-            style={offset(position)}
-            sx={{
-              position: 'absolute',
-              top: -2,
-              left: 'var(--marker-left)',
-              width: MARKER_WIDTH,
-              height: 7,
-              borderRadius: 1,
-              backgroundColor: up ? 'market.up' : 'market.down',
-              // Separates the marker from the track behind it at this size.
-              boxShadow: (theme) =>
-                `0 0 0 1.5px ${theme.vars.palette.background.paper}`,
-              transition: 'left 0.3s ease-out',
-            }}
+            style={positionStyle}
+            sx={up ? liveMarkerUpSx : liveMarkerDownSx}
           />
         )}
       </Box>
@@ -214,38 +260,14 @@ function PriceRange({
           narrow would be read as a second price rather than as a horizon. What
           it is for is the shape — a marker pinned to one end of this while the
           one above it wanders says the day is happening somewhere that matters. */}
-      {monthPosition !== null && monthPosition !== undefined && (
+      {monthStyle && (
         <Tooltip
           title={monthLabel ?? ''}
           arrow
           disableHoverListener={!monthLabel}
         >
-          <Box
-            role="presentation"
-            sx={{
-              position: 'relative',
-              height: 2,
-              mt: -0.25,
-              borderRadius: 1,
-              // The same surface as the track above, not a fainter one. Held
-              // back by being thinner and by carrying no colour; dimming it as
-              // well left the marker looking like a stray dot rather than a
-              // position on something, which is the one thing it has to be.
-              backgroundColor: 'surface.subtle',
-            }}
-          >
-            <Box
-              style={offset(Math.min(Math.max(monthPosition, 0), 1))}
-              sx={{
-                position: 'absolute',
-                top: -1,
-                left: 'var(--marker-left)',
-                width: MARKER_WIDTH,
-                height: 4,
-                borderRadius: 1,
-                backgroundColor: 'surface.marker',
-              }}
-            />
+          <Box role="presentation" sx={monthTrackSx}>
+            <Box style={monthStyle} sx={monthMarkerSx} />
           </Box>
         </Tooltip>
       )}
