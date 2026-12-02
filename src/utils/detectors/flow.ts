@@ -21,8 +21,12 @@ import { SURGE_MULTIPLE, formatPercent } from './shared'
 const FORMING_RAW_SURGE_MULTIPLE = 2.2
 /** Minimum taker signed share (~57/43 split) before flow imbalance fires. */
 const MIN_TAKER_IMBALANCE = 0.15
-/** Minimum share of open interest liquidated within five minutes (%). */
-const MIN_LIQUIDATED_SHARE = 0.05
+/**
+ * Minimum share of open interest liquidated within five minutes (%).
+ * Raised from 0.05% to 0.12% to filter thin-OI perpetuals (equity/metal perps)
+ * that otherwise dominate liquidation alerts on tiny absolute liquidations.
+ */
+const MIN_LIQUIDATED_SHARE = 0.12
 /** Minimum 5m price move before OI spike claims a directional lean. */
 const MIN_OI_DIRECTION_PRICE_PERCENT = 0.15
 

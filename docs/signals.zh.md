@@ -31,8 +31,8 @@ English version: [signals.md](signals.md) · 返回 [README](../README.md)。
 - **positioning 允许在自己内部数两次**，因为「大家持有什么」和「为持有它付出什么」是两种不同的测量，而且经常互相矛盾，所以它们达成一致本身就是事件。但这两条必须来自**两个不同的来源**，而不只是两个不同的 detector：`ratio` 和 `divergence` 共用散户这条腿，`funding` 和 `funding-shift` 是同一条序列被问了两个问题，所以这两对都不能单独亮圈。
 - **`compression` 永远不计入门槛。** 盘整按定义就是「这张卡上没别的事发生」，让它计数等于给板子上最安静的十分之一永久加圈。它被排除在计数之外，但保留在 reasons 里 —— 于是盘整被打破时，是那次行情点亮卡片，而它前面盘了两小时这件事跟在下面。
 - **`spread` + `volatility` 单独配对不亮圈。** 波动放大时做市商天然拉宽报价，仅凭这两条跨家族触发属于机制反射，需要至少第三条信号确认才亮圈。
-- **优先级排序、剧本标题与分级（`standard` / `high`）**：同家族内先按结构权重（如 `liquidation`、`range-break` 优先于常规 σ 偏离）再按偏离度排序；根据信号方向与组合识别典型剧本（强平高潮警惕反抽、放量突破确认、受阻吸收反转、顺势资金推动等）；当三类家族共振、出现强平、大周期放量突破、盘整放量突破，或结构型底图（`daily-coil` / `range-position`）叠加 `price + flow` 共振时标记为 `high` 重点级别（`oi-percentile` 与 `funding-carry` 不单独抬升常规 2 家族告警）。
-- **告警升级穿透冷却与后续表现跟踪**：30 分钟单品种冷却期内**最多允许穿透 1 次**——新发强平或 7/30 日突破需间隔 ≥ 2 分钟；常规升级（`standard` → `high`、2→3 家族共振，或具备明确价格/强平信号的方向反转）需间隔 ≥ 10 分钟，防止单波脉冲连续刷屏。历史告警自动跟踪触发后 5m / 15m / 1h / 4h 涨跌幅与 MFE/MAE。
+- **优先级排序、剧本标题与分级（`standard` / `high`）**：同家族内先按结构权重（如 `liquidation`、`range-break` 优先于常规 σ 偏离）再按偏离度排序；根据信号方向与组合识别典型剧本——当强平伴随 7/30 日 `range-break` 时归类为顺势的 `confirmed-breakout`，其余非破位强平归类为 `squeeze-cascade`（标题保留被强平一侧并提示反抽/回落，方向标记翻转至均值回归/反抽方向）；仅在具备明确统计优势的组合下标记为 `high` 重点级别：`confirmed-breakout`、`squeeze-cascade`、盘整放量突破（`compression + momentum + flow`），或 `daily-coil` 底图叠加 `price + flow` 共振（常规 3 家族共振、`range-position`、`oi-percentile` 与 `funding-carry` 不再自动抬升 `high`）。
+- **严格 30 分钟冷却与后续表现跟踪**：30 分钟单品种冷却期内**仅允许新发 `range-break` 穿透 1 次**（且需间隔 ≥ 2 分钟防抖）；常规分级升级、家族扩展、方向切换与盘中连续强平均严格等待冷却结束，避免追在脉冲末端。历史告警自动跟踪触发后 5m / 15m / 1h / 4h 涨跌幅与 MFE/MAE。
 
 ## 各条读数
 
@@ -59,7 +59,7 @@ English version: [signals.md](signals.md) · 返回 [README](../README.md)。
 | `volume`        | 该 bar 成交额高于常态 ≥3σ（`log1p`）**且** ≥均值的 1.5×（前 20% 原始量直触需 ≥2.2×） | 滚动 25 小时的 15m K 线；未收前 20% 达 2.2× 立即触发，走完 ≥20% 按比例外推 |
 | `taker`         | 主动成交的买卖分布偏离自身历史 ≥3σ **且** 至少 57/43                                 | `taker-volume-contract`，100 根 5m bar，每 5 分钟轮询                      |
 | `open-interest` | 5 分钟持仓量变化 ≥3σ **且** ≥0.15%（方向判定需 5m 价格变动 ≥0.15%）                  | `open-interest` 推送，5 分钟缓冲（冷启动用 5m 历史预热）                   |
-| `liquidation`   | 5 分钟内被交易所强平的仓位 ≥持仓量的 0.05% —— _固定带_                               | `liquidation-orders` 推送，5 分钟缓冲                                      |
+| `liquidation`   | 5 分钟内被交易所强平的仓位 ≥持仓量的 0.12% —— _固定带_                               | `liquidation-orders` 推送，5 分钟缓冲                                      |
 
 `volume` 说的是换手了多少，`taker` 说的是谁在越过价差促成它。在 `taker` 出现之前，方向是从「价格接下来怎么走」反推的 —— 那是问题本身，不是答案。
 

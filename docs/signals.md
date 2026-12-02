@@ -66,18 +66,22 @@ Two exceptions and one coupling guard:
 - **`spread` + `volatility` alone never rings.** Market makers mechanically
   widen quotes when candle range jumps, so that pair requires a third confirming
   signal.
-- **Priority ranking, regime headlines, tiering & escalation cooldown.**
+- **Priority ranking, regime headlines, tiering & strict cooldown.**
   Structural readings (`liquidation`, `range-break`) rank ahead of routine sigma
-  deviations; directional combinations classify into regimes (liquidation climax
-  with snapback warning, confirmed breakout, absorption reversal, trend thrust,
-  crowded squeeze); 3-family convergence, liquidations, major flow-confirmed
-  breakouts, or structural backdrop confluence (`daily-coil` / `range-position`
-  paired with `price + flow`) elevate a ring to `high` tier (`oi-percentile` and
-  `funding-carry` no longer upgrade routine 2-family rings on their own). Inside
-  the 30m per-symbol cooldown, at most **one** escalation is allowed: 2m floor
-  for brand-new `liquidation`/`range-break`, and 10m floor for routine tier/
-  family upgrades or substantiated price/liquidation direction flips. Realized
-  +5m/+15m/+1h/+4h outcomes and MFE/MAE are tracked automatically.
+  deviations; directional combinations classify into regimes — `liquidation`
+  paired with a 7d/30d `range-break` classifies as trend-following
+  `confirmed-breakout`, whereas non-breakout `liquidation` classifies as
+  `squeeze-cascade` (keeping the forced-exit side in its headline while flipping
+  the tradeable direction to the snapback/mean-reversion side). `high` tier is
+  restricted to proven high-conviction setups: `confirmed-breakout`,
+  `squeeze-cascade`, coil breaks (`compression + momentum + flow`), or
+  `daily-coil` paired with `price + flow` (generic 3-family alignment,
+  `range-position`, `oi-percentile`, and `funding-carry` no longer auto-upgrade
+  to `high`). Inside the 30m per-symbol cooldown, **only a brand-new
+  `range-break`** may escalate (at most once per window, after a 2m anti-flap
+  floor); routine tier/family upgrades, direction flips, and repeated
+  liquidations wait for the full 30m cooldown. Realized +5m/+15m/+1h/+4h
+  outcomes and MFE/MAE are tracked automatically.
 
 ## The readings
 
@@ -112,7 +116,7 @@ family either way, so nothing about the ring turns on it.
 | `volume`        | Bar volume is ≥3σ (`log1p`) above normal **and** ≥1.5× mean (≥2.2× for raw forming bar before 20% elapsed) | Rolling 25h of 15m candles; raw ≥2.2× fires immediately, ≥20% elapsed extrapolates |
 | `taker`         | The buy/sell split of market orders is ≥3σ from its own history **and** at least 57/43                     | `taker-volume-contract`, 100×5m bars, polled every 5m                              |
 | `open-interest` | The 5m open interest move is ≥3σ **and** ≥0.15% (direction requires ≥0.15% 5m price move)                  | `open-interest` feed, 5m buffer (cold-start seeded from 5m history)                |
-| `liquidation`   | ≥0.05% of open interest was closed out by the exchange in 5m — _fixed band_                                | `liquidation-orders` feed, 5m buffer                                               |
+| `liquidation`   | ≥0.12% of open interest was closed out by the exchange in 5m — _fixed band_                                | `liquidation-orders` feed, 5m buffer                                               |
 
 `volume` says how much changed hands; `taker` says which side was crossing the
 spread to make it happen. Before `taker` existed the side was being inferred

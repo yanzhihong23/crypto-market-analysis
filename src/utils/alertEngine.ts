@@ -7,27 +7,19 @@ import type {
 
 export const DEFAULT_COOLDOWN_MS = 1000 * 60 * 30
 
-/** Anti-flap floor for brand-new critical events (`liquidation` / `range-break`). */
+/** Anti-flap floor for brand-new structural range-break escalations inside cooldown. */
 export const DEFAULT_CRITICAL_FLOOR_MS = 1000 * 60 * 2
-
-/** Longer floor for routine tier/family escalations to prevent 1-2m burst chaining. */
-export const DEFAULT_ESCALATION_FLOOR_MS = 1000 * 60 * 10
-
-/** Floor for substantiated direction flips so oscillations do not ping-pong. */
-export const DEFAULT_FLIP_FLOOR_MS = 1000 * 60 * 10
 
 /** Cap on in-cooldown escalations per symbol per cooldown window. */
 export const DEFAULT_MAX_ESCALATIONS = 1
 
-const CRITICAL_KINDS = new Set<SignalKind>(['liquidation', 'range-break'])
-/** Signals representing a genuine directional price/forcing event (not subtle OI/ratio drift). */
-const DIRECTIONAL_EVENT_KINDS = new Set<SignalKind>([
-  'momentum',
-  'breakout',
-  'range-break',
-  'liquidation',
-  'rejection',
-])
+/**
+ * Only a brand-new structural range-break justifies breaking a symbol's 30m
+ * cooldown. Live telemetry showed routine tier upgrades, family expansions,
+ * direction flips, and mid-burst liquidation follow-ups materially underperform
+ * fresh alerts across m15/h1/h4.
+ */
+const CRITICAL_KINDS = new Set<SignalKind>(['range-break'])
 
 export interface AlertMemory {
   at: number
@@ -38,7 +30,6 @@ export interface AlertMemory {
   tier: FlagTier
   familiesCount: number
   direction: SignalDirection
-  hasDirectionalEvent: boolean
   criticalKinds: SignalKind[]
 }
 
@@ -64,9 +55,6 @@ export function memoryOfFlag(
     tier: flag.tier,
     familiesCount: flag.families.length,
     direction: flag.direction,
-    hasDirectionalEvent: flag.reasons.some((reason) =>
-      DIRECTIONAL_EVENT_KINDS.has(reason.kind),
-    ),
     criticalKinds,
   }
 }
@@ -74,10 +62,10 @@ export function memoryOfFlag(
 /**
  * Decides whether a currently ringing flag should emit an alert.
  *
- * Inside the 30m per-symbol cooldown window, allows at most one genuine
- * escalation (brand-new liquidation/range-break after 2m, or tier/family
- * expansion / substantiated direction flip after 10m) so a single 2-minute
- * price burst cannot chain 2–3 redundant alerts at the spike apex.
+ * Enforces a strict 30m per-symbol cooldown: only a brand-new `range-break`
+ * occurring at least 2 minutes after the prior alert may break through once
+ * per window. Routine tier upgrades, family expansions, direction flips, and
+ * repeated liquidations wait for the full 30m cooldown.
  */
 export function shouldEmitAlert(
   previous: AlertMemory | undefined,
@@ -87,15 +75,11 @@ export function shouldEmitAlert(
     wasFlagged,
     cooldownMs = DEFAULT_COOLDOWN_MS,
     criticalFloorMs = DEFAULT_CRITICAL_FLOOR_MS,
-    escalationFloorMs = DEFAULT_ESCALATION_FLOOR_MS,
-    flipFloorMs = DEFAULT_FLIP_FLOOR_MS,
     maxEscalations = DEFAULT_MAX_ESCALATIONS,
   }: {
     wasFlagged: boolean
     cooldownMs?: number
     criticalFloorMs?: number
-    escalationFloorMs?: number
-    flipFloorMs?: number
     maxEscalations?: number
   },
 ): boolean {
@@ -109,34 +93,12 @@ export function shouldEmitAlert(
   if (previous.escalationCount >= maxEscalations) return false
 
   const prevCritical = new Set(previous.criticalKinds)
-  const newCriticalEvent =
+  return (
     elapsed >= criticalFloorMs &&
     flag.reasons.some(
       (reason) =>
         CRITICAL_KINDS.has(reason.kind) && !prevCritical.has(reason.kind),
     )
-
-  const tierUpgraded =
-    elapsed >= escalationFloorMs &&
-    previous.tier !== 'high' &&
-    flag.tier === 'high'
-  const familiesExpanded =
-    elapsed >= escalationFloorMs &&
-    flag.families.length > previous.familiesCount
-
-  const currentHasDirectionalEvent = flag.reasons.some((reason) =>
-    DIRECTIONAL_EVENT_KINDS.has(reason.kind),
-  )
-  const directionFlipped =
-    elapsed >= flipFloorMs &&
-    previous.hasDirectionalEvent &&
-    currentHasDirectionalEvent &&
-    previous.direction !== 'neutral' &&
-    flag.direction !== 'neutral' &&
-    previous.direction !== flag.direction
-
-  return (
-    newCriticalEvent || tierUpgraded || familiesExpanded || directionFlipped
   )
 }
 

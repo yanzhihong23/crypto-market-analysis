@@ -27,7 +27,7 @@ import { beep, isAway, showNotification } from '../utils/alarm'
 import {
   AlertMemory,
   DEFAULT_COOLDOWN_MS,
-  DEFAULT_ESCALATION_FLOOR_MS,
+  DEFAULT_CRITICAL_FLOOR_MS,
   evaluateAlertOutcomes,
   memoryOfFlag,
   shouldEmitAlert,
@@ -165,7 +165,7 @@ export default function useOkxAlerts() {
             !shouldEmitAlert(previous, flag, now, {
               wasFlagged: was,
               cooldownMs: DEFAULT_COOLDOWN_MS,
-              escalationFloorMs: DEFAULT_ESCALATION_FLOOR_MS,
+              criticalFloorMs: DEFAULT_CRITICAL_FLOOR_MS,
             })
           ) {
             continue

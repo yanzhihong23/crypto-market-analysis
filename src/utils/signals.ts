@@ -347,15 +347,12 @@ const SIGNAL_PRIORITY: Record<SignalKind, number> = {
 }
 
 /**
- * Structural price-setup backdrop states that never ring on their own, and
- * elevate an active `price + flow` ring to `high` tier. Persistent positioning
- * states like `oi-percentile` stay true across 20% of the board all day and
- * diluted `high` tier when allowed to upgrade any routine 2-family alert.
+ * Structural compression backdrop that never rings on its own, and elevates an
+ * active `price + flow` ring to `high` tier. Live telemetry showed `daily-coil`
+ * delivering >60% follow-through on 15m/4h while persistent `oi-percentile`
+ * and non-breakout `range-position` diluted the high tier.
  */
-const HIGH_CONVICTION_BACKDROP = new Set<BackdropKind>([
-  'daily-coil',
-  'range-position',
-])
+const HIGH_CONVICTION_BACKDROP = new Set<BackdropKind>(['daily-coil'])
 
 /**
  * Readings that describe a state rather than an event, and so never put a card
@@ -453,7 +450,12 @@ function classifyRegime(
   const hasFlow = families.includes('flow')
   const hasPositioning = families.includes('positioning')
 
-  if (byKind.has('liquidation')) return 'squeeze-cascade'
+  // Liquidation coinciding with a 7d/30d structural range break continues with
+  // the breakout (57% h1 cont, 1.71× MFE/MAE in live data); non-breakout
+  // liquidations behave as exhaustion climaxes that snap back (~65% reversion).
+  if (byKind.has('liquidation')) {
+    return byKind.has('range-break') ? 'confirmed-breakout' : 'squeeze-cascade'
+  }
 
   const rejection = byKind.get('rejection')
   const taker = byKind.get('taker')
@@ -571,9 +573,20 @@ export function flagStateOf(
     return Math.abs(b.deviation ?? 0) - Math.abs(a.deviation ?? 0)
   })
 
-  const direction = dominantDirectionOf(reasons)
-  const regime = classifyRegime(reasons, families, direction)
-  const headline = headlineOf(families, regime, direction, t)
+  const eventDirection = dominantDirectionOf(reasons)
+  const regime = classifyRegime(reasons, families, eventDirection)
+  const headline = headlineOf(families, regime, eventDirection, t)
+
+  // Non-breakout liquidation climaxes snap back ~65% of the time in live data,
+  // so the tradeable direction of `squeeze-cascade` is the mean-reversion side
+  // (longs liquidated -> bounce 'up'; shorts squeezed -> pullback 'down'),
+  // while the headline still describes which side was forced out.
+  const direction: SignalDirection =
+    regime === 'squeeze-cascade' && eventDirection !== 'neutral'
+      ? eventDirection === 'down'
+        ? 'up'
+        : 'down'
+      : eventDirection
 
   const kinds = new Set(reasons.map((signal) => signal.kind))
   const hasPriceAndFlow =
@@ -586,9 +599,8 @@ export function flagStateOf(
       ),
     )
   const tier: FlagTier =
-    families.length >= 3 ||
-    kinds.has('liquidation') ||
-    (kinds.has('range-break') && families.includes('flow')) ||
+    regime === 'confirmed-breakout' ||
+    regime === 'squeeze-cascade' ||
     (kinds.has('compression') &&
       kinds.has('momentum') &&
       families.includes('flow')) ||

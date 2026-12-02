@@ -270,7 +270,7 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.equal(flagStateOf(signals, en), null)
   })
 
-  it('ranks structural liquidation ahead of routine sigma signals and marks high tier', () => {
+  it('ranks structural liquidation ahead of routine sigma signals, marks high tier, and flips direction to snapback', () => {
     const signals: Signal[] = [
       {
         kind: 'momentum',
@@ -298,7 +298,8 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.ok(flag)
     assert.equal(flag.tier, 'high')
     assert.equal(flag.regime, 'squeeze-cascade')
-    assert.equal(flag.direction, 'down')
+    // Non-breakout liquidation climax flips tradeable direction to snapback while keeping liquidation-side headline
+    assert.equal(flag.direction, 'up')
     assert.equal(flag.headline, en.headline.longLiquidation)
     // Inside flow family, liquidation (priority 4) must precede volume (priority 1)
     const flowKinds = flag.reasons
@@ -307,7 +308,32 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.deepEqual(flowKinds, ['liquidation', 'volume'])
   })
 
-  it('elevates price+flow to high on structural backdrop, but not on oi-percentile alone', () => {
+  it('classifies liquidation + range-break as confirmed-breakout and preserves breakout direction', () => {
+    const signals: Signal[] = [
+      {
+        kind: 'range-break',
+        deviation: null,
+        direction: 'down',
+        label: '7d low',
+        detail: '7d low',
+      },
+      {
+        kind: 'liquidation',
+        deviation: null,
+        direction: 'down',
+        label: 'liq',
+        detail: 'liq longs',
+      },
+    ]
+    const flag = flagStateOf(signals, en)
+    assert.ok(flag)
+    assert.equal(flag.tier, 'high')
+    assert.equal(flag.regime, 'confirmed-breakout')
+    assert.equal(flag.direction, 'down')
+    assert.equal(flag.headline, en.headline.confirmedBreakout)
+  })
+
+  it('restricts high tier to proven alpha regimes and daily-coil confluence', () => {
     const signals: Signal[] = [
       {
         kind: 'momentum',
@@ -328,12 +354,37 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.ok(standard)
     assert.equal(standard.tier, 'standard')
 
-    // oi-percentile alone should NOT dilute high tier
+    // oi-percentile and non-breakout range-position should NOT dilute high tier
     const oiBackdrop = flagStateOf(signals, en, [
       { kind: 'oi-percentile', label: 'OI high', detail: 'OI high' },
     ])
     assert.ok(oiBackdrop)
     assert.equal(oiBackdrop.tier, 'standard')
+
+    const rangeBackdrop = flagStateOf(signals, en, [
+      { kind: 'range-position', label: 'near high', detail: 'near high' },
+    ])
+    assert.ok(rangeBackdrop)
+    assert.equal(rangeBackdrop.tier, 'standard')
+
+    // Generic 3-family convergence without breakout/liquidation/daily-coil stays standard
+    const threeFamily = flagStateOf(
+      [
+        ...signals,
+        {
+          kind: 'funding',
+          deviation: 3.5,
+          direction: 'up',
+          label: '+5bp',
+          detail: 'funding +5bp',
+        },
+      ],
+      en,
+      [],
+    )
+    assert.ok(threeFamily)
+    assert.equal(threeFamily.families.length, 3)
+    assert.equal(threeFamily.tier, 'standard')
 
     // daily-coil + price + flow DOES elevate to high tier
     const amplified = flagStateOf(signals, en, [
@@ -434,7 +485,7 @@ describe('escalation cooldown and outcome tracking', () => {
     ...overrides,
   })
 
-  it('enforces 2m critical floor, 10m routine escalation floor, and max 1 escalation per window', () => {
+  it('enforces strict 30m cooldown where only a brand-new range-break escalates once after 2m', () => {
     const t0 = 1_700_000_000_000
     const initial = makeFlag()
     const memory = memoryOfFlag(initial, t0)
@@ -445,31 +496,26 @@ describe('escalation cooldown and outcome tracking', () => {
       false,
     )
 
-    // Routine tier upgrade at 2m -> suppressed by 10m routine floor (stops 60s spike chaining)
+    // Routine tier upgrade, family expansion, and direction flip stay suppressed inside 30m
     const upgraded = makeFlag({ tier: 'high' })
     assert.equal(
-      shouldEmitAlert(memory, upgraded, t0 + 2 * 60_000, { wasFlagged: true }),
+      shouldEmitAlert(memory, upgraded, t0 + 15 * 60_000, { wasFlagged: true }),
+      false,
+    )
+    const expanded = makeFlag({
+      families: ['price', 'flow', 'positioning'],
+    })
+    assert.equal(
+      shouldEmitAlert(memory, expanded, t0 + 15 * 60_000, { wasFlagged: true }),
+      false,
+    )
+    const flipped = makeFlag({ direction: 'down' })
+    assert.equal(
+      shouldEmitAlert(memory, flipped, t0 + 15 * 60_000, { wasFlagged: true }),
       false,
     )
 
-    // Routine tier upgrade at 11m -> allowed once
-    assert.equal(
-      shouldEmitAlert(memory, upgraded, t0 + 11 * 60_000, { wasFlagged: true }),
-      true,
-    )
-
-    // After 1 escalation in this 30m window, a 2nd escalation is capped
-    const afterFirstEsc = memoryOfFlag(upgraded, t0 + 11 * 60_000, memory)
-    assert.equal(afterFirstEsc.escalationCount, 1)
-    const flipped = makeFlag({ tier: 'high', direction: 'down' })
-    assert.equal(
-      shouldEmitAlert(afterFirstEsc, flipped, t0 + 25 * 60_000, {
-        wasFlagged: true,
-      }),
-      false,
-    )
-
-    // Brand-new liquidation breaks through after 2m critical floor
+    // Mid-burst liquidation also waits for the 30m cooldown
     const liqFlag = makeFlag({
       tier: 'high',
       reasons: [
@@ -484,41 +530,54 @@ describe('escalation cooldown and outcome tracking', () => {
       ],
     })
     assert.equal(
-      shouldEmitAlert(memory, liqFlag, t0 + 90_000, { wasFlagged: true }),
+      shouldEmitAlert(memory, liqFlag, t0 + 15 * 60_000, { wasFlagged: true }),
       false,
     )
-    assert.equal(
-      shouldEmitAlert(memory, liqFlag, t0 + 3 * 60_000, { wasFlagged: true }),
-      true,
-    )
 
-    // Non-price OI+divergence direction flip even after 15 minutes -> suppressed
-    const oiDivUp = makeFlag({
-      families: ['flow', 'positioning'],
+    // Brand-new range-break is suppressed under the 2m anti-flap floor, allowed after 2m
+    const rangeBreakFlag = makeFlag({
+      tier: 'high',
+      regime: 'confirmed-breakout',
       reasons: [
+        ...initial.reasons,
         {
-          kind: 'open-interest',
-          deviation: 4,
+          kind: 'range-break',
+          deviation: null,
           direction: 'up',
-          label: 'OI',
-          detail: 'OI',
-        },
-        {
-          kind: 'divergence',
-          deviation: 3.2,
-          direction: 'up',
-          label: 'div',
-          detail: 'div',
+          label: '7d high',
+          detail: '7d high',
         },
       ],
-      direction: 'up',
     })
-    const oiDivDown = { ...oiDivUp, direction: 'down' as const }
     assert.equal(
-      shouldEmitAlert(memoryOfFlag(oiDivUp, t0), oiDivDown, t0 + 15 * 60_000, {
+      shouldEmitAlert(memory, rangeBreakFlag, t0 + 90_000, {
         wasFlagged: true,
       }),
       false,
+    )
+    assert.equal(
+      shouldEmitAlert(memory, rangeBreakFlag, t0 + 3 * 60_000, {
+        wasFlagged: true,
+      }),
+      true,
+    )
+
+    // After 1 escalation in this 30m window, further escalations are capped
+    const afterFirstEsc = memoryOfFlag(rangeBreakFlag, t0 + 3 * 60_000, memory)
+    assert.equal(afterFirstEsc.escalationCount, 1)
+    assert.equal(
+      shouldEmitAlert(afterFirstEsc, rangeBreakFlag, t0 + 20 * 60_000, {
+        wasFlagged: true,
+      }),
+      false,
+    )
+
+    // Once both windowStartAt and last alert clear 30m, a fresh ring emits again
+    assert.equal(
+      shouldEmitAlert(afterFirstEsc, initial, t0 + 35 * 60_000, {
+        wasFlagged: false,
+      }),
+      true,
     )
   })
 
