@@ -66,22 +66,21 @@ Two exceptions and one coupling guard:
 - **`spread` + `volatility` alone never rings.** Market makers mechanically
   widen quotes when candle range jumps, so that pair requires a third confirming
   signal.
-- **Priority ranking, regime headlines, tiering & strict cooldown.**
-  Structural readings (`liquidation`, `range-break`) rank ahead of routine sigma
+- **Priority ranking, regime headlines, tiering & hard cooldown.** Structural
+  readings (`liquidation`, `range-break`) rank ahead of routine sigma
   deviations; directional combinations classify into regimes — `liquidation`
   paired with a 7d/30d `range-break` classifies as trend-following
   `confirmed-breakout`, whereas non-breakout `liquidation` classifies as
   `squeeze-cascade` (keeping the forced-exit side in its headline while flipping
-  the tradeable direction to the snapback/mean-reversion side). `high` tier is
-  restricted to proven high-conviction setups: `confirmed-breakout`,
-  `squeeze-cascade`, coil breaks (`compression + momentum + flow`), or
-  `daily-coil` paired with `price + flow` (generic 3-family alignment,
-  `range-position`, `oi-percentile`, and `funding-carry` no longer auto-upgrade
-  to `high`). Inside the 30m per-symbol cooldown, **only a brand-new
-  `range-break`** may escalate (at most once per window, after a 2m anti-flap
-  floor); routine tier/family upgrades, direction flips, and repeated
-  liquidations wait for the full 30m cooldown. Realized +5m/+15m/+1h/+4h
-  outcomes and MFE/MAE are tracked automatically.
+  the tradeable direction to the snapback/mean-reversion side), and
+  `absorption-reversal` always aligns its direction with the `rejection` wick.
+  `high` tier is restricted to proven high-conviction setups:
+  `confirmed-breakout` (24h/7d/30d break + flow), `squeeze-cascade`, or
+  `daily-coil` paired with `price + flow` (plain `compression + momentum`,
+  generic 3-family alignment, `range-position`, `oi-percentile`, and
+  `funding-carry` stay `standard`). A **hard 30m per-symbol cooldown** applies
+  with no in-cooldown escalations to avoid chasing late impulse extensions.
+  Realized +5m/+15m/+1h/+4h outcomes and MFE/MAE are tracked automatically.
 
 ## The readings
 

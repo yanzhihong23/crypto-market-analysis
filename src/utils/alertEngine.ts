@@ -1,105 +1,45 @@
-import type {
-  FlagState,
-  FlagTier,
-  SignalDirection,
-  SignalKind,
-} from './signals'
+import type { FlagState, FlagTier, SignalDirection } from './signals'
 
 export const DEFAULT_COOLDOWN_MS = 1000 * 60 * 30
 
-/** Anti-flap floor for brand-new structural range-break escalations inside cooldown. */
-export const DEFAULT_CRITICAL_FLOOR_MS = 1000 * 60 * 2
-
-/** Cap on in-cooldown escalations per symbol per cooldown window. */
-export const DEFAULT_MAX_ESCALATIONS = 1
-
-/**
- * Only a brand-new structural range-break justifies breaking a symbol's 30m
- * cooldown. Live telemetry showed routine tier upgrades, family expansions,
- * direction flips, and mid-burst liquidation follow-ups materially underperform
- * fresh alerts across m15/h1/h4.
- */
-const CRITICAL_KINDS = new Set<SignalKind>(['range-break'])
-
 export interface AlertMemory {
   at: number
-  /** Timestamp of the initial fresh alert that opened this cooldown window. */
-  windowStartAt: number
-  /** How many escalations have already broken through inside this window. */
-  escalationCount: number
   tier: FlagTier
   familiesCount: number
   direction: SignalDirection
-  criticalKinds: SignalKind[]
 }
 
-export function memoryOfFlag(
-  flag: FlagState,
-  at: number,
-  previous?: AlertMemory,
-  cooldownMs = DEFAULT_COOLDOWN_MS,
-): AlertMemory {
-  const sameWindow =
-    previous !== undefined && at - previous.windowStartAt < cooldownMs
-  const currentCritical = flag.reasons
-    .map((reason) => reason.kind)
-    .filter((kind) => CRITICAL_KINDS.has(kind))
-  const criticalKinds = sameWindow
-    ? [...new Set([...previous.criticalKinds, ...currentCritical])]
-    : currentCritical
-
+export function memoryOfFlag(flag: FlagState, at: number): AlertMemory {
   return {
     at,
-    windowStartAt: sameWindow ? previous.windowStartAt : at,
-    escalationCount: sameWindow ? previous.escalationCount + 1 : 0,
     tier: flag.tier,
     familiesCount: flag.families.length,
     direction: flag.direction,
-    criticalKinds,
   }
 }
 
 /**
  * Decides whether a currently ringing flag should emit an alert.
  *
- * Enforces a strict 30m per-symbol cooldown: only a brand-new `range-break`
- * occurring at least 2 minutes after the prior alert may break through once
- * per window. Routine tier upgrades, family expansions, direction flips, and
- * repeated liquidations wait for the full 30m cooldown.
+ * Enforces a hard 30m per-symbol cooldown with no in-cooldown escalations:
+ * live telemetry across both flat and trending markets showed that even
+ * brand-new `range-break` alerts firing inside a symbol's 30m cooldown
+ * consistently underperform fresh alerts on both long and short sides.
  */
 export function shouldEmitAlert(
   previous: AlertMemory | undefined,
-  flag: FlagState,
+  _flag: FlagState,
   now: number,
   {
     wasFlagged,
     cooldownMs = DEFAULT_COOLDOWN_MS,
-    criticalFloorMs = DEFAULT_CRITICAL_FLOOR_MS,
-    maxEscalations = DEFAULT_MAX_ESCALATIONS,
   }: {
     wasFlagged: boolean
     cooldownMs?: number
-    criticalFloorMs?: number
-    maxEscalations?: number
   },
 ): boolean {
   if (!previous) return !wasFlagged
-
-  const elapsed = now - previous.at
-  if (now - previous.windowStartAt >= cooldownMs && elapsed >= cooldownMs) {
-    return !wasFlagged
-  }
-
-  if (previous.escalationCount >= maxEscalations) return false
-
-  const prevCritical = new Set(previous.criticalKinds)
-  return (
-    elapsed >= criticalFloorMs &&
-    flag.reasons.some(
-      (reason) =>
-        CRITICAL_KINDS.has(reason.kind) && !prevCritical.has(reason.kind),
-    )
-  )
+  return now - previous.at >= cooldownMs && !wasFlagged
 }
 
 export interface AlertOutcomes {

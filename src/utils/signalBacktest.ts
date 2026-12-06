@@ -3,7 +3,6 @@ import type { OkxKline } from '../types/okx'
 
 import {
   DEFAULT_COOLDOWN_MS,
-  DEFAULT_CRITICAL_FLOOR_MS,
   memoryOfFlag,
   shouldEmitAlert,
   type AlertMemory,
@@ -75,7 +74,6 @@ export interface BacktestOptions {
   /** Stop evaluating at this epoch ms. */
   toTs?: number
   cooldownMs?: number
-  criticalFloorMs?: number
 }
 
 const sortAscByTs = <T extends [string, ...unknown[]]>(rows?: T[]): T[] =>
@@ -344,7 +342,6 @@ export function runBacktest(
 
   const samples: SignalSample[] = []
   const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS
-  const criticalFloorMs = options.criticalFloorMs ?? DEFAULT_CRITICAL_FLOOR_MS
 
   for (let step = 0; step < timeline.length; step++) {
     const now = timeline[step]
@@ -608,13 +605,12 @@ export function runBacktest(
         !shouldEmitAlert(c.lastAlert, flag, now, {
           wasFlagged: was,
           cooldownMs,
-          criticalFloorMs,
         })
       ) {
         continue
       }
 
-      c.lastAlert = memoryOfFlag(flag, now, c.lastAlert, cooldownMs)
+      c.lastAlert = memoryOfFlag(flag, now)
 
       const sample: SignalSample = {
         id: `bt-${sym.instId}-${now}`,

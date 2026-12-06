@@ -470,10 +470,7 @@ function classifyRegime(
     return 'absorption-reversal'
   }
 
-  const hasBreak =
-    byKind.has('range-break') ||
-    byKind.has('breakout') ||
-    (byKind.has('compression') && byKind.has('momentum'))
+  const hasBreak = byKind.has('range-break') || byKind.has('breakout')
   if (hasBreak && hasFlow) return 'confirmed-breakout'
 
   if (hasPrice && hasFlow) {
@@ -577,18 +574,25 @@ export function flagStateOf(
   const regime = classifyRegime(reasons, families, eventDirection)
   const headline = headlineOf(families, regime, eventDirection, t)
 
-  // Non-breakout liquidation climaxes snap back ~65% of the time in live data,
-  // so the tradeable direction of `squeeze-cascade` is the mean-reversion side
-  // (longs liquidated -> bounce 'up'; shorts squeezed -> pullback 'down'),
-  // while the headline still describes which side was forced out.
+  // Non-breakout liquidation climaxes snap back ~60-65% of the time in live
+  // data, so `squeeze-cascade` flips to the mean-reversion side while its
+  // headline still names the forced-out side. Similarly, `absorption-reversal`
+  // must follow the `rejection` wick direction rather than letting a higher-
+  // priority `range-break` or `momentum` reading point opposite to the reversal.
+  const rejectionDirection = reasons.find(
+    (signal) => signal.kind === 'rejection',
+  )?.direction
   const direction: SignalDirection =
     regime === 'squeeze-cascade' && eventDirection !== 'neutral'
       ? eventDirection === 'down'
         ? 'up'
         : 'down'
-      : eventDirection
+      : regime === 'absorption-reversal' &&
+          rejectionDirection &&
+          rejectionDirection !== 'neutral'
+        ? rejectionDirection
+        : eventDirection
 
-  const kinds = new Set(reasons.map((signal) => signal.kind))
   const hasPriceAndFlow =
     families.includes('price') && families.includes('flow')
   const hasHighBackdrop =
@@ -601,9 +605,6 @@ export function flagStateOf(
   const tier: FlagTier =
     regime === 'confirmed-breakout' ||
     regime === 'squeeze-cascade' ||
-    (kinds.has('compression') &&
-      kinds.has('momentum') &&
-      families.includes('flow')) ||
     hasHighBackdrop
       ? 'high'
       : 'standard'

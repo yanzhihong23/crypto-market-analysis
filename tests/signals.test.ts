@@ -392,6 +392,63 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     ])
     assert.ok(amplified)
     assert.equal(amplified.tier, 'high')
+
+    // compression + momentum + flow without an actual breakout stays standard trend-thrust
+    const coilMom = flagStateOf(
+      [
+        {
+          kind: 'compression',
+          deviation: null,
+          direction: 'neutral',
+          label: 'coil',
+          detail: '2h coil',
+        },
+        ...signals,
+      ],
+      en,
+      [],
+    )
+    assert.ok(coilMom)
+    assert.equal(coilMom.regime, 'trend-thrust')
+    assert.equal(coilMom.tier, 'standard')
+  })
+
+  it('aligns absorption-reversal direction with rejection wick even when higher-priority trend signals oppose it', () => {
+    const spring: Signal[] = [
+      {
+        kind: 'range-break',
+        deviation: null,
+        direction: 'down',
+        label: '30d low',
+        detail: '30d low',
+      },
+      {
+        kind: 'momentum',
+        deviation: -3.8,
+        direction: 'down',
+        label: '-1.8%',
+        detail: '5m -1.8%',
+      },
+      {
+        kind: 'rejection',
+        deviation: null,
+        direction: 'up',
+        label: 'lower wick',
+        detail: 'lower wick 70%',
+      },
+      {
+        kind: 'open-interest',
+        deviation: -3.5,
+        direction: 'down',
+        label: 'OI -0.9%',
+        detail: 'OI -0.9%',
+      },
+    ]
+    const flag = flagStateOf(spring, en)
+    assert.ok(flag)
+    assert.equal(flag.regime, 'absorption-reversal')
+    assert.equal(flag.headline, en.headline.absorptionReversal)
+    assert.equal(flag.direction, 'up')
   })
 
   it('keeps openInterestSignal neutral on sub-0.15% price jitter and exposes latest ticker before rAF', () => {
@@ -485,18 +542,18 @@ describe('escalation cooldown and outcome tracking', () => {
     ...overrides,
   })
 
-  it('enforces strict 30m cooldown where only a brand-new range-break escalates once after 2m', () => {
+  it('enforces a hard 30m per-symbol cooldown with no in-cooldown escalations', () => {
     const t0 = 1_700_000_000_000
     const initial = makeFlag()
     const memory = memoryOfFlag(initial, t0)
 
-    // Same tier & direction 12 minutes later -> suppressed
+    // Same flag 12 minutes later -> suppressed
     assert.equal(
       shouldEmitAlert(memory, initial, t0 + 12 * 60_000, { wasFlagged: false }),
       false,
     )
 
-    // Routine tier upgrade, family expansion, and direction flip stay suppressed inside 30m
+    // Tier upgrade, family expansion, direction flip, liquidation, and range-break all wait 30m
     const upgraded = makeFlag({ tier: 'high' })
     assert.equal(
       shouldEmitAlert(memory, upgraded, t0 + 15 * 60_000, { wasFlagged: true }),
@@ -514,27 +571,6 @@ describe('escalation cooldown and outcome tracking', () => {
       shouldEmitAlert(memory, flipped, t0 + 15 * 60_000, { wasFlagged: true }),
       false,
     )
-
-    // Mid-burst liquidation also waits for the 30m cooldown
-    const liqFlag = makeFlag({
-      tier: 'high',
-      reasons: [
-        ...initial.reasons,
-        {
-          kind: 'liquidation',
-          deviation: null,
-          direction: 'down',
-          label: 'liq',
-          detail: 'liq',
-        },
-      ],
-    })
-    assert.equal(
-      shouldEmitAlert(memory, liqFlag, t0 + 15 * 60_000, { wasFlagged: true }),
-      false,
-    )
-
-    // Brand-new range-break is suppressed under the 2m anti-flap floor, allowed after 2m
     const rangeBreakFlag = makeFlag({
       tier: 'high',
       regime: 'confirmed-breakout',
@@ -550,31 +586,21 @@ describe('escalation cooldown and outcome tracking', () => {
       ],
     })
     assert.equal(
-      shouldEmitAlert(memory, rangeBreakFlag, t0 + 90_000, {
+      shouldEmitAlert(memory, rangeBreakFlag, t0 + 29 * 60_000, {
+        wasFlagged: false,
+      }),
+      false,
+    )
+
+    // After full 30m cooldown, a continuous ring stays quiet while a fresh ring emits
+    assert.equal(
+      shouldEmitAlert(memory, rangeBreakFlag, t0 + 30 * 60_000, {
         wasFlagged: true,
       }),
       false,
     )
     assert.equal(
-      shouldEmitAlert(memory, rangeBreakFlag, t0 + 3 * 60_000, {
-        wasFlagged: true,
-      }),
-      true,
-    )
-
-    // After 1 escalation in this 30m window, further escalations are capped
-    const afterFirstEsc = memoryOfFlag(rangeBreakFlag, t0 + 3 * 60_000, memory)
-    assert.equal(afterFirstEsc.escalationCount, 1)
-    assert.equal(
-      shouldEmitAlert(afterFirstEsc, rangeBreakFlag, t0 + 20 * 60_000, {
-        wasFlagged: true,
-      }),
-      false,
-    )
-
-    // Once both windowStartAt and last alert clear 30m, a fresh ring emits again
-    assert.equal(
-      shouldEmitAlert(afterFirstEsc, initial, t0 + 35 * 60_000, {
+      shouldEmitAlert(memory, rangeBreakFlag, t0 + 30 * 60_000, {
         wasFlagged: false,
       }),
       true,
