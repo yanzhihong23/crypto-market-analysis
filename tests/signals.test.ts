@@ -451,17 +451,25 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.equal(flag.direction, 'up')
   })
 
-  it('keeps openInterestSignal neutral on sub-0.15% price jitter and exposes latest ticker before rAF', () => {
+  it('suppresses sub-0.30% OI noise, keeps openInterestSignal neutral on sub-0.15% price jitter, and exposes latest ticker before rAF', () => {
     const base = { mean: 0, sigma: 0.05 }
+    assert.equal(
+      openInterestSignal(
+        { oiPercent: 0.22, pricePercent: -0.5, baseline: base },
+        en,
+      ),
+      null,
+    )
+
     const jitter = openInterestSignal(
-      { oiPercent: 0.3, pricePercent: 0.02, baseline: base },
+      { oiPercent: 0.35, pricePercent: 0.02, baseline: base },
       en,
     )
     assert.ok(jitter)
     assert.equal(jitter.direction, 'neutral')
 
     const realMove = openInterestSignal(
-      { oiPercent: 0.3, pricePercent: -0.25, baseline: base },
+      { oiPercent: 0.35, pricePercent: -0.25, baseline: base },
       en,
     )
     assert.ok(realMove)

@@ -74,9 +74,11 @@ export type SqueezeRead =
  *
  * Exported because the detector that decides whether a five-minute open
  * interest move is unusual has to hold it to the same floor this does. Two
- * numbers that must agree, kept as one.
+ * numbers that must agree, kept as one. Raised from 0.15% to 0.30% after
+ * 223h multi-regime telemetry showed sub-0.30% 5m OI moves consistently
+ * produced negative directional expectancy across flat, crash, and rebound days.
  */
-export const MIN_SHORT_OI_PERCENT = 0.15
+export const MIN_SHORT_OI_PERCENT = 0.3
 
 export function squeezeRead(
   pricePercent: number,

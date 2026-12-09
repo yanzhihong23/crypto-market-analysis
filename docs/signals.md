@@ -114,7 +114,7 @@ family either way, so nothing about the ring turns on it.
 | --------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `volume`        | Bar volume is ≥3σ (`log1p`) above normal **and** ≥1.5× mean (≥2.2× for raw forming bar before 20% elapsed) | Rolling 25h of 15m candles; raw ≥2.2× fires immediately, ≥20% elapsed extrapolates |
 | `taker`         | The buy/sell split of market orders is ≥3σ from its own history **and** at least 57/43                     | `taker-volume-contract`, 100×5m bars, polled every 5m                              |
-| `open-interest` | The 5m open interest move is ≥3σ **and** ≥0.15% (direction requires ≥0.15% 5m price move)                  | `open-interest` feed, 5m buffer (cold-start seeded from 5m history)                |
+| `open-interest` | The 5m open interest move is ≥3σ **and** ≥0.30% (direction requires ≥0.15% 5m price move)                  | `open-interest` feed, 5m buffer (cold-start seeded from 5m history)                |
 | `liquidation`   | ≥0.12% of open interest was closed out by the exchange in 5m — _fixed band_                                | `liquidation-orders` feed, 5m buffer                                               |
 
 `volume` says how much changed hands; `taker` says which side was crossing the
