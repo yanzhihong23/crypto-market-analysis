@@ -411,6 +411,56 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.ok(coilMom)
     assert.equal(coilMom.regime, 'trend-thrust')
     assert.equal(coilMom.tier, 'standard')
+
+    // range-break + open-interest ONLY (no volume/taker/liquidation) stays standard trend-thrust
+    const oiOnlyBreak = flagStateOf(
+      [
+        {
+          kind: 'range-break',
+          deviation: null,
+          direction: 'up',
+          label: '7d high',
+          detail: '7d high',
+        },
+        {
+          kind: 'open-interest',
+          deviation: 4.1,
+          direction: 'up',
+          label: 'OI +0.8%',
+          detail: 'OI +0.8%',
+        },
+      ],
+      en,
+      [],
+    )
+    assert.ok(oiOnlyBreak)
+    assert.equal(oiOnlyBreak.regime, 'trend-thrust')
+    assert.equal(oiOnlyBreak.tier, 'standard')
+
+    // range-break + taker DOES confirm breakout and elevate to high tier
+    const takerBreak = flagStateOf(
+      [
+        {
+          kind: 'range-break',
+          deviation: null,
+          direction: 'up',
+          label: '7d high',
+          detail: '7d high',
+        },
+        {
+          kind: 'taker',
+          deviation: 3.6,
+          direction: 'up',
+          label: 'buy 68%',
+          detail: 'buy 68%',
+        },
+      ],
+      en,
+      [],
+    )
+    assert.ok(takerBreak)
+    assert.equal(takerBreak.regime, 'confirmed-breakout')
+    assert.equal(takerBreak.tier, 'high')
   })
 
   it('aligns absorption-reversal direction with rejection wick even when higher-priority trend signals oppose it', () => {

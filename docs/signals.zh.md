@@ -31,7 +31,7 @@ English version: [signals.md](signals.md) · 返回 [README](../README.md)。
 - **positioning 允许在自己内部数两次**，因为「大家持有什么」和「为持有它付出什么」是两种不同的测量，而且经常互相矛盾，所以它们达成一致本身就是事件。但这两条必须来自**两个不同的来源**，而不只是两个不同的 detector：`ratio` 和 `divergence` 共用散户这条腿，`funding` 和 `funding-shift` 是同一条序列被问了两个问题，所以这两对都不能单独亮圈。
 - **`compression` 永远不计入门槛。** 盘整按定义就是「这张卡上没别的事发生」，让它计数等于给板子上最安静的十分之一永久加圈。它被排除在计数之外，但保留在 reasons 里 —— 于是盘整被打破时，是那次行情点亮卡片，而它前面盘了两小时这件事跟在下面。
 - **`spread` + `volatility` 单独配对不亮圈。** 波动放大时做市商天然拉宽报价，仅凭这两条跨家族触发属于机制反射，需要至少第三条信号确认才亮圈。
-- **优先级排序、剧本标题与分级（`standard` / `high`）**：同家族内先按结构权重（如 `liquidation`、`range-break` 优先于常规 σ 偏离）再按偏离度排序；根据信号方向与组合识别典型剧本——当强平伴随 7/30 日 `range-break` 时归类为顺势的 `confirmed-breakout`，其余非破位强平归类为 `squeeze-cascade`（标题保留被强平一侧并提示反抽/回落，方向标记翻转至均值回归/反抽方向）；`absorption-reversal` 方向始终与 `rejection` 影线反转方向一致；仅在具备明确统计优势的组合下标记为 `high` 重点级别：`confirmed-breakout`（真实 24h / 7d / 30d 破位 + 资金确认）、`squeeze-cascade`，或 `daily-coil` 底图叠加 `price + flow` 共振（纯 `compression + momentum`、常规 3 家族共振、`range-position`、`oi-percentile` 与 `funding-carry` 均归为 `standard`）。
+- **优先级排序、剧本标题与分级（`standard` / `high`）**：同家族内先按结构权重（如 `liquidation`、`range-break` 优先于常规 σ 偏离）再按偏离度排序；根据信号方向与组合识别典型剧本——当强平伴随 7/30 日 `range-break` 时归类为顺势的 `confirmed-breakout`，其余非破位强平归类为 `squeeze-cascade`（标题保留被强平一侧并提示反抽/回落，方向标记翻转至均值回归/反抽方向）；`absorption-reversal` 方向始终与 `rejection` 影线反转方向一致；仅在具备明确统计优势的组合下标记为 `high` 重点级别：`confirmed-breakout`（真实 24h / 7d / 30d 破位叠加 `volume` / `taker` 成交流确认，或 7/30 日破位叠加 `liquidation`）、`squeeze-cascade`，或 `daily-coil` 底图叠加 `price + flow` 共振（仅配 `open-interest` 的破位、纯 `compression + momentum`、常规 3 家族共振、`range-position`、`oi-percentile` 与 `funding-carry` 均归为 `standard`）。
 - **硬性 30 分钟冷却与后续表现跟踪**：单品种触发告警后进入 **30 分钟硬冷却期**（不再允许冷却期内任何升级穿透，避免同一波脉冲末端重复追单）。历史告警自动跟踪触发后 5m / 15m / 1h / 4h 涨跌幅与 MFE/MAE。
 
 ## 各条读数

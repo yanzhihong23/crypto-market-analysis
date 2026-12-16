@@ -75,10 +75,11 @@ Two exceptions and one coupling guard:
   the tradeable direction to the snapback/mean-reversion side), and
   `absorption-reversal` always aligns its direction with the `rejection` wick.
   `high` tier is restricted to proven high-conviction setups:
-  `confirmed-breakout` (24h/7d/30d break + flow), `squeeze-cascade`, or
-  `daily-coil` paired with `price + flow` (plain `compression + momentum`,
-  generic 3-family alignment, `range-position`, `oi-percentile`, and
-  `funding-carry` stay `standard`). A **hard 30m per-symbol cooldown** applies
+  `confirmed-breakout` (24h/7d/30d break backed by `volume`/`taker` execution
+  flow, or 7d/30d `range-break` + `liquidation`), `squeeze-cascade`, or
+  `daily-coil` paired with `price + flow` (OI-only breaks without execution
+  flow, plain `compression + momentum`, generic 3-family alignment,
+  `range-position`, `oi-percentile`, and `funding-carry` stay `standard`). A **hard 30m per-symbol cooldown** applies
   with no in-cooldown escalations to avoid chasing late impulse extensions.
   Realized +5m/+15m/+1h/+4h outcomes and MFE/MAE are tracked automatically.
 
