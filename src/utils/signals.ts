@@ -470,13 +470,8 @@ function classifyRegime(
     return 'absorption-reversal'
   }
 
-  // Require execution flow (`volume` or `taker`; `liquidation + range-break` is
-  // handled above) to confirm a breakout. Across 16.5 days of live telemetry,
-  // OI-only breaks accounted for 66% of breakout alerts with negative expectancy
-  // in choppy markets, so they fall through to `trend-thrust` (`standard`).
   const hasBreak = byKind.has('range-break') || byKind.has('breakout')
-  const hasExecutionFlow = byKind.has('volume') || byKind.has('taker')
-  if (hasBreak && hasExecutionFlow) return 'confirmed-breakout'
+  if (hasBreak && hasFlow) return 'confirmed-breakout'
 
   if (hasPrice && hasFlow) {
     const flowAligned =
