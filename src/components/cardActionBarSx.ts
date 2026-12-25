@@ -21,14 +21,18 @@ export const cardActionBarSx = {
   top: 0,
   right: 0,
   bottom: 0,
-  px: 2,
+  maxWidth: '100%',
+  px: 0.75,
   zIndex: 3,
   display: 'none',
   alignItems: 'center',
-  gap: 1,
+  gap: 0.25,
   // The blur alone separates the button from the sparkline behind it; the white
   // wash that used to sit here inverted badly in the dark scheme.
   backdropFilter: 'blur(2px)',
+  '& .MuiIconButton-root': {
+    p: 0.625,
+  },
 } as const
 
 /**
@@ -39,18 +43,22 @@ export const cardActionBarSx = {
 export const compactCardActionBarSx = (theme: Theme) => ({
   position: 'absolute',
   top: '50%',
-  right: 12,
+  right: 10,
   transform: 'translateY(-50%)',
-  px: 0.75,
-  py: 0.5,
+  maxWidth: 'calc(100% - 20px)',
+  px: 0.625,
+  py: 0.375,
   zIndex: 3,
   display: 'none',
   alignItems: 'center',
-  gap: 0.25,
+  gap: 0.125,
   borderRadius: '10px',
   backgroundColor: theme.vars.palette.background.paper,
   border: `1px solid ${theme.vars.palette.surface.border}`,
   boxShadow: theme.vars.palette.surface.shadow,
+  '& .MuiIconButton-root': {
+    p: 0.5,
+  },
 })
 
 /**

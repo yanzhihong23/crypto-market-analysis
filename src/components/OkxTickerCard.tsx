@@ -129,7 +129,7 @@ const CardActions = memo(function CardActions({
           onClick={onOpenDetail}
           sx={{ color: 'text.secondary' }}
         >
-          <QueryStatsIcon />
+          <QueryStatsIcon sx={{ fontSize: 18 }} />
         </IconButton>
       </Tooltip>
       <Tooltip title={t.priceAlert.action} arrow>
@@ -140,9 +140,9 @@ const CardActions = memo(function CardActions({
           sx={{ color: hasPriceAlerts ? 'signal.main' : 'text.secondary' }}
         >
           {hasPriceAlerts ? (
-            <NotificationsActiveOutlinedIcon sx={{ fontSize: 19 }} />
+            <NotificationsActiveOutlinedIcon sx={{ fontSize: 18 }} />
           ) : (
-            <AddAlertOutlinedIcon sx={{ fontSize: 19 }} />
+            <AddAlertOutlinedIcon sx={{ fontSize: 18 }} />
           )}
         </IconButton>
       </Tooltip>
@@ -231,7 +231,11 @@ const CardActions = memo(function CardActions({
           onClick={onTogglePin}
           sx={{ color: pinned ? 'primary.main' : 'text.secondary' }}
         >
-          {pinned ? <StarIcon /> : <StarBorderIcon />}
+          {pinned ? (
+            <StarIcon sx={{ fontSize: 18 }} />
+          ) : (
+            <StarBorderIcon sx={{ fontSize: 18 }} />
+          )}
         </IconButton>
       </Tooltip>
       {groups.length > 0 && (
@@ -246,7 +250,7 @@ const CardActions = memo(function CardActions({
               }}
               sx={{ color: 'text.secondary' }}
             >
-              <DriveFileMoveOutlinedIcon sx={{ fontSize: 20 }} />
+              <DriveFileMoveOutlinedIcon sx={{ fontSize: 18 }} />
             </IconButton>
           </Tooltip>
           <Menu
@@ -307,7 +311,7 @@ const CardActions = memo(function CardActions({
           onClick={onRemove}
           sx={removeButtonSx}
         >
-          <BookmarkRemoveIcon />
+          <BookmarkRemoveIcon sx={{ fontSize: 18 }} />
         </IconButton>
       </Tooltip>
     </Stack>
