@@ -259,6 +259,19 @@ export function SignalStatsRecentSamplesTable({
                       }}
                     />
                   )}
+                  {sample.macroBurst && (
+                    <Chip
+                      size="small"
+                      label={t.alerts.macroBurstTag}
+                      sx={{
+                        ml: 0.5,
+                        height: 18,
+                        fontSize: 10,
+                        color: 'text.secondary',
+                        backgroundColor: 'surface.subtle',
+                      }}
+                    />
+                  )}
                 </TableCell>
                 <TableCell>
                   <Chip

@@ -80,6 +80,14 @@ export const zh: Messages = {
     highPriorityOnlyHint:
       '常规异动仍亮卡圈与提示条；仅强平、大周期突破、三类共振或底图共振时弹窗/响铃。',
     highPriorityTag: '重点',
+    macroBurstTag: '联动',
+    macroBurstHeadline: (count, up) => `${count} 个品种齐${up ? '涨' : '跌'}`,
+    macroBurstNotificationTitle: (count, up) =>
+      `全板联动 — ${count} 个品种齐${up ? '涨' : '跌'}`,
+    macroBurstNotificationBody: (symbols, extra) =>
+      extra > 0
+        ? `${symbols.join(' · ')} 等共 ${symbols.length + extra} 个`
+        : symbols.join(' · '),
     outcomeSummary: (count, hitRate, avgMove) =>
       `已跟踪 ${count} 条 · 15分钟延续率 ${hitRate}% · 均幅 ${avgMove}`,
     outcomeLine: (parts) => `后续表现：${parts.join(' · ')}`,
@@ -106,6 +114,12 @@ export const zh: Messages = {
     triggeredHeadline: (above, price) =>
       above ? `突破目标价 ${price}` : `跌破目标价 ${price}`,
     triggeredPrice: (price) => `最新价 ${price}`,
+    levelHigh24h: '24H 高点',
+    levelLow24h: '24H 低点',
+    levelHigh7d: '7D 高点',
+    levelLow7d: '7D 低点',
+    levelHigh30d: '30D 高点',
+    levelLow30d: '30D 低点',
   },
 
   addTicker: {
@@ -113,6 +127,31 @@ export const zh: Messages = {
     noOptions: '没有匹配的永续合约',
     placeholder: '搜索币种，例如 SOL',
     group: '所属分组',
+  },
+
+  radar: {
+    action: '异动雷达',
+    actionHint: '扫描自选外 OKX 永续合约的 5m 强平、24h 极值与放量异动',
+    title: '全市场异动雷达',
+    subtitle:
+      '扫描尚未加入自选的 OKX 永续合约：实时 5 分钟强平、24 小时极值贴边与高成交额异动。',
+    refresh: '刷新快照',
+    filterLabel: '分类',
+    tabAll: '全部',
+    tabLiquidation: '5m 强平',
+    tabExtreme: '24h 极值',
+    tabMover: '大幅异动',
+    searchPlaceholder: '筛选币种…',
+    empty: '当前自选外暂无符合条件的异动合约。',
+    failed: '无法从交易所获取全市场快照。',
+    tagLiquidation: (share, longs) => `强平${longs ? '多' : '空'} ${share}`,
+    tagExtreme: (high) => (high ? '贴近24h高点' : '贴近24h低点'),
+    metaLine: (vol, range, liqUsd) =>
+      liqUsd
+        ? `24h 额 ${vol} · 振幅 ${range} · 5m 强平 ${liqUsd}`
+        : `24h 额 ${vol} · 振幅 ${range}`,
+    addToWatchlist: '加入自选',
+    added: '已在自选',
   },
 
   groups: {
@@ -204,8 +243,21 @@ export const zh: Messages = {
     failed: '无法从交易所获取该品种的历史数据',
     price: '价格',
     priceNote: '柱状为币本位成交量',
-    ratio: '多空账户比',
+    toggleSignals: (count) => `历史信号 (${count})`,
+    toggleLevels: '结构位',
+    levelHigh30d: '30D 高',
+    levelLow30d: '30D 低',
+    levelHigh7d: '7D 高',
+    levelLow7d: '7D 低',
+    levelHigh24h: '24H 高',
+    levelLow24h: '24H 低',
+    levelOpen: '开盘',
+    takerFlow: '主动买卖净流与 CVD',
+    takerFlowNote: '柱状为单根净主动买卖 · 折线为窗口累计 Delta',
+    ratio: '多空比（散户 vs 大户）',
     ratioNote: '1 表示多空持平',
+    ratioLegendCrowd: '散户账户比',
+    ratioLegendTop: '大户持仓比',
     openInterest: (symbol) => `持仓量（以 ${symbol} 计）`,
     funding: '资金费率',
     fundingNote: (settlements) => `最近 ${settlements} 次结算，单位 ‱`,
@@ -214,7 +266,11 @@ export const zh: Messages = {
   chart: {
     volume: '成交量',
     price: '价格',
-    ratio: '多空账户比',
+    ratio: '散户账户比',
+    topRatio: '大户持仓比',
+    cvd: '累计 CVD',
+    takerNet: '净主动流',
+    takerBuyShare: '主动买占比',
     openInterest: '持仓量',
     funding: '资金费率',
     kline: 'K线',

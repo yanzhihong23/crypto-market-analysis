@@ -143,3 +143,157 @@ export function summarizeAlertOutcomes(
     avgDirectionalMove: avg,
   }
 }
+
+/** Rolling window inside which synchronized multi-symbol alerts form a macro burst. */
+export const MACRO_BURST_WINDOW_MS = 1000 * 60 * 3
+
+/**
+ * Minimum distinct same-direction symbols firing inside `MACRO_BURST_WINDOW_MS`
+ * before they are treated as a board-wide macro burst rather than independent
+ * single-symbol anomalies. Scales gently from 3 on compact boards to 4 on
+ * fuller watchlists.
+ */
+export function macroBurstThreshold(boardSize: number): number {
+  return boardSize >= 12 ? 4 : 3
+}
+
+export interface MacroBurstCandidate {
+  id: string
+  instId: string
+  at: number
+  direction: SignalDirection
+  tier: FlagTier
+}
+
+export interface MacroBurstDetection {
+  /** IDs of all candidates belonging to an active same-direction burst. */
+  burstIds: Set<string>
+  /** Grouped candidates by direction for every direction that met the threshold. */
+  groups: Map<'up' | 'down', MacroBurstCandidate[]>
+}
+
+/**
+ * Identifies board-wide synchronized bursts among recent signal alerts.
+ * Only directional (`up` / `down`) alerts participate; distinct symbols are
+ * counted so one symbol cannot trigger a macro burst on its own.
+ */
+export function detectMacroBurstIds(
+  candidates: readonly MacroBurstCandidate[],
+  now: number,
+  boardSize: number,
+  windowMs = MACRO_BURST_WINDOW_MS,
+): MacroBurstDetection {
+  const cutoff = now - windowMs
+  const threshold = macroBurstThreshold(boardSize)
+  const byDir = new Map<'up' | 'down', MacroBurstCandidate[]>()
+
+  for (const item of candidates) {
+    if (item.at < cutoff || item.at > now + 1000) continue
+    if (item.direction !== 'up' && item.direction !== 'down') continue
+    const list = byDir.get(item.direction)
+    if (list) list.push(item)
+    else byDir.set(item.direction, [item])
+  }
+
+  const burstIds = new Set<string>()
+  const groups = new Map<'up' | 'down', MacroBurstCandidate[]>()
+
+  for (const [dir, list] of byDir) {
+    const distinctSymbols = new Set(list.map((item) => item.instId))
+    if (distinctSymbols.size < threshold) continue
+    groups.set(dir, list)
+    for (const item of list) burstIds.add(item.id)
+  }
+
+  return { burstIds, groups }
+}
+
+export interface TapeAlertLike {
+  id: string
+  instId: string
+  at: number
+  tier?: FlagTier
+  direction?: SignalDirection
+  macroBurst?: boolean
+}
+
+export type TapeDisplayEntry<T extends TapeAlertLike> =
+  | { kind: 'single'; alert: T }
+  | {
+      kind: 'burst'
+      id: string
+      direction: 'up' | 'down'
+      at: number
+      alerts: T[]
+      /** Lead symbol opened when clicking the collapsed burst entry. */
+      lead: T
+      hasHigh: boolean
+    }
+
+/**
+ * Collapses same-direction macro-burst alerts firing within `windowMs` into a
+ * single concise tape entry so a BTC-led sweep does not flood the bottom strip
+ * while isolated single-symbol alerts keep their full detail.
+ *
+ * Input alerts are expected newest-first (matching `useAlertStore.alerts`).
+ */
+export function groupAlertsForTape<T extends TapeAlertLike>(
+  alerts: readonly T[],
+  windowMs = MACRO_BURST_WINDOW_MS,
+): TapeDisplayEntry<T>[] {
+  const result: TapeDisplayEntry<T>[] = []
+  const consumed = new Set<string>()
+
+  for (let i = 0; i < alerts.length; i++) {
+    const current = alerts[i]
+    if (consumed.has(current.id)) continue
+
+    if (
+      !current.macroBurst ||
+      (current.direction !== 'up' && current.direction !== 'down')
+    ) {
+      consumed.add(current.id)
+      result.push({ kind: 'single', alert: current })
+      continue
+    }
+
+    const dir = current.direction
+    const group: T[] = [current]
+    consumed.add(current.id)
+    const seenSymbols = new Set<string>([current.instId])
+
+    for (let j = i + 1; j < alerts.length; j++) {
+      const peer = alerts[j]
+      if (consumed.has(peer.id)) continue
+      if (!peer.macroBurst || peer.direction !== dir) continue
+      if (Math.abs(current.at - peer.at) > windowMs) continue
+      consumed.add(peer.id)
+      if (!seenSymbols.has(peer.instId)) {
+        seenSymbols.add(peer.instId)
+        group.push(peer)
+      }
+    }
+
+    if (group.length < 2) {
+      result.push({ kind: 'single', alert: current })
+      continue
+    }
+
+    const lead =
+      group.find((item) => item.tier === 'high') ??
+      group.find((item) => item.instId.startsWith('BTC-')) ??
+      group[0]
+
+    result.push({
+      kind: 'burst',
+      id: `burst-${dir}-${current.at}-${group.length}`,
+      direction: dir,
+      at: current.at,
+      alerts: group,
+      lead,
+      hasHigh: group.some((item) => item.tier === 'high'),
+    })
+  }
+
+  return result
+}

@@ -15,7 +15,6 @@ import OkxTickerCard from '../components/OkxTickerCard'
 import AddTickerButton from '../components/AddTickerButton'
 import OkxMarketToolbar from '../components/OkxMarketToolbar'
 import EmptyWatchlist from '../components/EmptyWatchlist'
-import useOkxSignals from '../hooks/useOkxSignals'
 import useOkxTickerPercents from '../hooks/useOkxTickerPercents'
 import { useTickerSortValues } from '../hooks/useTickerField'
 
@@ -127,29 +126,6 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
   )
 })
 
-function OkxDetailDialog({
-  instId,
-  onSelectInstId,
-  onClose,
-}: {
-  instId: string
-  onSelectInstId: (nextInstId: string) => void
-  onClose: () => void
-}) {
-  const { signals } = useOkxSignals(instId)
-  return (
-    <Suspense fallback={null}>
-      <OkxTickerDetail
-        instId={instId}
-        open
-        onSelectInstId={onSelectInstId}
-        onClose={onClose}
-        signals={signals}
-      />
-    </Suspense>
-  )
-}
-
 /**
  * One dialog for the whole board, mounted only while a symbol is open. Driven
  * by `useOkxDetailStore` so a card's chart button, an alert in the bell or
@@ -157,16 +133,21 @@ function OkxDetailDialog({
  *
  * Kept mounted across symbol switches (no `key={instId}`) so stepping between
  * tickers does not flash the dialog backdrop or reset the active chart window.
+ * Live ticker & signal subscriptions stay isolated inside leaf components of
+ * `OkxTickerDetail` so 150ms price ticks never re-render the five Recharts SVGs.
  */
 function OkxDetailHost() {
   const instId = useOkxDetailStore((state) => state.instId)
   if (!instId) return null
   return (
-    <OkxDetailDialog
-      instId={instId}
-      onSelectInstId={openOkxDetail}
-      onClose={closeOkxDetail}
-    />
+    <Suspense fallback={null}>
+      <OkxTickerDetail
+        instId={instId}
+        open
+        onSelectInstId={openOkxDetail}
+        onClose={closeOkxDetail}
+      />
+    </Suspense>
   )
 }
 

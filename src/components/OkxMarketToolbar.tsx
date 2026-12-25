@@ -13,6 +13,7 @@ import {
 } from '@mui/material'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
+import TrackChangesRoundedIcon from '@mui/icons-material/TrackChangesRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import { Fragment, Suspense, useId, useState } from 'react'
 
@@ -26,6 +27,7 @@ import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxBoardBreadth from './OkxBoardBreadth'
 
 const OkxGroupDialog = lazyPage(() => import('./OkxGroupDialog'))
+const OkxMarketRadarDialog = lazyPage(() => import('./OkxMarketRadarDialog'))
 
 // Built per language rather than held as a constant, so the segments are named
 // in whichever one is on. Gainers and losers are separate segments rather than
@@ -60,6 +62,7 @@ export default function OkxMarketToolbar() {
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })
   const [expanded, setExpanded] = useState(false)
   const [newGroupOpen, setNewGroupOpen] = useState(false)
+  const [radarOpen, setRadarOpen] = useState(false)
   const panelId = useId()
 
   const sorts = sortOptions(t)
@@ -74,6 +77,12 @@ export default function OkxMarketToolbar() {
         onClose={() => setNewGroupOpen(false)}
         onSubmit={addGroup}
       />
+    </Suspense>
+  ) : null
+
+  const radarDialog = radarOpen ? (
+    <Suspense fallback={null}>
+      <OkxMarketRadarDialog open onClose={() => setRadarOpen(false)} />
     </Suspense>
   ) : null
 
@@ -232,6 +241,32 @@ export default function OkxMarketToolbar() {
             <ButtonBase
               onClick={() => {
                 setExpanded(false)
+                setRadarOpen(true)
+              }}
+              sx={(th) => ({
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.75,
+                py: 0.875,
+                px: 1.5,
+                borderRadius: '10px',
+                fontSize: 13,
+                fontWeight: 500,
+                color: 'text.secondary',
+                border: `1px dashed ${th.vars.palette.surface.border}`,
+                '&:hover': {
+                  color: 'text.primary',
+                  borderColor: th.vars.palette.surface.marker,
+                },
+              })}
+            >
+              <TrackChangesRoundedIcon sx={{ fontSize: 16 }} />
+              {t.radar.action}
+            </ButtonBase>
+            <ButtonBase
+              onClick={() => {
+                setExpanded(false)
                 setNewGroupOpen(true)
               }}
               sx={(th) => ({
@@ -258,6 +293,7 @@ export default function OkxMarketToolbar() {
           </Stack>
         </Collapse>
         {newGroupDialog}
+        {radarDialog}
       </Box>
     )
   }
@@ -335,6 +371,16 @@ export default function OkxMarketToolbar() {
               }}
             />
           </Tooltip>
+          <Tooltip title={t.radar.actionHint} arrow>
+            <IconButton
+              size="small"
+              aria-label={t.radar.action}
+              onClick={() => setRadarOpen(true)}
+              sx={{ color: 'text.secondary' }}
+            >
+              <TrackChangesRoundedIcon sx={{ fontSize: 19 }} />
+            </IconButton>
+          </Tooltip>
           <Tooltip title={t.groups.newGroup} arrow>
             <IconButton
               size="small"
@@ -349,6 +395,7 @@ export default function OkxMarketToolbar() {
         <OkxBoardBreadth />
       </Stack>
       {newGroupDialog}
+      {radarDialog}
     </>
   )
 }

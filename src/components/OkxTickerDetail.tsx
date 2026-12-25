@@ -1,5 +1,6 @@
 import {
   Box,
+  ButtonBase,
   Chip,
   CircularProgress,
   Dialog,
@@ -17,10 +18,27 @@ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
-import { useEffect, useId, useMemo, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 
+import useOkxSignals from '../hooks/useOkxSignals'
 import useOkxTicker from '../hooks/useOkxTicker'
-import { getOkxPercentSnapshot } from '../store/okxRealtimeTicker'
+import {
+  getOkxPercentSnapshot,
+  getOkxTickerSnapshot,
+  subscribeOkxTicker,
+} from '../store/okxRealtimeTicker'
+import {
+  getJournalSamplesByInstId,
+  subscribeJournal,
+} from '../store/signalJournalDb'
 import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
 import {
   openOkxPriceAlert,
@@ -29,6 +47,12 @@ import {
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { SortBy } from '../types/okx'
+import {
+  buildKeyLevelLines,
+  snapSignalsToPriceSeries,
+  syncByTime,
+} from '../utils/detailChartHelpers'
+import type { SignalSample } from '../utils/signalAnalytics'
 import {
   adjacentInstIds,
   buildWatchlistSections,
@@ -43,7 +67,6 @@ import { compactNumberFormatter, formatNumber } from '../utils'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
-import type { Signal } from '../utils/signals'
 
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxMarketMetrics from './OkxMarketMetrics'
@@ -51,12 +74,120 @@ import OkxTickerSwitcher from './OkxTickerSwitcher'
 import TimeframeGrid from './TimeframeGrid'
 import OkxBackdropPanel from './okx-detail/OkxBackdropPanel'
 import OkxDetailChartSection from './okx-detail/OkxDetailChartSection'
+import OkxTakerFlowChart from './okx-detail/OkxTakerFlowChart'
 
 const windowOptions = (t: Messages): SegmentedOption<DetailWindow>[] => [
   { value: DetailWindow.DAY, label: t.detail.window24h },
   { value: DetailWindow.THREE_DAYS, label: t.detail.window3d },
   { value: DetailWindow.MONTH, label: t.detail.window30d },
 ]
+
+// Module-level formatters keep stable references across renders so Recharts
+// `<YAxis width="auto">` never triggers synchronous `getBBox()` reflows.
+const formatTooltipTime = (value: number) =>
+  formatDateTime(value, DETAIL_TOOLTIP_FORMAT)
+const formatPriceY = (value: number) => formatNumber(value, 6)
+const formatRatioY = (value: number) => value.toFixed(2)
+const formatCompactY = (value: number) => compactNumberFormatter(value)
+const formatFundingX = (value: number) =>
+  formatDateTime(value, FUNDING_TICK_FORMAT)
+const formatFundingY = (value: number) => value.toFixed(1)
+const formatFundingTooltip = (value: number) =>
+  `${value > 0 ? '+' : ''}${value.toFixed(2)}‱`
+
+/**
+ * Subscribes only to the slowly changing 24h extremes + session open of a
+ * symbol, ignoring routine 150ms `last` price ticks so the chart tree stays
+ * completely idle while the user inspects tooltips.
+ */
+function useOkxTickerBounds(instId: string) {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeOkxTicker(instId, listener),
+    [instId],
+  )
+  const getSnapshot = useCallback(() => {
+    const t = getOkxTickerSnapshot(instId)
+    if (!t) return ''
+    return `${t.high24h}|${t.low24h}|${t.open}`
+  }, [instId])
+
+  const key = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useMemo(() => {
+    if (!key) return { high24h: 0, low24h: 0, open: 0 }
+    const [h, l, o] = key.split('|')
+    return { high24h: Number(h), low24h: Number(l), open: Number(o) }
+  }, [key])
+}
+
+/**
+ * Isolated live price readout for the dialog header so 150ms WebSocket price
+ * updates only repaint this single row instead of all five Recharts SVGs.
+ */
+const DetailLivePrice = memo(function DetailLivePrice({
+  instId,
+}: {
+  instId: string
+}) {
+  const ticker = useOkxTicker(instId)
+  if (ticker.last === '') return null
+
+  return (
+    <>
+      <Box
+        sx={{
+          alignSelf: 'center',
+          flexShrink: 0,
+          width: '1px',
+          height: 28,
+          backgroundColor: 'surface.border',
+        }}
+      />
+      <Stack
+        direction="row"
+        sx={{ alignItems: 'baseline', gap: 1, flexShrink: 0 }}
+      >
+        <Typography
+          sx={{
+            fontSize: { xs: 19, sm: 22 },
+            fontWeight: 600,
+            color: ticker.isUp ? 'market.up' : 'market.down',
+            ...numericFont,
+          }}
+        >
+          {ticker.last}
+        </Typography>
+
+        <Typography sx={{ fontSize: 13, color: ticker.color, ...numericFont }}>
+          {+ticker.percent > 0 ? '+' : ''}
+          {ticker.percent}%
+        </Typography>
+
+        <Typography
+          sx={{
+            display: { xs: 'none', sm: 'block' },
+            fontSize: 12,
+            color: ticker.color,
+            ...numericFont,
+          }}
+        >
+          ({ticker.dif})
+        </Typography>
+      </Stack>
+    </>
+  )
+})
+
+/** Isolated metrics + signals subscription so live ticks never bubble into charts. */
+const DetailMetricsStrip = memo(function DetailMetricsStrip({
+  instId,
+}: {
+  instId: string
+}) {
+  const { signals } = useOkxSignals(instId)
+  return (
+    <OkxMarketMetrics instId={instId} signals={signals} variant="labeled" />
+  )
+})
 
 /**
  * The card is a glance; this is the look that follows it. Every reading the
@@ -73,20 +204,21 @@ export default function OkxTickerDetail({
   open,
   onSelectInstId,
   onClose,
-  signals,
 }: {
   instId: string
   open: boolean
   onSelectInstId?: (nextInstId: string) => void
   onClose: () => void
-  /** Same pass as the card — detail reuses chips without a second subscription. */
-  signals: Signal[]
 }) {
   const theme = useTheme()
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'))
   const [detailWindow, setDetailWindow] = useState(DetailWindow.DAY)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const ticker = useOkxTicker(instId)
+  const [showSignals, setShowSignals] = useState(true)
+  const [showLevels, setShowLevels] = useState(false)
+  const [journalSamples, setJournalSamples] = useState<SignalSample[]>([])
+  const bounds = useOkxTickerBounds(instId)
+  const dailyStats = useOkxMarketStore((state) => state.dailyStats[instId])
   // Nothing is fetched until the dialog is open, so a board of thirty cards
   // does not carry thirty sets of history it will never show.
   const detail = useOkxTickerDetail(instId, detailWindow, open)
@@ -192,6 +324,30 @@ export default function OkxTickerDetail({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open, pickerOpen, priceAlertOpen, onSelectInstId, prevInstId, nextInstId])
 
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    const windowMs =
+      detailWindow === DetailWindow.DAY
+        ? 24 * 60 * 60 * 1000
+        : detailWindow === DetailWindow.THREE_DAYS
+          ? 3 * 24 * 60 * 60 * 1000
+          : 30 * 24 * 60 * 60 * 1000
+    const load = () => {
+      void getJournalSamplesByInstId(instId, Date.now() - windowMs).then(
+        (items) => {
+          if (active) setJournalSamples(items)
+        },
+      )
+    }
+    load()
+    const unsubscribe = subscribeJournal(load)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [open, instId, detailWindow])
+
   const alertLines = useMemo(
     () =>
       priceRules.map((rule) => ({
@@ -204,15 +360,160 @@ export default function OkxTickerDetail({
     [priceRules, t],
   )
 
+  const levelLines = useMemo(
+    () =>
+      buildKeyLevelLines({
+        daily: dailyStats,
+        high24h: bounds.high24h,
+        low24h: bounds.low24h,
+        open: bounds.open,
+        labels: {
+          high30d: t.detail.levelHigh30d,
+          low30d: t.detail.levelLow30d,
+          high7d: t.detail.levelHigh7d,
+          low7d: t.detail.levelLow7d,
+          high24h: t.detail.levelHigh24h,
+          low24h: t.detail.levelLow24h,
+          open: t.detail.levelOpen,
+        },
+      }),
+    [dailyStats, bounds.high24h, bounds.low24h, bounds.open, t.detail],
+  )
+
+  const signalMarkers = useMemo(
+    () => snapSignalsToPriceSeries(journalSamples, detail.price),
+    [journalSamples, detail.price],
+  )
+
   const symbol = instId.split('-')[0]
   const neutral = theme.vars.palette.primary.main
-  const formatWindowTime = (value: number) =>
-    formatDateTime(value, detail.tickFormat)
-  const formatTooltipTime = (value: number) =>
-    formatDateTime(value, DETAIL_TOOLTIP_FORMAT)
-  // A tooltip reads one figure rather than a scale, so it can afford the unit
-  // the axis has to leave to the heading.
-  const inCoin = (value: string) => `${value} ${symbol}`
+  const windowOpts = useMemo(() => windowOptions(t), [t])
+  const formatWindowTime = useCallback(
+    (value: number) => formatDateTime(value, detail.tickFormat),
+    [detail.tickFormat],
+  )
+  const formatVolumeTooltip = useCallback(
+    (value: number) => `${compactNumberFormatter(value)} ${symbol}`,
+    [symbol],
+  )
+  const formatOiTooltip = useCallback(
+    (value: number) => `${formatNumber(value)} ${symbol}`,
+    [symbol],
+  )
+
+  const priceHeaderAction = useMemo(
+    () => (
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 0.75,
+        }}
+      >
+        {signalMarkers.length > 0 && (
+          <ButtonBase
+            onClick={() => setShowSignals((prev) => !prev)}
+            sx={(th) => ({
+              px: 1,
+              py: 0.375,
+              borderRadius: '8px',
+              fontSize: 11,
+              fontWeight: 500,
+              ...numericFont,
+              color: showSignals
+                ? th.vars.palette.signal.main
+                : th.vars.palette.text.secondary,
+              backgroundColor: showSignals
+                ? th.vars.palette.signal.surface
+                : th.vars.palette.surface.subtle,
+              transition: 'background-color 120ms ease',
+            })}
+          >
+            {t.detail.toggleSignals(signalMarkers.length)}
+          </ButtonBase>
+        )}
+        {levelLines.length > 0 && (
+          <ButtonBase
+            onClick={() => setShowLevels((prev) => !prev)}
+            sx={(th) => ({
+              px: 1,
+              py: 0.375,
+              borderRadius: '8px',
+              fontSize: 11,
+              fontWeight: 500,
+              color: showLevels
+                ? th.vars.palette.text.primary
+                : th.vars.palette.text.secondary,
+              backgroundColor: showLevels
+                ? th.vars.palette.action.selected
+                : th.vars.palette.surface.subtle,
+              transition: 'background-color 120ms ease',
+            })}
+          >
+            {t.detail.toggleLevels}
+          </ButtonBase>
+        )}
+        {!fullScreen && (
+          <SegmentedToggle
+            label={t.detail.window}
+            value={detailWindow}
+            options={windowOpts}
+            onChange={setDetailWindow}
+          />
+        )}
+      </Stack>
+    ),
+    [
+      detailWindow,
+      fullScreen,
+      levelLines.length,
+      showLevels,
+      showSignals,
+      signalMarkers.length,
+      t.detail,
+      windowOpts,
+    ],
+  )
+
+  const ratioHeaderAction = useMemo(
+    () =>
+      detail.hasTopRatio ? (
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+            <Box
+              sx={{
+                width: 8,
+                height: 2,
+                borderRadius: 1,
+                backgroundColor: neutral,
+              }}
+            />
+            <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+              {t.detail.ratioLegendCrowd}
+            </Typography>
+          </Stack>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+            <Box
+              sx={(th) => ({
+                width: 8,
+                height: 0,
+                borderTop: `2px dashed ${th.vars.palette.signal.main}`,
+              })}
+            />
+            <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+              {t.detail.ratioLegendTop}
+            </Typography>
+          </Stack>
+        </Stack>
+      ) : undefined,
+    [
+      detail.hasTopRatio,
+      neutral,
+      t.detail.ratioLegendCrowd,
+      t.detail.ratioLegendTop,
+    ],
+  )
 
   return (
     <Dialog
@@ -274,88 +575,7 @@ export default function OkxTickerDetail({
           onSelect={onSelectInstId}
         />
 
-        {/* Live price is absent when opened from an alert for a symbol that is
-            no longer subscribed on the board; skip the divider and readout
-            rather than printing an empty price beside +0%. */}
-        {ticker.last !== '' && (
-          <>
-            {/* What the symbol is, then what it costs. Along the row the two
-                run together — `USDT-SWAP 4072.7` reads for a moment as one
-                string of characters about the contract — and a hairline is the
-                cheapest way to say they are two things. The avatar's own
-                height, so it lands on a measure the row already keeps. */}
-            <Box
-              sx={{
-                alignSelf: 'center',
-                flexShrink: 0,
-                width: '1px',
-                height: 28,
-                backgroundColor: 'surface.border',
-              }}
-            />
-
-            {/* The live price stays on the dialog: the charts are history, and
-                without it the price you are looking at is the one from whenever
-                the candles were fetched.
-
-                One line and one baseline. Stacked, the price floated between
-                the two change lines while the symbol sat on a third, and a row
-                of three figures about one instrument was being read down a
-                column instead of across. It reads now the way it is said: XAU,
-                four thousand and seventy, down a percent and a half. */}
-            <Stack
-              direction="row"
-              sx={{ alignItems: 'baseline', gap: 1, flexShrink: 0 }}
-            >
-              <Typography
-                sx={{
-                  fontSize: { xs: 19, sm: 22 },
-                  fontWeight: 600,
-                  // The last tick's direction, not the 24h one. The card has
-                  // drawn it this way all along and says why on `LastPrice`:
-                  // this number is the print that just landed, and the 24h
-                  // reading already has the figures beside it, the metrics row
-                  // and the charts. Taking both from `ticker.color` made the
-                  // price restate the change percent and left the tick unsaid
-                  // anywhere on the dialog.
-                  color: ticker.isUp ? 'market.up' : 'market.down',
-                  ...numericFont,
-                }}
-              >
-                {ticker.last}
-              </Typography>
-
-              <Typography
-                sx={{ fontSize: 13, color: ticker.color, ...numericFont }}
-              >
-                {+ticker.percent > 0 ? '+' : ''}
-                {ticker.percent}%
-              </Typography>
-
-              {/* The same 24h change in the quote currency. Bracketed, which is
-                  what brackets are for — a restatement of what was just said,
-                  in other units — and the one device here that subordinates it
-                  without claiming it is a different kind of fact. Set in the
-                  change's own colour, like the card sets it; greying it said
-                  that, and a bare `-1.51% -62.2` ran the pair together into one
-                  mangled number.
-
-                  Gone below `sm`, where a phone has room for the symbol, the
-                  price and one reading of the change, and this is the other
-                  one. */}
-              <Typography
-                sx={{
-                  display: { xs: 'none', sm: 'block' },
-                  fontSize: 12,
-                  color: ticker.color,
-                  ...numericFont,
-                }}
-              >
-                ({ticker.dif})
-              </Typography>
-            </Stack>
-          </>
-        )}
+        <DetailLivePrice instId={instId} />
 
         <Stack
           direction="row"
@@ -458,11 +678,7 @@ export default function OkxTickerDetail({
             })}
           >
             <Box sx={{ px: 2, py: 1.5 }}>
-              <OkxMarketMetrics
-                instId={instId}
-                signals={signals}
-                variant="labeled"
-              />
+              <DetailMetricsStrip instId={instId} />
             </Box>
 
             <Divider />
@@ -542,7 +758,7 @@ export default function OkxTickerDetail({
             <SegmentedToggle
               label={t.detail.window}
               value={detailWindow}
-              options={windowOptions(t)}
+              options={windowOpts}
               onChange={setDetailWindow}
             />
           )}
@@ -554,7 +770,7 @@ export default function OkxTickerDetail({
                   <SegmentedToggle
                     label={t.detail.window}
                     value={detailWindow}
-                    options={windowOptions(t)}
+                    options={windowOpts}
                     onChange={setDetailWindow}
                   />
                 </Stack>
@@ -570,7 +786,7 @@ export default function OkxTickerDetail({
                   <SegmentedToggle
                     label={t.detail.window}
                     value={detailWindow}
-                    options={windowOptions(t)}
+                    options={windowOpts}
                     onChange={setDetailWindow}
                   />
                 </Stack>
@@ -594,44 +810,51 @@ export default function OkxTickerDetail({
               <OkxDetailChartSection
                 title={t.detail.price}
                 note={t.detail.priceNote}
-                headerAction={
-                  fullScreen ? undefined : (
-                    <SegmentedToggle
-                      label={t.detail.window}
-                      value={detailWindow}
-                      options={windowOptions(t)}
-                      onChange={setDetailWindow}
-                    />
-                  )
-                }
+                headerAction={priceHeaderAction}
                 data={detail.price}
                 failed={detail.failedSeries.price}
+                levelLines={showLevels ? levelLines : undefined}
                 alertLines={alertLines}
+                signalMarkers={showSignals ? signalMarkers : undefined}
                 height={220}
                 syncId={windowSyncId}
                 volumeKey="volume"
                 xDataFormatter={formatWindowTime}
                 xTooltipFormatter={formatTooltipTime}
-                yDataFormatter={(value) => formatNumber(value, 6)}
-                volumeFormatter={(value) =>
-                  inCoin(compactNumberFormatter(value))
-                }
+                yDataFormatter={formatPriceY}
+                volumeFormatter={formatVolumeTooltip}
+              />
+              <OkxTakerFlowChart
+                title={t.detail.takerFlow}
+                note={t.detail.takerFlowNote}
+                symbol={symbol}
+                data={detail.takerFlow}
+                failed={detail.failedSeries.takerFlow}
+                height={150}
+                syncId={windowSyncId}
+                syncMethod={syncByTime}
+                xDataFormatter={formatWindowTime}
+                xTooltipFormatter={formatTooltipTime}
               />
               {/* Everything below is a positioning reading, and none of them is
                   a price move, so none of them takes the price's red and green. */}
               <OkxDetailChartSection
                 title={t.detail.ratio}
                 note={t.detail.ratioNote}
+                headerAction={ratioHeaderAction}
                 data={detail.ratio}
                 failed={detail.failedSeries.ratio}
                 stroke={neutral}
+                secondaryKey={detail.hasTopRatio ? 'secondary' : undefined}
+                secondaryName={t.chart.topRatio}
+                secondaryStroke={theme.vars.palette.signal.main}
                 referenceY={1}
                 height={150}
                 syncId={windowSyncId}
                 valueName={t.chart.ratio}
                 xDataFormatter={formatWindowTime}
                 xTooltipFormatter={formatTooltipTime}
-                yDataFormatter={(value) => value.toFixed(2)}
+                yDataFormatter={formatRatioY}
               />
               <OkxDetailChartSection
                 title={t.detail.openInterest(symbol)}
@@ -643,8 +866,8 @@ export default function OkxTickerDetail({
                 valueName={t.chart.openInterest}
                 xDataFormatter={formatWindowTime}
                 xTooltipFormatter={formatTooltipTime}
-                yDataFormatter={(value) => compactNumberFormatter(value)}
-                tooltipFormatter={(value) => inCoin(formatNumber(value))}
+                yDataFormatter={formatCompactY}
+                tooltipFormatter={formatOiTooltip}
               />
               {/* Last, and on its own: settlements are the exchange's schedule,
                   not the window, so this one covers a different stretch of time
@@ -658,16 +881,12 @@ export default function OkxTickerDetail({
                 referenceY={0}
                 height={150}
                 valueName={t.chart.funding}
-                xDataFormatter={(value) =>
-                  formatDateTime(value, FUNDING_TICK_FORMAT)
-                }
-                yDataFormatter={(value) => value.toFixed(1)}
+                xDataFormatter={formatFundingX}
+                yDataFormatter={formatFundingY}
                 // Signed, like the rate on the card: which side is paying is
                 // most of what a funding reading says, and around zero the sign
                 // is the only thing that carries it.
-                tooltipFormatter={(value) =>
-                  `${value > 0 ? '+' : ''}${value.toFixed(2)}‱`
-                }
+                tooltipFormatter={formatFundingTooltip}
               />
             </Stack>
           )}

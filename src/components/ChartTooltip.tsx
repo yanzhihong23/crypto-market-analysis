@@ -1,4 +1,5 @@
 import { Box, Stack, Typography } from '@mui/material'
+import { memo } from 'react'
 
 import { numericFont } from '../fonts'
 
@@ -16,12 +17,12 @@ export interface ChartTooltipItem {
 /**
  * Compact, theme-aware tooltip surface shared by all Recharts views.
  *
- * Replaces Recharts' unstyled default box — which inherited browser 16px type
- * and generous vertical padding that swallowed half of a 150px synced chart —
- * with a tight key-value readout in tabular numerals that tracks the cursor
- * cleanly in both light and dark schemes.
+ * Uses a solid elevated surface without `backdrop-filter: blur(...)` because
+ * four synchronized charts move four tooltip overlays simultaneously on every
+ * pointer frame; GPU backdrop blurs across four moving SVG layers cause
+ * visible stutter on macOS/WebKit.
  */
-export default function ChartTooltipCard({
+function ChartTooltipCard({
   title,
   items,
   compact = false,
@@ -39,16 +40,10 @@ export default function ChartTooltipCard({
         py: compact ? 0.625 : 0.75,
         borderRadius: compact ? '8px' : '10px',
         border: `1px solid ${theme.vars.palette.surface.border}`,
-        // Slight translucency lets the grid/curve peek through beneath the
-        // floating card without dropping text contrast.
         backgroundColor: theme.vars.palette.background.paper,
-        '@supports (background-color: color-mix(in srgb, white 50%, transparent))':
-          {
-            backgroundColor: `color-mix(in srgb, ${theme.vars.palette.background.paper} 92%, transparent)`,
-            backdropFilter: 'blur(8px)',
-          },
         boxShadow: theme.vars.palette.surface.shadow,
         pointerEvents: 'none',
+        contain: 'layout style paint',
         minWidth: compact ? 112 : 136,
       })}
     >
@@ -121,3 +116,5 @@ export default function ChartTooltipCard({
     </Box>
   )
 }
+
+export default memo(ChartTooltipCard)

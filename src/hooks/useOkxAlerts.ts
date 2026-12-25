@@ -17,7 +17,10 @@ import { subscribeOkxLiquidationAny } from '../store/okxRealtimeLiquidation'
 import { subscribeOkxBasisAny } from '../store/okxRealtimeBasis'
 import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
 import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
-import { putJournalSample } from '../store/signalJournalDb'
+import {
+  markJournalMacroBurst,
+  putJournalSample,
+} from '../store/signalJournalDb'
 import {
   type BackgroundMode,
   getBackgroundMode,
@@ -27,12 +30,16 @@ import { beep, isAway, showNotification } from '../utils/alarm'
 import {
   AlertMemory,
   DEFAULT_COOLDOWN_MS,
+  MACRO_BURST_WINDOW_MS,
+  type MacroBurstCandidate,
+  detectMacroBurstIds,
   evaluateAlertOutcomes,
   memoryOfFlag,
   shouldEmitAlert,
 } from '../utils/alertEngine'
 import { collectSignals } from '../utils/detectors'
-import { flagStateOf } from '../utils/signals'
+import { type FlagState, flagStateOf } from '../utils/signals'
+import type { BackdropReading } from '../utils/backdrop'
 import { currentMessages } from '../i18n'
 
 /**
@@ -88,10 +95,21 @@ export default function useOkxAlerts() {
   useEffect(() => {
     const flagged = new Map<string, boolean>()
     const lastAlert = new Map<string, AlertMemory>()
+    const recentEmitted: MacroBurstCandidate[] = []
+    const lastBurstNotifiedAt = new Map<'up' | 'down', number>()
     const dirtyInstIds = new Set<string>()
     let allDirty = true
     const startedAt = Date.now()
     let passTimer: ReturnType<typeof setTimeout> | undefined
+
+    interface EmittedEntry {
+      id: string
+      instId: string
+      at: number
+      flag: FlagState
+      backdropReadings: BackdropReading[]
+      triggerPrice?: number
+    }
 
     const evaluate = () => {
       const { instIds, groups, symbolGroup } = useWatchlistStore.getState()
@@ -136,6 +154,7 @@ export default function useOkxAlerts() {
         }
 
         const t = currentMessages()
+        const emittedBatch: EmittedEntry[] = []
 
         for (const instId of targets) {
           const gid = groups.length
@@ -174,46 +193,49 @@ export default function useOkxAlerts() {
           const livePrice = Number(getOkxLatestTicker(instId)?.last)
           const triggerPrice =
             Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
-          const alertId = `${instId}-${now}`
-          useAlertStore.getState().push({
-            id: alertId,
+          emittedBatch.push({
+            id: `${instId}-${now}`,
             instId,
             at: now,
-            headline: flag.headline,
-            reasons: flag.reasons,
-            context: backdropReadings,
-            tier: flag.tier,
-            regime: flag.regime,
-            direction: flag.direction,
+            flag,
+            backdropReadings,
             triggerPrice,
           })
+        }
 
-          if (triggerPrice) {
-            void putJournalSample({
-              id: alertId,
-              instId,
-              at: now,
-              headline: flag.headline,
-              tier: flag.tier,
-              regime: flag.regime,
-              direction: flag.direction,
-              families: flag.families,
-              kinds: flag.reasons.map((reason) => reason.kind),
-              backdropKinds: backdropReadings.map((reading) => reading.kind),
-              reasons: flag.reasons.map((reason) => ({
-                kind: reason.kind,
-                label: reason.label,
-                detail: reason.detail,
-                deviation: reason.deviation,
-              })),
-              context: backdropReadings.map((reading) => ({
-                kind: reading.kind,
-                label: reading.label,
-                detail: reading.detail,
-              })),
-              triggerPrice,
-              source: 'live',
-            })
+        if (emittedBatch.length) {
+          // Prune expired entries from the rolling macro-burst buffer.
+          const burstCutoff = now - MACRO_BURST_WINDOW_MS
+          while (recentEmitted.length && recentEmitted[0].at < burstCutoff) {
+            recentEmitted.shift()
+          }
+
+          const priorIds = new Set(recentEmitted.map((item) => item.id))
+          const batchCandidates: MacroBurstCandidate[] = emittedBatch.map(
+            (entry) => ({
+              id: entry.id,
+              instId: entry.instId,
+              at: entry.at,
+              direction: entry.flag.direction,
+              tier: entry.flag.tier,
+            }),
+          )
+
+          const { burstIds, groups: burstGroups } = detectMacroBurstIds(
+            [...recentEmitted, ...batchCandidates],
+            now,
+            instIds.length,
+          )
+
+          // Retroactively tag earlier peers that initiated this macro burst.
+          const retroBurstIds = [...burstIds].filter((id) => priorIds.has(id))
+          if (retroBurstIds.length) {
+            useAlertStore.getState().markMacroBurst(retroBurstIds)
+            void markJournalMacroBurst(retroBurstIds)
+          }
+
+          for (const candidate of batchCandidates) {
+            recentEmitted.push(candidate)
           }
 
           const {
@@ -222,22 +244,121 @@ export default function useOkxAlerts() {
             quietWhenPresent,
             highPriorityOnly,
           } = useAlertStore.getState()
+          const canAlertUser = !quietWhenPresent || isAway()
+          let shouldBeep = false
 
-          if (highPriorityOnly && flag.tier !== 'high') continue
-          if (quietWhenPresent && !isAway()) continue
-
-          if (notificationsEnabled) {
-            showNotification(
-              `${instId.split('-')[0]} — ${flag.headline}`,
-              flag.reasons
-                .slice(0, MAX_NOTIFIED_REASONS)
-                .map((reason) => reason.detail)
-                .join(' · '),
+          for (const entry of emittedBatch) {
+            const {
+              id: alertId,
               instId,
-              () => openOkxDetail(instId),
-            )
+              flag,
+              backdropReadings,
+              triggerPrice,
+            } = entry
+            const isMacroBurst = burstIds.has(alertId)
+
+            useAlertStore.getState().push({
+              id: alertId,
+              instId,
+              at: now,
+              headline: flag.headline,
+              reasons: flag.reasons,
+              context: backdropReadings,
+              tier: flag.tier,
+              regime: flag.regime,
+              direction: flag.direction,
+              macroBurst: isMacroBurst || undefined,
+              triggerPrice,
+            })
+
+            if (triggerPrice) {
+              void putJournalSample({
+                id: alertId,
+                instId,
+                at: now,
+                headline: flag.headline,
+                tier: flag.tier,
+                regime: flag.regime,
+                direction: flag.direction,
+                macroBurst: isMacroBurst || undefined,
+                families: flag.families,
+                kinds: flag.reasons.map((reason) => reason.kind),
+                backdropKinds: backdropReadings.map((reading) => reading.kind),
+                reasons: flag.reasons.map((reason) => ({
+                  kind: reason.kind,
+                  label: reason.label,
+                  detail: reason.detail,
+                  deviation: reason.deviation,
+                })),
+                context: backdropReadings.map((reading) => ({
+                  kind: reading.kind,
+                  label: reading.label,
+                  detail: reading.detail,
+                })),
+                triggerPrice,
+                source: 'live',
+              })
+            }
+
+            if (isMacroBurst) continue
+            if (highPriorityOnly && flag.tier !== 'high') continue
+            if (!canAlertUser) continue
+
+            if (notificationsEnabled) {
+              showNotification(
+                `${instId.split('-')[0]} — ${flag.headline}`,
+                flag.reasons
+                  .slice(0, MAX_NOTIFIED_REASONS)
+                  .map((reason) => reason.detail)
+                  .join(' · '),
+                instId,
+                () => openOkxDetail(instId),
+              )
+            }
+            if (soundEnabled) shouldBeep = true
           }
-          if (soundEnabled) beep()
+
+          // Emit at most one aggregated notification per burst direction per window.
+          if (canAlertUser && burstGroups.size) {
+            for (const [dir, members] of burstGroups) {
+              const lastSent = lastBurstNotifiedAt.get(dir) ?? 0
+              if (now - lastSent < MACRO_BURST_WINDOW_MS) continue
+              const hasEligible =
+                !highPriorityOnly ||
+                members.some((member) => member.tier === 'high')
+              if (!hasEligible) continue
+
+              lastBurstNotifiedAt.set(dir, now)
+              const uniqueSymbols: string[] = []
+              const seen = new Set<string>()
+              let leadInstId = members[0].instId
+              for (const member of members) {
+                if (member.tier === 'high') leadInstId = member.instId
+                const sym = member.instId.split('-')[0]
+                if (!seen.has(sym)) {
+                  seen.add(sym)
+                  uniqueSymbols.push(sym)
+                }
+              }
+
+              if (notificationsEnabled) {
+                const shown = uniqueSymbols.slice(0, 4)
+                const extra = Math.max(0, uniqueSymbols.length - shown.length)
+                showNotification(
+                  t.alerts.macroBurstNotificationTitle(
+                    uniqueSymbols.length,
+                    dir === 'up',
+                  ),
+                  t.alerts.macroBurstNotificationBody(shown, extra),
+                  `macro-burst-${dir}`,
+                  () => openOkxDetail(leadInstId),
+                )
+              }
+              if (soundEnabled) shouldBeep = true
+            }
+          }
+
+          if (shouldBeep) beep()
         }
       }
 

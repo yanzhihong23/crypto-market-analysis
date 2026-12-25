@@ -34,6 +34,7 @@ import {
 import { recordOkxBasis } from '../store/okxRealtimeBasis'
 import { recordOkxSpread } from '../store/okxRealtimeSpread'
 import { recordOkxLiquidations } from '../store/okxRealtimeLiquidation'
+import { recordMarketLiquidations } from '../store/okxMarketRadar'
 import {
   getFeedStatus,
   getLastFeedMessage,
@@ -461,15 +462,17 @@ export const useOkxTickers = () => {
           // are that — and whatever it points at is another row of this same
           // message, which is already being counted. Skipping them is what
           // keeps a liquidation from being counted twice, not a gap.
-          if (!order?.instId || !watched.has(order.instId)) continue
-          recordOkxLiquidations(
-            order.instId,
-            (order.details ?? []).map((detail) => ({
-              sz: Number(detail.sz),
-              long: detail.posSide === 'long',
-              ts: Number(detail.ts),
-            })),
-          )
+          if (!order?.instId) continue
+          const details = (order.details ?? []).map((detail) => ({
+            sz: Number(detail.sz),
+            long: detail.posSide === 'long',
+            ts: Number(detail.ts),
+          }))
+          if (order.instId.endsWith('-USDT-SWAP')) {
+            recordMarketLiquidations(order.instId, details)
+          }
+          if (!watched.has(order.instId)) continue
+          recordOkxLiquidations(order.instId, details)
         }
         return
       }

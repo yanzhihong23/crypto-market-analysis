@@ -453,6 +453,23 @@ export default function AlertBellPopover({
                         {t.alerts.highPriorityTag}
                       </Box>
                     )}
+                    {alert.macroBurst && (
+                      <Box
+                        component="span"
+                        sx={{
+                          px: 0.625,
+                          py: 0.125,
+                          borderRadius: '4px',
+                          fontSize: 10,
+                          fontWeight: 600,
+                          lineHeight: 1.3,
+                          color: 'text.secondary',
+                          backgroundColor: 'surface.subtle',
+                        }}
+                      >
+                        {t.alerts.macroBurstTag}
+                      </Box>
+                    )}
                   </Stack>
                   <Stack
                     direction="row"

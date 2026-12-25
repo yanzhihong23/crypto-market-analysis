@@ -17,7 +17,12 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import { type PriceAlertDirection, useAlertStore } from '../store/useAlertStore'
+import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { formatNumber } from '../utils'
+import {
+  buildQuickPriceLevels,
+  type QuickPriceLevel,
+} from '../utils/detailChartHelpers'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
@@ -43,6 +48,7 @@ export default function OkxPriceAlertDialog({
 }) {
   const t = useMessages()
   const ticker = useOkxTicker(instId)
+  const dailyStats = useOkxMarketStore((state) => state.dailyStats[instId])
   const allRules = useAlertStore((state) => state.priceRules)
   const addPriceRule = useAlertStore((state) => state.addPriceRule)
   const removePriceRule = useAlertStore((state) => state.removePriceRule)
@@ -95,6 +101,39 @@ export default function OkxPriceAlertDialog({
     setPriceInput(roundToPrecision(next, ticker.last))
     setDirection(offsetPercent > 0 ? 'above' : 'below')
     setDirectionManual(false)
+  }
+
+  const quickLevels = useMemo(
+    () =>
+      buildQuickPriceLevels({
+        daily: dailyStats,
+        high24h: Number(ticker.high24h),
+        low24h: Number(ticker.low24h),
+        labels: {
+          high24h: t.priceAlert.levelHigh24h,
+          low24h: t.priceAlert.levelLow24h,
+          high7d: t.priceAlert.levelHigh7d,
+          low7d: t.priceAlert.levelLow7d,
+          high30d: t.priceAlert.levelHigh30d,
+          low30d: t.priceAlert.levelLow30d,
+        },
+      }),
+    [dailyStats, ticker.high24h, ticker.low24h, t.priceAlert],
+  )
+
+  const handleQuickLevel = (level: QuickPriceLevel) => {
+    setPriceInput(
+      hasLivePrice
+        ? roundToPrecision(level.price, ticker.last)
+        : String(level.price),
+    )
+    if (hasLivePrice) {
+      setDirection(level.price >= livePrice ? 'above' : 'below')
+      setDirectionManual(false)
+    }
+    if (!note.trim()) {
+      setNote(level.note)
+    }
   }
 
   const handleSubmit = (event: FormEvent) => {
@@ -239,6 +278,32 @@ export default function OkxPriceAlertDialog({
                       })}
                     >
                       {offset > 0 ? `+${offset}%` : `${offset}%`}
+                    </ButtonBase>
+                  ))}
+                </Stack>
+              )}
+
+              {quickLevels.length > 0 && (
+                <Stack direction="row" sx={{ gap: 0.75, flexWrap: 'wrap' }}>
+                  {quickLevels.map((level) => (
+                    <ButtonBase
+                      key={level.key}
+                      onClick={() => handleQuickLevel(level)}
+                      sx={(theme) => ({
+                        px: 1,
+                        py: 0.375,
+                        borderRadius: '8px',
+                        fontSize: 11,
+                        fontWeight: 500,
+                        color: 'text.secondary',
+                        backgroundColor: theme.vars.palette.surface.subtle,
+                        '&:hover': {
+                          color: 'text.primary',
+                          backgroundColor: theme.vars.palette.action.hover,
+                        },
+                      })}
+                    >
+                      {level.label}
                     </ButtonBase>
                   ))}
                 </Stack>

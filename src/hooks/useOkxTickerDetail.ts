@@ -5,10 +5,18 @@ import {
   fetchOkxKlines,
   fetchOkxOpenInterestHistory,
   fetchOkxRatio,
+  fetchOkxTakerVolume,
+  fetchOkxTopTraderPositionRatio,
   type RubikPeriod,
 } from '../apis'
 import { isAbortError } from '../apis/util'
 import { Period } from '../types/okx'
+import {
+  buildTakerFlowSeries,
+  mergeRatioWithTopTraders,
+  type MergedRatioPoint,
+  type TakerFlowPoint,
+} from '../utils/detailChartHelpers'
 
 export enum DetailWindow {
   DAY = '24H',
@@ -35,6 +43,8 @@ const WINDOWS: Record<
     klinePeriod: Period
     klineLimit: number
     ratioPeriod: RubikPeriod
+    topRatioPeriod: RubikPeriod
+    takerPeriod: RubikPeriod
     openInterestPeriod: RubikPeriod
     /** Axis labels only need what changes across the window. */
     tickFormat: string
@@ -45,6 +55,8 @@ const WINDOWS: Record<
     klinePeriod: Period.MINUTE_15,
     klineLimit: 96,
     ratioPeriod: '5m',
+    topRatioPeriod: '1H',
+    takerPeriod: '1H',
     openInterestPeriod: '1H',
     tickFormat: 'HH:mm',
   },
@@ -53,6 +65,8 @@ const WINDOWS: Record<
     klinePeriod: Period.HOUR_1,
     klineLimit: 72,
     ratioPeriod: '1H',
+    topRatioPeriod: '1H',
+    takerPeriod: '1H',
     openInterestPeriod: '1H',
     tickFormat: 'dd HH:mm',
   },
@@ -61,6 +75,8 @@ const WINDOWS: Record<
     klinePeriod: Period.HOUR_4,
     klineLimit: 180,
     ratioPeriod: '1D',
+    topRatioPeriod: '1D',
+    takerPeriod: '1D',
     openInterestPeriod: '1D',
     tickFormat: 'MM-dd',
   },
@@ -101,6 +117,7 @@ export interface SeriesPoint {
 export interface FailedSeries {
   price: boolean
   ratio: boolean
+  takerFlow: boolean
   funding: boolean
   openInterest: boolean
 }
@@ -108,13 +125,16 @@ export interface FailedSeries {
 const NO_FAILED_SERIES: FailedSeries = {
   price: false,
   ratio: false,
+  takerFlow: false,
   funding: false,
   openInterest: false,
 }
 
 export interface TickerDetail {
   price: SeriesPoint[]
-  ratio: SeriesPoint[]
+  ratio: MergedRatioPoint[]
+  hasTopRatio: boolean
+  takerFlow: TakerFlowPoint[]
   funding: SeriesPoint[]
   openInterest: SeriesPoint[]
   /**
@@ -124,7 +144,7 @@ export interface TickerDetail {
    */
   tickFormat: string
   loading: boolean
-  /** True only when all four series failed; partial failures degrade per chart. */
+  /** True only when all core series failed; partial failures degrade per chart. */
   failed: boolean
   failedSeries: FailedSeries
 }
@@ -132,6 +152,8 @@ export interface TickerDetail {
 const EMPTY: TickerDetail = {
   price: [],
   ratio: [],
+  hasTopRatio: false,
+  takerFlow: [],
   funding: [],
   openInterest: [],
   tickFormat: WINDOWS[DetailWindow.DAY].tickFormat,
@@ -268,6 +290,14 @@ export default function useOkxTickerDetail(
         { coin: instId.split('-')[0], period: config.ratioPeriod },
         requestOptions,
       ),
+      fetchOkxTopTraderPositionRatio(
+        { instId, period: config.topRatioPeriod },
+        requestOptions,
+      ),
+      fetchOkxTakerVolume(
+        { instId, period: config.takerPeriod, limit: 100 },
+        requestOptions,
+      ),
       fetchOkxFundingRateHistory(
         { instId, limit: FUNDING_SETTLEMENTS },
         requestOptions,
@@ -279,78 +309,109 @@ export default function useOkxTickerDetail(
         },
         requestOptions,
       ),
-    ]).then(([klinesRes, ratioRes, fundingRes, oiRes]) => {
-      if (controller.signal.aborted) return
+    ]).then(
+      ([klinesRes, ratioRes, topRatioRes, takerRes, fundingRes, oiRes]) => {
+        if (controller.signal.aborted) return
 
-      const failedSeries: FailedSeries = {
-        price: klinesRes.status === 'rejected',
-        ratio: ratioRes.status === 'rejected',
-        funding: fundingRes.status === 'rejected',
-        openInterest: oiRes.status === 'rejected',
-      }
-
-      for (const result of [klinesRes, ratioRes, fundingRes, oiRes]) {
-        if (result.status === 'rejected' && !isAbortError(result.reason)) {
-          console.error('Failed to fetch ticker detail series:', result.reason)
+        const failedSeries: FailedSeries = {
+          price: klinesRes.status === 'rejected',
+          ratio:
+            ratioRes.status === 'rejected' && topRatioRes.status === 'rejected',
+          takerFlow: takerRes.status === 'rejected',
+          funding: fundingRes.status === 'rejected',
+          openInterest: oiRes.status === 'rejected',
         }
-      }
 
-      const allFailed =
-        failedSeries.price &&
-        failedSeries.ratio &&
-        failedSeries.funding &&
-        failedSeries.openInterest
+        for (const result of [
+          klinesRes,
+          ratioRes,
+          topRatioRes,
+          takerRes,
+          fundingRes,
+          oiRes,
+        ]) {
+          if (result.status === 'rejected' && !isAbortError(result.reason)) {
+            console.error(
+              'Failed to fetch ticker detail series:',
+              result.reason,
+            )
+          }
+        }
 
-      if (allFailed) {
-        setDetail({
-          ...EMPTY,
-          instId,
-          tickFormat: config.tickFormat,
-          failed: true,
-          failedSeries,
-        })
-        return
-      }
+        const allFailed =
+          failedSeries.price &&
+          failedSeries.ratio &&
+          failedSeries.takerFlow &&
+          failedSeries.funding &&
+          failedSeries.openInterest
 
-      const klines = klinesRes.status === 'fulfilled' ? klinesRes.value : []
-      const ratio = ratioRes.status === 'fulfilled' ? ratioRes.value : []
-      const funding = fundingRes.status === 'fulfilled' ? fundingRes.value : []
-      const openInterest = oiRes.status === 'fulfilled' ? oiRes.value : []
+        if (allFailed) {
+          setDetail({
+            ...EMPTY,
+            instId,
+            tickFormat: config.tickFormat,
+            failed: true,
+            failedSeries,
+          })
+          return
+        }
 
-      const nextState: TickerDetailState = {
-        instId,
-        price: toPriceSeries(Array.isArray(klines) ? klines : [], since),
-        ratio: toSeries(Array.isArray(ratio) ? ratio : [], 1, since),
-        // Settlements are their own window, and in the unit the card shows.
-        funding: (Array.isArray(funding) ? funding : [])
-          .map((row) => ({
-            time: Number(row.fundingTime),
-            value: Number(row.realizedRate || row.fundingRate) * 10000,
-          }))
-          .reverse(),
-        // Coin rather than USD: a notional series rises with the price even
-        // when not one contract has changed hands.
-        openInterest: toSeries(
-          Array.isArray(openInterest) ? openInterest : [],
-          2,
+        const klines = klinesRes.status === 'fulfilled' ? klinesRes.value : []
+        const ratio = ratioRes.status === 'fulfilled' ? ratioRes.value : []
+        const topRatio =
+          topRatioRes.status === 'fulfilled' ? topRatioRes.value : []
+        const taker = takerRes.status === 'fulfilled' ? takerRes.value : []
+        const funding =
+          fundingRes.status === 'fulfilled' ? fundingRes.value : []
+        const openInterest = oiRes.status === 'fulfilled' ? oiRes.value : []
+
+        const mergedRatio = mergeRatioWithTopTraders(
+          Array.isArray(ratio) ? ratio : [],
+          Array.isArray(topRatio) ? topRatio : [],
           since,
-        ),
-        tickFormat: config.tickFormat,
-        loading: false,
-        failed: false,
-        failedSeries,
-      }
+        )
 
-      const anyFailed =
-        failedSeries.price ||
-        failedSeries.ratio ||
-        failedSeries.funding ||
-        failedSeries.openInterest
-      if (!anyFailed) {
-        writeCachedDetail(cacheKey, nextState)
-      }
-      setDetail(nextState)
-    })
+        const nextState: TickerDetailState = {
+          instId,
+          price: toPriceSeries(Array.isArray(klines) ? klines : [], since),
+          ratio: mergedRatio.points,
+          hasTopRatio: mergedRatio.hasTopRatio,
+          takerFlow: buildTakerFlowSeries(
+            Array.isArray(taker) ? taker : [],
+            since,
+          ),
+          // Settlements are their own window, and in the unit the card shows.
+          funding: (Array.isArray(funding) ? funding : [])
+            .map((row) => ({
+              time: Number(row.fundingTime),
+              value: Number(row.realizedRate || row.fundingRate) * 10000,
+            }))
+            .reverse(),
+          // Coin rather than USD: a notional series rises with the price even
+          // when not one contract has changed hands.
+          openInterest: toSeries(
+            Array.isArray(openInterest) ? openInterest : [],
+            2,
+            since,
+          ),
+          tickFormat: config.tickFormat,
+          loading: false,
+          failed: false,
+          failedSeries,
+        }
+
+        const anyFailed =
+          failedSeries.price ||
+          failedSeries.ratio ||
+          failedSeries.takerFlow ||
+          failedSeries.funding ||
+          failedSeries.openInterest
+        if (!anyFailed) {
+          writeCachedDetail(cacheKey, nextState)
+        }
+        setDetail(nextState)
+      },
+    )
 
     return () => {
       controller.abort()

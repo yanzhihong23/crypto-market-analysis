@@ -70,6 +70,8 @@ export interface Alert {
   regime?: SignalRegime | null
   /** Dominant directional lean when fired, used to measure follow-through. */
   direction?: SignalDirection
+  /** True when fired alongside a synchronized multi-symbol board burst. */
+  macroBurst?: boolean
   /** Live contract price when the alert fired, for +5m/+15m/+1h outcome tracking. */
   triggerPrice?: number
   /** Realized percent returns measured after the alert fired. */
@@ -95,6 +97,7 @@ const MAX_ALERTS = 50
 interface AlertStore {
   alerts: Alert[]
   push: (alert: Alert) => void
+  markMacroBurst: (ids: string[]) => void
   recordOutcomes: (updates: Record<string, AlertOutcomes>) => void
   clear: () => void
   priceRules: PriceAlertRule[]
@@ -154,6 +157,18 @@ export const useAlertStore = create<AlertStore>()(
         set((state) => ({
           alerts: [alert, ...state.alerts].slice(0, MAX_ALERTS),
         })),
+      markMacroBurst: (ids: string[]) =>
+        set((state) => {
+          if (!ids.length) return state
+          const target = new Set(ids)
+          let changed = false
+          const alerts = state.alerts.map((alert) => {
+            if (!target.has(alert.id) || alert.macroBurst) return alert
+            changed = true
+            return { ...alert, macroBurst: true }
+          })
+          return changed ? { alerts } : state
+        }),
       recordOutcomes: (updates: Record<string, AlertOutcomes>) =>
         set((state) => {
           const keys = Object.keys(updates)

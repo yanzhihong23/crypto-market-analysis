@@ -62,6 +62,8 @@ export interface SignalSample {
   context?: SignalSampleContext[]
   triggerPrice: number
   source: 'live' | 'backtest'
+  /** True when this alert fired inside a synchronized multi-symbol burst. */
+  macroBurst?: boolean
   outcomes?: HorizonOutcomes
 }
 
@@ -424,6 +426,7 @@ export function samplesToCsv(samples: SignalSample[]) {
     'tier',
     'regime',
     'direction',
+    'macro_burst',
     'headline',
     'kinds',
     'backdrop',
@@ -450,6 +453,7 @@ export function samplesToCsv(samples: SignalSample[]) {
       s.tier,
       s.regime ?? '',
       s.direction,
+      s.macroBurst ? '1' : '0',
       s.headline,
       s.kinds.join('|'),
       s.backdropKinds.join('|'),

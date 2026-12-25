@@ -119,6 +119,20 @@ export async function getAllJournalSamples(): Promise<SignalSample[]> {
   return items.sort((a, b) => b.at - a.at)
 }
 
+/**
+ * Returns samples for one instrument at or after `since`, ordered oldest-first
+ * for chart marker overlays.
+ */
+export async function getJournalSamplesByInstId(
+  instId: string,
+  since = 0,
+): Promise<SignalSample[]> {
+  const all = await getAllJournalSamples()
+  return all
+    .filter((sample) => sample.instId === instId && sample.at >= since)
+    .sort((a, b) => a.at - b.at)
+}
+
 export async function putJournalSample(sample: SignalSample): Promise<void> {
   await putJournalSamples([sample])
 }
@@ -188,6 +202,47 @@ export async function updateJournalOutcomes(
       ...existing,
       outcomes: { ...existing.outcomes, ...updates[id] },
     })
+    updated++
+  }
+
+  await txDone(tx)
+  if (updated) notify()
+  return updated
+}
+
+/**
+ * Retroactively tags samples that initiated a synchronized macro burst once
+ * enough sibling symbols fired within the burst window.
+ */
+export async function markJournalMacroBurst(ids: string[]): Promise<number> {
+  if (!ids.length) return 0
+  const db = await openDb()
+  if (!db) {
+    let updated = 0
+    for (const id of ids) {
+      const existing = memoryFallback.get(id)
+      if (!existing || existing.macroBurst) continue
+      memoryFallback.set(id, { ...existing, macroBurst: true })
+      updated++
+    }
+    if (updated) notify()
+    return updated
+  }
+
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  const store = tx.objectStore(STORE_NAME)
+  let updated = 0
+
+  for (const id of ids) {
+    const existing = await new Promise<SignalSample | undefined>(
+      (resolve, reject) => {
+        const req = store.get(id)
+        req.onsuccess = () => resolve(req.result as SignalSample | undefined)
+        req.onerror = () => reject(req.error)
+      },
+    )
+    if (!existing || existing.macroBurst) continue
+    store.put({ ...existing, macroBurst: true })
     updated++
   }
 

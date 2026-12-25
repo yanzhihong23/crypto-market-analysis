@@ -100,6 +100,13 @@ export const en = {
     highPriorityOnlyHint:
       'Skip desktop ping/sound on routine rings; keep liquidations, major breakouts and 3-family signals.',
     highPriorityTag: 'HIGH',
+    macroBurstTag: 'BURST',
+    macroBurstHeadline: (count: number, up: boolean) =>
+      `${count} symbols ${up ? 'surging' : 'dropping'} together`,
+    macroBurstNotificationTitle: (count: number, up: boolean) =>
+      `Market burst — ${count} symbols ${up ? 'up' : 'down'}`,
+    macroBurstNotificationBody: (symbols: string[], extra: number) =>
+      extra > 0 ? `${symbols.join(' · ')} +${extra} more` : symbols.join(' · '),
     outcomeSummary: (count: number, hitRate: number, avgMove: string) =>
       `${count} tracked · 15m follow-through ${hitRate}% · avg ${avgMove}`,
     outcomeLine: (parts: string[]) => `After: ${parts.join(' · ')}`,
@@ -128,6 +135,12 @@ export const en = {
     triggeredHeadline: (above: boolean, price: string) =>
       above ? `Crossed above ${price}` : `Crossed below ${price}`,
     triggeredPrice: (price: string) => `Last ${price}`,
+    levelHigh24h: '24H high',
+    levelLow24h: '24H low',
+    levelHigh7d: '7D high',
+    levelLow7d: '7D low',
+    levelHigh30d: '30D high',
+    levelLow30d: '30D low',
   },
 
   addTicker: {
@@ -136,6 +149,33 @@ export const en = {
     noOptions: 'No matching perpetual',
     placeholder: 'Search a symbol, e.g. SOL',
     group: 'Group',
+  },
+
+  radar: {
+    action: 'Market radar',
+    actionHint: 'Scan un-watched OKX perpetuals for liquidations and breakouts',
+    title: 'Market Radar',
+    subtitle:
+      'Active anomalies outside your watchlist — live 5m liquidations, 24h range extremes, and high-volume movers.',
+    refresh: 'Refresh snapshot',
+    filterLabel: 'Category',
+    tabAll: 'All',
+    tabLiquidation: '5m Liq',
+    tabExtreme: '24h Extremes',
+    tabMover: 'Movers',
+    searchPlaceholder: 'Filter symbol…',
+    empty: 'No un-watched perpetuals match right now.',
+    failed: 'Could not reach the exchange for market-wide snapshot.',
+    tagLiquidation: (share: string, longs: boolean) =>
+      `${share} ${longs ? 'longs' : 'shorts'} liq`,
+    tagExtreme: (high: boolean): string =>
+      high ? 'Near 24h high' : 'Near 24h low',
+    metaLine: (vol: string, range: string, liqUsd?: string) =>
+      liqUsd
+        ? `24h Vol ${vol} · Range ${range} · 5m Liq ${liqUsd}`
+        : `24h Vol ${vol} · Range ${range}`,
+    addToWatchlist: 'Add to watchlist',
+    added: 'In watchlist',
   },
 
   groups: {
@@ -241,8 +281,21 @@ export const en = {
     failed: "Could not reach the exchange for this symbol's history",
     price: 'Price',
     priceNote: 'bars are coin volume',
-    ratio: 'Long/short account ratio',
+    toggleSignals: (count: number) => `Signals (${count})`,
+    toggleLevels: 'Key levels',
+    levelHigh30d: '30D H',
+    levelLow30d: '30D L',
+    levelHigh7d: '7D H',
+    levelLow7d: '7D L',
+    levelHigh24h: '24H H',
+    levelLow24h: '24H L',
+    levelOpen: 'Open',
+    takerFlow: 'Taker net flow & CVD',
+    takerFlowNote: 'bars are net buy/sell · line is window CVD',
+    ratio: 'Long/short ratio',
     ratioNote: '1 is an even crowd',
+    ratioLegendCrowd: 'Crowd accounts',
+    ratioLegendTop: 'Top positions',
     openInterest: (symbol: string) => `Open interest, in ${symbol}`,
     funding: 'Funding rate',
     fundingNote: (settlements: number) =>
@@ -259,7 +312,11 @@ export const en = {
      * which unit the series is counted in, and the tooltip puts that on the
      * number instead.
      */
-    ratio: 'L/S ratio',
+    ratio: 'Crowd L/S',
+    topRatio: 'Top L/S',
+    cvd: 'CVD',
+    takerNet: 'Net taker',
+    takerBuyShare: 'Buy share',
     openInterest: 'Open interest',
     funding: 'Funding',
     kline: 'Kline',

@@ -20,6 +20,7 @@ import {
   isDocumentVisible,
   onVisibilityChange,
 } from '../store/uiFrameScheduler'
+import { groupAlertsForTape } from '../utils/alertEngine'
 import { formatRelativeTime } from '../utils/dateFormat'
 import { numericFont } from '../fonts'
 import { useLocale, useMessages } from '../i18n'
@@ -165,6 +166,7 @@ function useRecentAlerts(): Alert[] {
 
 export default function AlertTape() {
   const alerts = useRecentAlerts()
+  const entries = useMemo(() => groupAlertsForTape(alerts), [alerts])
   const dismiss = useAlertStore((state) => state.dismissTape)
   const t = useMessages()
   const locale = useLocale()
@@ -185,10 +187,11 @@ export default function AlertTape() {
   const [duration, setDuration] = useState(0)
   const [visible, setVisible] = useState(() => isDocumentVisible())
 
-  const showing = alerts.length > 0
+  const showing = entries.length > 0
   const alertMeasureKey = useMemo(
-    () => `${locale}:${alerts.map((alert) => alert.id).join(',')}`,
-    [alerts, locale],
+    () =>
+      `${locale}:${entries.map((entry) => (entry.kind === 'single' ? entry.alert.id : entry.id)).join(',')}`,
+    [entries, locale],
   )
 
   useEffect(() => {
@@ -241,7 +244,107 @@ export default function AlertTape() {
   if (!showing) return null
 
   const renderEntries = (duplicate = false) =>
-    alerts.map((alert) => {
+    entries.map((entry) => {
+      if (entry.kind === 'burst') {
+        const symbols = entry.alerts.map((item) => item.instId.split('-')[0])
+        const leadSymbol = entry.lead.instId.split('-')[0]
+        const shown = symbols.slice(0, 4)
+        const extra = Math.max(0, symbols.length - shown.length)
+        return (
+          <ButtonBase
+            key={entry.id}
+            tabIndex={duplicate ? -1 : undefined}
+            aria-label={duplicate ? undefined : t.alerts.openDetail(leadSymbol)}
+            onClick={() => openAlertDetail(entry.lead.instId)}
+            sx={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 0.75,
+              whiteSpace: 'nowrap',
+              fontSize: 12,
+              lineHeight: 1.4,
+              px: 1,
+              py: 0.375,
+              mx: -1,
+              borderRadius: '6px',
+              color: 'inherit',
+              transition: 'background-color 150ms ease',
+              '&:hover': {
+                backgroundColor: 'surface.subtle',
+              },
+            }}
+          >
+            <Box
+              sx={{
+                width: 5,
+                height: 5,
+                borderRadius: '50%',
+                backgroundColor: 'signal.main',
+                flexShrink: 0,
+              }}
+            />
+            <Box
+              component="span"
+              sx={{
+                px: 0.5,
+                py: 0.125,
+                borderRadius: '4px',
+                fontSize: 10,
+                fontWeight: 600,
+                lineHeight: 1.2,
+                color: 'text.primary',
+                backgroundColor: 'surface.subtle',
+              }}
+            >
+              {t.alerts.macroBurstTag}
+            </Box>
+            {entry.hasHigh && (
+              <Box
+                component="span"
+                sx={{
+                  px: 0.5,
+                  py: 0.125,
+                  borderRadius: '4px',
+                  fontSize: 10,
+                  fontWeight: 600,
+                  lineHeight: 1.2,
+                  color: 'signal.main',
+                  backgroundColor: 'signal.surface',
+                }}
+              >
+                {t.alerts.highPriorityTag}
+              </Box>
+            )}
+            <Box component="span" sx={{ fontWeight: 600 }}>
+              {t.alerts.macroBurstHeadline(
+                symbols.length,
+                entry.direction === 'up',
+              )}
+            </Box>
+            <Box sx={ruleSx} />
+            <Box
+              component="span"
+              sx={{ ...numericFont, color: 'text.secondary' }}
+            >
+              {t.alerts.macroBurstNotificationBody(shown, extra)}
+            </Box>
+            <Box
+              component="span"
+              sx={{
+                ...numericFont,
+                ml: 0.5,
+                fontSize: 11,
+                color: 'text.secondary',
+                opacity: 0.6,
+              }}
+            >
+              {formatRelativeTime(entry.at, locale)}
+            </Box>
+          </ButtonBase>
+        )
+      }
+
+      const alert = entry.alert
       const symbol = alert.instId.split('-')[0]
       return (
         <ButtonBase
