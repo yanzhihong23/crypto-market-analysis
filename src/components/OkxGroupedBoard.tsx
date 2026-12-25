@@ -98,10 +98,12 @@ function DragCardPreview({ instId }: { instId: string }) {
 function OkxGroupedBoard({
   instIds,
   compact,
+  filtering = false,
   sortIndexByInstId,
 }: {
   instIds: string[]
   compact: boolean
+  filtering?: boolean
   sortIndexByInstId: Map<string, number>
 }) {
   const groups = useWatchlistStore((state) => state.groups)
@@ -198,7 +200,10 @@ function OkxGroupedBoard({
     (activeDragId !== null && activeDragGroupId !== DEFAULT_GROUP_ID)
 
   const visibleSectionIds = orderedGroupIds(groups, groupOrder).filter(
-    (gid) => gid !== DEFAULT_GROUP_ID || showDefaultSection,
+    (gid) => {
+      if (filtering) return (instIdsByGroup.get(gid)?.length ?? 0) > 0
+      return gid !== DEFAULT_GROUP_ID || showDefaultSection
+    },
   )
 
   return (

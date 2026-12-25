@@ -22,6 +22,10 @@ import {
   putJournalSample,
 } from '../store/signalJournalDb'
 import {
+  type SignalActivity,
+  updateOkxSignalActivities,
+} from '../store/okxSignalActivity'
+import {
   type BackgroundMode,
   getBackgroundMode,
   onBackgroundModeChange,
@@ -35,6 +39,8 @@ import {
   detectMacroBurstIds,
   evaluateAlertOutcomes,
   memoryOfFlag,
+  resolveSymbolAlertPolicy,
+  scoreSignalActivity,
   shouldEmitAlert,
 } from '../utils/alertEngine'
 import { collectSignals } from '../utils/detectors'
@@ -155,6 +161,7 @@ export default function useOkxAlerts() {
 
         const t = currentMessages()
         const emittedBatch: EmittedEntry[] = []
+        const activityUpdates = new Map<string, SignalActivity | null>()
 
         for (const instId of targets) {
           const gid = groups.length
@@ -170,6 +177,18 @@ export default function useOkxAlerts() {
           }).readings
           const flag = flagStateOf(signals, t, backdropReadings)
           const isNow = flag !== null
+
+          activityUpdates.set(
+            instId,
+            signals.length || flag
+              ? {
+                  score: scoreSignalActivity(signals, flag),
+                  flagged: isNow,
+                  high: flag?.tier === 'high',
+                  count: signals.length,
+                }
+              : null,
+          )
 
           const known = flagged.has(instId)
           const was = flagged.get(instId) ?? false
@@ -202,6 +221,8 @@ export default function useOkxAlerts() {
             triggerPrice,
           })
         }
+
+        updateOkxSignalActivities(activityUpdates, watched)
 
         if (emittedBatch.length) {
           // Prune expired entries from the rolling macro-burst buffer.
@@ -243,6 +264,7 @@ export default function useOkxAlerts() {
             soundEnabled,
             quietWhenPresent,
             highPriorityOnly,
+            symbolAlertModes,
           } = useAlertStore.getState()
           const canAlertUser = !quietWhenPresent || isAway()
           let shouldBeep = false
@@ -256,20 +278,27 @@ export default function useOkxAlerts() {
               triggerPrice,
             } = entry
             const isMacroBurst = burstIds.has(alertId)
+            const policy = resolveSymbolAlertPolicy(
+              symbolAlertModes[instId],
+              flag.tier,
+              highPriorityOnly,
+            )
 
-            useAlertStore.getState().push({
-              id: alertId,
-              instId,
-              at: now,
-              headline: flag.headline,
-              reasons: flag.reasons,
-              context: backdropReadings,
-              tier: flag.tier,
-              regime: flag.regime,
-              direction: flag.direction,
-              macroBurst: isMacroBurst || undefined,
-              triggerPrice,
-            })
+            if (policy.recordAlert) {
+              useAlertStore.getState().push({
+                id: alertId,
+                instId,
+                at: now,
+                headline: flag.headline,
+                reasons: flag.reasons,
+                context: backdropReadings,
+                tier: flag.tier,
+                regime: flag.regime,
+                direction: flag.direction,
+                macroBurst: isMacroBurst || undefined,
+                triggerPrice,
+              })
+            }
 
             if (triggerPrice) {
               void putJournalSample({
@@ -301,7 +330,7 @@ export default function useOkxAlerts() {
             }
 
             if (isMacroBurst) continue
-            if (highPriorityOnly && flag.tier !== 'high') continue
+            if (!policy.notifyUser) continue
             if (!canAlertUser) continue
 
             if (notificationsEnabled) {
@@ -323,17 +352,27 @@ export default function useOkxAlerts() {
             for (const [dir, members] of burstGroups) {
               const lastSent = lastBurstNotifiedAt.get(dir) ?? 0
               if (now - lastSent < MACRO_BURST_WINDOW_MS) continue
-              const hasEligible =
-                !highPriorityOnly ||
-                members.some((member) => member.tier === 'high')
-              if (!hasEligible) continue
+              const eligibleMembers = members.filter(
+                (member) =>
+                  resolveSymbolAlertPolicy(
+                    symbolAlertModes[member.instId],
+                    member.tier,
+                    highPriorityOnly,
+                  ).notifyUser,
+              )
+              if (!eligibleMembers.length) continue
 
               lastBurstNotifiedAt.set(dir, now)
               const uniqueSymbols: string[] = []
               const seen = new Set<string>()
-              let leadInstId = members[0].instId
+              let leadInstId = eligibleMembers[0].instId
               for (const member of members) {
-                if (member.tier === 'high') leadInstId = member.instId
+                if (
+                  member.tier === 'high' &&
+                  symbolAlertModes[member.instId] !== 'muted'
+                ) {
+                  leadInstId = member.instId
+                }
                 const sym = member.instId.split('-')[0]
                 if (!seen.has(sym)) {
                   seen.add(sym)

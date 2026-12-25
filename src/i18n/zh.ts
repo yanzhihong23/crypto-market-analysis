@@ -154,6 +154,38 @@ export const zh: Messages = {
     added: '已在自选',
   },
 
+  command: {
+    triggerHint: '快速搜索与命令（⌘K 或 /）',
+    placeholder: '搜索自选合约、全市场永续、页面或快捷命令…',
+    empty: '没有匹配的合约或命令',
+    sectionWatchlist: '自选合约',
+    sectionActions: '快捷操作',
+    sectionPages: '页面跳转',
+    sectionMarket: '全市场永续合约',
+    actionFocusActive: '仅看当前异动卡片',
+    actionShowAll: '显示全部自选卡片',
+  },
+
+  backup: {
+    title: '配置备份与恢复',
+    actionHint: '导出或导入自选列表、分组、价格预警与静音配置',
+    subtitle:
+      '将当前自选、自定义分组、置顶、价格预警与单品种静音配置导出为 JSON，方便跨设备同步或备份恢复。',
+    currentTitle: '当前工作区配置',
+    previewTitle: '即将恢复的配置',
+    summary: (symbols, groups, rules, overrides) =>
+      `${symbols} 个合约 · ${groups} 个分组 · ${rules} 条价格预警 · ${overrides} 个单独提醒规则`,
+    exportFile: '导出 JSON',
+    copyJson: '复制',
+    importFile: '选择备份 JSON',
+    confirmImport: '确认恢复配置',
+    exported: '已下载工作区配置备份文件。',
+    copied: '已将配置 JSON 复制到剪贴板。',
+    copyFailed: '无法写入剪贴板。',
+    invalidFile: '不是有效的 Vigil 工作区备份 JSON 文件。',
+    imported: (symbols) => `已恢复工作区配置（共 ${symbols} 个自选合约）。`,
+  },
+
   groups: {
     defaultName: '默认',
     newGroup: '新建分组',
@@ -183,6 +215,15 @@ export const zh: Messages = {
     sortLosers: '跌幅',
     sortVolume: '成交额',
     sortRatio: '多空比',
+    sortFunding: '费率',
+    sortSignals: '异动',
+    filterActive: '仅异动',
+    filterActiveHint: '仅显示当前正在亮圈或有活跃信号的卡片',
+    filterAlerts: '有预警',
+    filterAlertsHint: '仅显示设置了价格预警的卡片',
+    filterEmptyActive: '当前自选暂无活跃异动信号。',
+    filterEmptyAlerts: '当前自选暂无监控中的价格预警。',
+    filterReset: '显示全部卡片',
     openTime: '开盘基准',
     open24h: '24H',
     openUtc0: 'UTC+0',
@@ -199,6 +240,10 @@ export const zh: Messages = {
 
   card: {
     openCharts: '查看图表',
+    alertMode: '单品种提醒模式',
+    alertModeDefault: '跟随全局提醒',
+    alertModeHighOnly: '仅重点推送',
+    alertModeMuted: '静音此品种',
     pin: '置顶',
     unpin: '取消置顶',
     pinAria: '将该合约置顶',

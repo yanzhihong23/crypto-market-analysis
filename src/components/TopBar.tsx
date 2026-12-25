@@ -1,8 +1,21 @@
-import { AppBar, Box, Divider, Stack, Toolbar, Typography } from '@mui/material'
+import {
+  AppBar,
+  Box,
+  ButtonBase,
+  Divider,
+  IconButton,
+  Stack,
+  Toolbar,
+  Tooltip,
+  Typography,
+} from '@mui/material'
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { memo, useEffect, useState } from 'react'
 
 import Logo from '../assets/logo.svg?react'
 import { numericFont } from '../fonts'
+import { useMessages } from '../i18n'
+import { openCommandPalette } from '../store/useOkxDetailStore'
 import { formatDateTime } from '../utils/dateFormat'
 import {
   isDocumentVisible,
@@ -67,6 +80,8 @@ const TopBarClock = memo(function TopBarClock() {
 })
 
 export default function TopBar() {
+  const t = useMessages()
+
   return (
     <AppBar
       position="static"
@@ -146,6 +161,51 @@ export default function TopBar() {
           />
 
           <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+            <Tooltip title={t.command.triggerHint} arrow>
+              <ButtonBase
+                aria-label={t.command.triggerHint}
+                onClick={openCommandPalette}
+                sx={(theme) => ({
+                  display: { xs: 'none', md: 'inline-flex' },
+                  alignItems: 'center',
+                  gap: 0.75,
+                  px: 1,
+                  py: 0.5,
+                  mr: 0.5,
+                  borderRadius: '8px',
+                  fontSize: 12,
+                  color: 'text.secondary',
+                  border: `1px solid ${theme.vars.palette.surface.border}`,
+                  backgroundColor: theme.vars.palette.surface.subtle,
+                  transition: 'color 120ms ease, border-color 120ms ease',
+                  '&:hover': {
+                    color: 'text.primary',
+                    borderColor: theme.vars.palette.surface.marker,
+                  },
+                })}
+              >
+                <SearchRoundedIcon sx={{ fontSize: 15 }} />
+                <Box
+                  component="kbd"
+                  sx={{ fontSize: 11, opacity: 0.85, ...numericFont }}
+                >
+                  ⌘K
+                </Box>
+              </ButtonBase>
+            </Tooltip>
+            <Tooltip title={t.command.triggerHint} arrow>
+              <IconButton
+                size="small"
+                aria-label={t.command.triggerHint}
+                onClick={openCommandPalette}
+                sx={{
+                  display: { xs: 'inline-flex', md: 'none' },
+                  color: 'text.secondary',
+                }}
+              >
+                <SearchRoundedIcon sx={{ fontSize: 20 }} />
+              </IconButton>
+            </Tooltip>
             <AlertBell />
             <LanguageToggle />
             <ColorSchemeToggle />

@@ -7,6 +7,8 @@ import {
   DialogContent,
   Divider,
   IconButton,
+  Menu,
+  MenuItem,
   Stack,
   Tooltip,
   Typography,
@@ -14,10 +16,14 @@ import {
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import AddAlertOutlinedIcon from '@mui/icons-material/AddAlertOutlined'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
+import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
+import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined'
 import {
   memo,
   useCallback,
@@ -30,16 +36,25 @@ import {
 
 import useOkxSignals from '../hooks/useOkxSignals'
 import useOkxTicker from '../hooks/useOkxTicker'
+import useOkxUnwatchedSnapshot, {
+  type OkxUnwatchedSnapshot,
+} from '../hooks/useOkxUnwatchedSnapshot'
+import { okxTickerActions } from '../okx/okxTickerActions'
 import {
   getOkxPercentSnapshot,
   getOkxTickerSnapshot,
   subscribeOkxTicker,
 } from '../store/okxRealtimeTicker'
+import { getOkxSignalScore } from '../store/okxSignalActivity'
 import {
   getJournalSamplesByInstId,
   subscribeJournal,
 } from '../store/signalJournalDb'
-import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
+import {
+  useAlertStore,
+  usePriceRulesForInstId,
+  useSymbolAlertMode,
+} from '../store/useAlertStore'
 import {
   openOkxPriceAlert,
   useOkxDetailStore,
@@ -52,6 +67,7 @@ import {
   snapSignalsToPriceSeries,
   syncByTime,
 } from '../utils/detailChartHelpers'
+import { collectBackdrop } from '../utils/backdrop'
 import type { SignalSample } from '../utils/signalAnalytics'
 import {
   adjacentInstIds,
@@ -69,7 +85,9 @@ import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
-import OkxMarketMetrics from './OkxMarketMetrics'
+import OkxMarketMetrics, {
+  type MarketMetricsFallback,
+} from './OkxMarketMetrics'
 import OkxTickerSwitcher from './OkxTickerSwitcher'
 import TimeframeGrid from './TimeframeGrid'
 import OkxBackdropPanel from './okx-detail/OkxBackdropPanel'
@@ -125,11 +143,19 @@ function useOkxTickerBounds(instId: string) {
  */
 const DetailLivePrice = memo(function DetailLivePrice({
   instId,
+  fallback,
 }: {
   instId: string
+  fallback?: OkxUnwatchedSnapshot | null
 }) {
   const ticker = useOkxTicker(instId)
-  if (ticker.last === '') return null
+  const active =
+    ticker.last !== ''
+      ? ticker
+      : fallback && fallback.last !== ''
+        ? fallback
+        : null
+  if (!active) return null
 
   return (
     <>
@@ -150,27 +176,27 @@ const DetailLivePrice = memo(function DetailLivePrice({
           sx={{
             fontSize: { xs: 19, sm: 22 },
             fontWeight: 600,
-            color: ticker.isUp ? 'market.up' : 'market.down',
+            color: active.isUp ? 'market.up' : 'market.down',
             ...numericFont,
           }}
         >
-          {ticker.last}
+          {active.last}
         </Typography>
 
-        <Typography sx={{ fontSize: 13, color: ticker.color, ...numericFont }}>
-          {+ticker.percent > 0 ? '+' : ''}
-          {ticker.percent}%
+        <Typography sx={{ fontSize: 13, color: active.color, ...numericFont }}>
+          {+active.percent > 0 ? '+' : ''}
+          {active.percent}%
         </Typography>
 
         <Typography
           sx={{
             display: { xs: 'none', sm: 'block' },
             fontSize: 12,
-            color: ticker.color,
+            color: active.color,
             ...numericFont,
           }}
         >
-          ({ticker.dif})
+          ({active.dif})
         </Typography>
       </Stack>
     </>
@@ -180,12 +206,19 @@ const DetailLivePrice = memo(function DetailLivePrice({
 /** Isolated metrics + signals subscription so live ticks never bubble into charts. */
 const DetailMetricsStrip = memo(function DetailMetricsStrip({
   instId,
+  fallback,
 }: {
   instId: string
+  fallback?: MarketMetricsFallback | null
 }) {
   const { signals } = useOkxSignals(instId)
   return (
-    <OkxMarketMetrics instId={instId} signals={signals} variant="labeled" />
+    <OkxMarketMetrics
+      instId={instId}
+      signals={signals}
+      variant="labeled"
+      fallback={fallback}
+    />
   )
 })
 
@@ -219,20 +252,29 @@ export default function OkxTickerDetail({
   const [journalSamples, setJournalSamples] = useState<SignalSample[]>([])
   const bounds = useOkxTickerBounds(instId)
   const dailyStats = useOkxMarketStore((state) => state.dailyStats[instId])
+  const benchmarkDaily = useOkxMarketStore((state) => state.benchmarkDaily)
   // Nothing is fetched until the dialog is open, so a board of thirty cards
   // does not carry thirty sets of history it will never show.
   const detail = useOkxTickerDetail(instId, detailWindow, open)
   const priceRules = usePriceRulesForInstId(instId)
+  const alertMode = useSymbolAlertMode(instId)
+  const setSymbolAlertMode = useAlertStore((state) => state.setSymbolAlertMode)
   const removePriceRule = useAlertStore((state) => state.removePriceRule)
+  const [alertModeAnchor, setAlertModeAnchor] = useState<HTMLElement | null>(
+    null,
+  )
   const priceAlertOpen = useOkxDetailStore(
     (state) => state.priceAlertInstId !== null,
   )
   const watchlistInstIds = useWatchlistStore((state) => state.instIds)
+  const setInstIds = useWatchlistStore((state) => state.setInstIds)
   const pinnedInstIds = useWatchlistStore((state) => state.pinnedInstIds)
   const sortBy = useWatchlistStore((state) => state.sortBy)
   const groups = useWatchlistStore((state) => state.groups)
   const groupOrder = useWatchlistStore((state) => state.groupOrder)
   const symbolGroup = useWatchlistStore((state) => state.symbolGroup)
+  const isWatched = watchlistInstIds.includes(instId)
+  const unwatched = useOkxUnwatchedSnapshot(instId, open && !isWatched)
   const t = useMessages()
   // Per dialog: two of these open at once would otherwise hand each other a
   // cursor for a symbol the other is not showing.
@@ -243,10 +285,15 @@ export default function OkxTickerDetail({
   // live tick, so stepping through tickers stays predictable mid-browse.
   const watchlistSections = useMemo(() => {
     if (!open) return []
-    const { volCcyQuote, ratio } = useOkxMarketStore.getState()
+    const { volCcyQuote, ratio, fundingRate } = useOkxMarketStore.getState()
     const scoreOf = (id: string) => {
       if (sortBy === SortBy.VOLUME) return +(volCcyQuote[id] ?? 0)
       if (sortBy === SortBy.RATIO) return +(ratio[id]?.value ?? 0)
+      if (sortBy === SortBy.FUNDING) {
+        const val = Math.abs(Number(fundingRate[id]))
+        return Number.isFinite(val) ? val : 0
+      }
+      if (sortBy === SortBy.SIGNALS) return getOkxSignalScore(id)
       if (sortBy === SortBy.GAINERS || sortBy === SortBy.LOSERS) {
         return getOkxPercentSnapshot(id)
       }
@@ -363,10 +410,10 @@ export default function OkxTickerDetail({
   const levelLines = useMemo(
     () =>
       buildKeyLevelLines({
-        daily: dailyStats,
-        high24h: bounds.high24h,
-        low24h: bounds.low24h,
-        open: bounds.open,
+        daily: dailyStats ?? unwatched?.dailyStats,
+        high24h: bounds.high24h || unwatched?.high24h,
+        low24h: bounds.low24h || unwatched?.low24h,
+        open: bounds.open || unwatched?.open,
         labels: {
           high30d: t.detail.levelHigh30d,
           low30d: t.detail.levelLow30d,
@@ -377,8 +424,52 @@ export default function OkxTickerDetail({
           open: t.detail.levelOpen,
         },
       }),
-    [dailyStats, bounds.high24h, bounds.low24h, bounds.open, t.detail],
+    [
+      dailyStats,
+      unwatched?.dailyStats,
+      bounds.high24h,
+      bounds.low24h,
+      bounds.open,
+      unwatched?.high24h,
+      unwatched?.low24h,
+      unwatched?.open,
+      t.detail,
+    ],
   )
+
+  const metricsFallback = useMemo<MarketMetricsFallback | null>(() => {
+    if (!unwatched) return null
+    return {
+      volCcyQuote: unwatched.volCcyQuote,
+      ratio: unwatched.ratio,
+      fundingRate: unwatched.fundingRate,
+      fundingTime: unwatched.fundingTime,
+      openInterest: unwatched.openInterest,
+      openInterestOpen: unwatched.openInterestOpen,
+      pricePercent: unwatched.percentNum,
+    }
+  }, [unwatched])
+
+  const fallbackBackdrop = useMemo(() => {
+    if (!unwatched?.dailyStats || !(unwatched.lastNum > 0)) return null
+    return collectBackdrop(
+      {
+        last: unwatched.lastNum,
+        daily: unwatched.dailyStats,
+        benchmark: benchmarkDaily,
+        boardExcess30d: null,
+      },
+      t,
+    )
+  }, [benchmarkDaily, t, unwatched])
+
+  const handleAddToWatchlist = useCallback(() => {
+    const current = useWatchlistStore.getState().instIds
+    if (!current.includes(instId)) {
+      void okxTickerActions.add(instId)
+      setInstIds([...current, instId])
+    }
+  }, [instId, setInstIds])
 
   const signalMarkers = useMemo(
     () => snapSignalsToPriceSeries(journalSamples, detail.price),
@@ -575,7 +666,7 @@ export default function OkxTickerDetail({
           onSelect={onSelectInstId}
         />
 
-        <DetailLivePrice instId={instId} />
+        <DetailLivePrice instId={instId} fallback={unwatched} />
 
         <Stack
           direction="row"
@@ -627,6 +718,88 @@ export default function OkxTickerDetail({
               />
             </Stack>
           )}
+          {!isWatched && (
+            <Tooltip title={t.radar.addToWatchlist} arrow>
+              <IconButton
+                aria-label={t.radar.addToWatchlist}
+                onClick={handleAddToWatchlist}
+                sx={{ color: 'primary.main' }}
+              >
+                <AddRoundedIcon sx={{ fontSize: 21 }} />
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip title={t.card.alertMode} arrow>
+            <IconButton
+              aria-label={t.card.alertMode}
+              onClick={(event) => setAlertModeAnchor(event.currentTarget)}
+              sx={{
+                color:
+                  alertMode === 'muted'
+                    ? 'text.disabled'
+                    : alertMode === 'high-only'
+                      ? 'signal.main'
+                      : 'text.secondary',
+              }}
+            >
+              {alertMode === 'muted' ? (
+                <NotificationsOffOutlinedIcon sx={{ fontSize: 20 }} />
+              ) : (
+                <NotificationsNoneOutlinedIcon sx={{ fontSize: 20 }} />
+              )}
+            </IconButton>
+          </Tooltip>
+          <Menu
+            anchorEl={alertModeAnchor}
+            open={Boolean(alertModeAnchor)}
+            onClose={() => setAlertModeAnchor(null)}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+            slotProps={{
+              paper: {
+                sx: (th) => ({
+                  minWidth: 168,
+                  borderRadius: '12px',
+                  border: `1px solid ${th.vars.palette.surface.border}`,
+                  backgroundImage: 'none',
+                  boxShadow: th.vars.palette.surface.shadow,
+                }),
+              },
+            }}
+          >
+            {(
+              [
+                { mode: 'default', label: t.card.alertModeDefault },
+                { mode: 'high-only', label: t.card.alertModeHighOnly },
+                { mode: 'muted', label: t.card.alertModeMuted },
+              ] as const
+            ).map((option) => {
+              const selected = option.mode === alertMode
+              return (
+                <MenuItem
+                  key={option.mode}
+                  dense
+                  selected={selected}
+                  onClick={() => {
+                    setSymbolAlertMode(instId, option.mode)
+                    setAlertModeAnchor(null)
+                  }}
+                  sx={{
+                    justifyContent: 'space-between',
+                    gap: 1.5,
+                    fontWeight: selected ? 600 : 400,
+                  }}
+                >
+                  {option.label}
+                  {selected && (
+                    <CheckRoundedIcon
+                      sx={{ fontSize: 16, color: 'primary.main' }}
+                    />
+                  )}
+                </MenuItem>
+              )
+            })}
+          </Menu>
           <Tooltip title={t.priceAlert.action} arrow>
             <IconButton
               aria-label={t.priceAlert.action}
@@ -678,7 +851,7 @@ export default function OkxTickerDetail({
             })}
           >
             <Box sx={{ px: 2, py: 1.5 }}>
-              <DetailMetricsStrip instId={instId} />
+              <DetailMetricsStrip instId={instId} fallback={metricsFallback} />
             </Box>
 
             <Divider />
@@ -693,10 +866,17 @@ export default function OkxTickerDetail({
               }
             >
               <Box sx={{ flex: '0 1 auto', minWidth: 0, p: 2 }}>
-                <TimeframeGrid instId={instId} open={open} />
+                <TimeframeGrid
+                  instId={instId}
+                  open={open}
+                  fallbackBackdrop={fallbackBackdrop}
+                />
               </Box>
               <Box sx={{ flex: '1 1 0', minWidth: 0, p: 2 }}>
-                <OkxBackdropPanel instId={instId} />
+                <OkxBackdropPanel
+                  instId={instId}
+                  fallbackBackdrop={fallbackBackdrop}
+                />
               </Box>
             </Stack>
 

@@ -9,7 +9,7 @@ import {
   type SignalDirection,
   type SignalRegime,
 } from '../utils/signals'
-import type { AlertOutcomes } from '../utils/alertEngine'
+import type { AlertOutcomes, SymbolAlertMode } from '../utils/alertEngine'
 import type { BackdropReading } from '../utils/backdrop'
 import { currentMessages } from '../i18n'
 
@@ -104,6 +104,10 @@ interface AlertStore {
   addPriceRule: (rule: Omit<PriceAlertRule, 'id' | 'createdAt'>) => void
   removePriceRule: (id: string) => void
   removePriceRulesForInstId: (instId: string) => void
+  /** Per-symbol notification overrides (`muted` / `high-only`). Omitted means `default`. */
+  symbolAlertModes: Record<string, SymbolAlertMode>
+  setSymbolAlertMode: (instId: string, mode: SymbolAlertMode) => void
+  removeSymbolAlertMode: (instId: string) => void
   /** When the list was last opened, which is what the badge counts against. */
   seenAt: number
   markSeen: () => void
@@ -210,6 +214,27 @@ export const useAlertStore = create<AlertStore>()(
               (rule) => rule.instId !== instId,
             ),
           }
+        }),
+      symbolAlertModes: {},
+      setSymbolAlertMode: (instId, mode) =>
+        set((state) => {
+          if (mode === 'default') {
+            if (!(instId in state.symbolAlertModes)) return state
+            const next = { ...state.symbolAlertModes }
+            delete next[instId]
+            return { symbolAlertModes: next }
+          }
+          if (state.symbolAlertModes[instId] === mode) return state
+          return {
+            symbolAlertModes: { ...state.symbolAlertModes, [instId]: mode },
+          }
+        }),
+      removeSymbolAlertMode: (instId) =>
+        set((state) => {
+          if (!(instId in state.symbolAlertModes)) return state
+          const next = { ...state.symbolAlertModes }
+          delete next[instId]
+          return { symbolAlertModes: next }
         }),
       seenAt: 0,
       markSeen: () => set({ seenAt: Date.now() }),
@@ -329,4 +354,9 @@ export function usePriceRulesForInstId(instId: string): PriceAlertRule[] {
   }, [instId])
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** Per-symbol alert override subscription (`default` | `high-only` | `muted`). */
+export function useSymbolAlertMode(instId: string): SymbolAlertMode {
+  return useAlertStore((state) => state.symbolAlertModes[instId] ?? 'default')
 }

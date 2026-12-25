@@ -3,7 +3,7 @@ import { Box, Stack, Typography } from '@mui/material'
 import useOkxBackdrop from '../../hooks/useOkxBackdrop'
 import { numericFont } from '../../fonts'
 import { useMessages } from '../../i18n'
-import { isMonthRungReading } from '../../utils/backdrop'
+import { type Backdrop, isMonthRungReading } from '../../utils/backdrop'
 
 const formatExcess = (points: number) =>
   `${points > 0 ? '+' : ''}${points.toFixed(1)}%`
@@ -32,8 +32,20 @@ function ExcessValue({ points }: { points: number }) {
  * Medium-term backdrop panel shown beside the multi-timeframe ladder in the
  * detail dialog.
  */
-export default function OkxBackdropPanel({ instId }: { instId: string }) {
-  const backdrop = useOkxBackdrop(instId)
+export default function OkxBackdropPanel({
+  instId,
+  fallbackBackdrop,
+}: {
+  instId: string
+  fallbackBackdrop?: Backdrop | null
+}) {
+  const storeBackdrop = useOkxBackdrop(instId)
+  const hasStoreBackdrop =
+    storeBackdrop.relative !== null ||
+    storeBackdrop.readings.length > 0 ||
+    storeBackdrop.rangePosition !== null
+  const backdrop =
+    hasStoreBackdrop || !fallbackBackdrop ? storeBackdrop : fallbackBackdrop
   const t = useMessages()
   const readings = backdrop.readings.filter(
     (reading) => !isMonthRungReading(reading),

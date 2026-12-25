@@ -11,6 +11,7 @@ import { Box } from '@mui/material'
 
 import TopBar from '../components/TopBar'
 import AlertTape from '../components/AlertTape'
+import CommandPaletteHost from '../components/CommandPaletteHost'
 import OkxDataSync from '../components/OkxDataSync'
 import RouteErrorBoundary from '../components/RouteErrorBoundary'
 import { useMessages } from '../i18n'
@@ -64,6 +65,7 @@ export default function Pages() {
           OKX prices, signals, alerts and target price rules keep running even
           while visiting other pages or recovering from a route error. */}
       <OkxDataSync />
+      <CommandPaletteHost />
       <TopBar />
       {/* 16px on a phone, matching the app bar, so the logo and the content
           below it start on the same line. */}

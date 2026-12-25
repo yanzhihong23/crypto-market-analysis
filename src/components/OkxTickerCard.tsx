@@ -20,6 +20,8 @@ import BookmarkRemoveIcon from '@mui/icons-material/BookmarkRemoveOutlined'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
+import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
+import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined'
 import QueryStatsIcon from '@mui/icons-material/QueryStats'
 import StarIcon from '@mui/icons-material/Star'
 import StarBorderIcon from '@mui/icons-material/StarBorder'
@@ -31,7 +33,12 @@ import {
   groupIdOf,
   useWatchlistStore,
 } from '../store/useWatchlistStore'
-import { useAlertStore, usePriceRulesForInstId } from '../store/useAlertStore'
+import {
+  useAlertStore,
+  usePriceRulesForInstId,
+  useSymbolAlertMode,
+} from '../store/useAlertStore'
+import type { SymbolAlertMode } from '../utils/alertEngine'
 import { openOkxDetail, openOkxPriceAlert } from '../store/useOkxDetailStore'
 import { removeOkxTicker } from '../store/okxRealtimeTicker'
 import { indexInstIdOf } from '../store/okxRealtimeSeries'
@@ -65,6 +72,7 @@ const CardActions = memo(function CardActions({
   instId,
   pinned,
   hasPriceAlerts,
+  alertMode,
   compact = false,
   onOpenDetail,
   onOpenPriceAlert,
@@ -74,6 +82,7 @@ const CardActions = memo(function CardActions({
   instId: string
   pinned: boolean
   hasPriceAlerts: boolean
+  alertMode: SymbolAlertMode
   compact?: boolean
   onOpenDetail: () => void
   onOpenPriceAlert: () => void
@@ -84,7 +93,11 @@ const CardActions = memo(function CardActions({
   const groups = useWatchlistStore((state) => state.groups)
   const assignedGroup = useWatchlistStore((state) => state.symbolGroup[instId])
   const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
+  const setSymbolAlertMode = useAlertStore((state) => state.setSymbolAlertMode)
   const [groupMenuAnchor, setGroupMenuAnchor] = useState<HTMLElement | null>(
+    null,
+  )
+  const [alertMenuAnchor, setAlertMenuAnchor] = useState<HTMLElement | null>(
     null,
   )
 
@@ -133,6 +146,82 @@ const CardActions = memo(function CardActions({
           )}
         </IconButton>
       </Tooltip>
+      <Tooltip title={t.card.alertMode} arrow>
+        <IconButton
+          size="small"
+          aria-label={t.card.alertMode}
+          onClick={(event) => {
+            event.stopPropagation()
+            setAlertMenuAnchor(event.currentTarget)
+          }}
+          sx={{
+            color:
+              alertMode === 'muted'
+                ? 'text.disabled'
+                : alertMode === 'high-only'
+                  ? 'signal.main'
+                  : 'text.secondary',
+          }}
+        >
+          {alertMode === 'muted' ? (
+            <NotificationsOffOutlinedIcon sx={{ fontSize: 18 }} />
+          ) : (
+            <NotificationsNoneOutlinedIcon sx={{ fontSize: 18 }} />
+          )}
+        </IconButton>
+      </Tooltip>
+      <Menu
+        anchorEl={alertMenuAnchor}
+        open={Boolean(alertMenuAnchor)}
+        onClose={() => setAlertMenuAnchor(null)}
+        onClick={stopPropagation}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{
+          paper: {
+            sx: (theme) => ({
+              minWidth: 168,
+              borderRadius: '12px',
+              border: `1px solid ${theme.vars.palette.surface.border}`,
+              backgroundImage: 'none',
+              boxShadow: theme.vars.palette.surface.shadow,
+            }),
+          },
+        }}
+      >
+        {(
+          [
+            { mode: 'default', label: t.card.alertModeDefault },
+            { mode: 'high-only', label: t.card.alertModeHighOnly },
+            { mode: 'muted', label: t.card.alertModeMuted },
+          ] as const
+        ).map((option) => {
+          const selected = option.mode === alertMode
+          return (
+            <MenuItem
+              key={option.mode}
+              dense
+              selected={selected}
+              onClick={() => {
+                setSymbolAlertMode(instId, option.mode)
+                setAlertMenuAnchor(null)
+              }}
+              sx={{
+                justifyContent: 'space-between',
+                gap: 1.5,
+                fontWeight: selected ? 600 : 400,
+              }}
+            >
+              {option.label}
+              {selected && (
+                <CheckRoundedIcon
+                  sx={{ fontSize: 16, color: 'primary.main' }}
+                />
+              )}
+            </MenuItem>
+          )
+        })}
+      </Menu>
       {/* The pin is reachable by double-clicking the card, which nothing on the
           card announces; this is where that gesture is discoverable. */}
       <Tooltip title={pinned ? t.card.unpin : t.card.pin} arrow>
@@ -295,6 +384,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
   )
   const compact = useWatchlistStore((state) => state.compactCard)
   const priceRules = usePriceRulesForInstId(instId)
+  const alertMode = useSymbolAlertMode(instId)
   const messages = useMessages()
   const hasPriceAlerts = priceRules.length > 0
 
@@ -355,6 +445,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
     useWatchlistStore.getState().removeInstId(instId)
     useOkxMarketStore.getState().clearInstId(instId)
     useAlertStore.getState().removePriceRulesForInstId(instId)
+    useAlertStore.getState().removeSymbolAlertMode(instId)
   }, [instId])
 
   const handleTogglePin = useCallback(() => {
@@ -399,6 +490,25 @@ function OkxTickerCard({ instId }: { instId: string }) {
               <NotificationsActiveOutlinedIcon sx={alertIconSx} />
             </Tooltip>
           )}
+          {alertMode !== 'default' && (
+            <Tooltip
+              title={
+                alertMode === 'muted'
+                  ? messages.card.alertModeMuted
+                  : messages.card.alertModeHighOnly
+              }
+              arrow
+            >
+              <NotificationsOffOutlinedIcon
+                sx={{
+                  fontSize: 13,
+                  color:
+                    alertMode === 'muted' ? 'text.disabled' : 'signal.main',
+                  flexShrink: 0,
+                }}
+              />
+            </Tooltip>
+          )}
         </Stack>
 
         {/* Both readings of the same 24h change, so they sit together. */}
@@ -424,6 +534,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
           compact
           pinned={pinned}
           hasPriceAlerts={hasPriceAlerts}
+          alertMode={alertMode}
           onOpenDetail={handleOpenDetail}
           onOpenPriceAlert={handleOpenPriceAlert}
           onTogglePin={handleTogglePin}
@@ -452,6 +563,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
               instId={instId}
               pinned={pinned}
               hasPriceAlerts={hasPriceAlerts}
+              alertMode={alertMode}
               onOpenDetail={handleOpenDetail}
               onOpenPriceAlert={handleOpenPriceAlert}
               onTogglePin={handleTogglePin}

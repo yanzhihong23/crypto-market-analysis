@@ -178,6 +178,44 @@ export const en = {
     added: 'In watchlist',
   },
 
+  command: {
+    triggerHint: 'Quick search (⌘K or /)',
+    placeholder: 'Search symbols, pages, or commands…',
+    empty: 'No matching symbol or command',
+    sectionWatchlist: 'Watchlist',
+    sectionActions: 'Actions',
+    sectionPages: 'Pages',
+    sectionMarket: 'All OKX Perpetuals',
+    actionFocusActive: 'Focus active signals',
+    actionShowAll: 'Show all watched cards',
+  },
+
+  backup: {
+    title: 'Workspace Backup',
+    actionHint: 'Export or import watchlist, groups, and alert settings',
+    subtitle:
+      'Back up or migrate your watchlist, groups, pins, target price alerts, and per-symbol mute rules as a single JSON file.',
+    currentTitle: 'Current workspace',
+    previewTitle: 'Ready to restore',
+    summary: (
+      symbols: number,
+      groups: number,
+      rules: number,
+      overrides: number,
+    ) =>
+      `${symbols} symbols · ${groups} groups · ${rules} price alerts · ${overrides} overrides`,
+    exportFile: 'Export JSON',
+    copyJson: 'Copy',
+    importFile: 'Choose JSON file',
+    confirmImport: 'Restore workspace',
+    exported: 'Workspace backup downloaded.',
+    copied: 'Workspace JSON copied to clipboard.',
+    copyFailed: 'Could not write to clipboard.',
+    invalidFile: 'Not a valid Vigil workspace backup JSON.',
+    imported: (symbols: number) =>
+      `Restored workspace with ${symbols} watched symbols.`,
+  },
+
   groups: {
     defaultName: 'Default',
     newGroup: 'New group',
@@ -207,6 +245,15 @@ export const en = {
     sortLosers: 'Losers',
     sortVolume: 'Volume',
     sortRatio: 'L/S',
+    sortFunding: 'Funding',
+    sortSignals: 'Signals',
+    filterActive: 'Signals',
+    filterActiveHint: 'Show only cards currently firing a signal or ring',
+    filterAlerts: 'Alerts',
+    filterAlertsHint: 'Show only cards with active target price alerts',
+    filterEmptyActive: 'No watched symbols are firing signals right now.',
+    filterEmptyAlerts: 'No watched symbols have active price alerts.',
+    filterReset: 'Show all cards',
     openTime: 'Open',
     // Clock references, which stay as they are in both languages.
     open24h: '24H',
@@ -228,6 +275,10 @@ export const en = {
 
   card: {
     openCharts: 'Open charts',
+    alertMode: 'Symbol alert mode',
+    alertModeDefault: 'Default alerts',
+    alertModeHighOnly: 'High-priority only',
+    alertModeMuted: 'Mute symbol',
     pin: 'Pin to front',
     unpin: 'Unpin',
     pinAria: 'Pin ticker to front',

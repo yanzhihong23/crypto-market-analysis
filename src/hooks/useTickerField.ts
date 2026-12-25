@@ -27,7 +27,7 @@ type InstRecordField =
   | 'dailyStats'
   | 'dailyOiPercentile'
 
-type TopLevelField = 'benchmarkDaily' | 'volCcyQuote' | 'ratio'
+type TopLevelField = 'benchmarkDaily' | 'volCcyQuote' | 'ratio' | 'fundingRate'
 
 const dirtyListeners = new Set<Listener>()
 const instFieldListeners = new Map<
@@ -242,6 +242,12 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
       if (sortBy === SortBy.RATIO) {
         return instIds.map((id) => state.ratio[id]?.value ?? '0')
       }
+      if (sortBy === SortBy.FUNDING) {
+        return instIds.map((id) => {
+          const val = Math.abs(Number(state.fundingRate[id]))
+          return Number.isFinite(val) ? String(val) : '0'
+        })
+      }
       return null
     },
     [instIds, sortBy],
@@ -254,6 +260,9 @@ export function useTickerSortValues(sortBy: SortBy, instIds: string[]) {
       }
       if (sortBy === SortBy.RATIO) {
         return subscribeTopLevel('ratio', listener)
+      }
+      if (sortBy === SortBy.FUNDING) {
+        return subscribeTopLevel('fundingRate', listener)
       }
       return () => {}
     },

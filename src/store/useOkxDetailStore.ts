@@ -15,6 +15,12 @@ interface OkxDetailStore {
   priceAlertInstId: string | null
   openPriceAlert: (instId: string) => void
   closePriceAlert: () => void
+  radarOpen: boolean
+  setRadarOpen: (open: boolean) => void
+  backupOpen: boolean
+  setBackupOpen: (open: boolean) => void
+  commandOpen: boolean
+  setCommandOpen: (open: boolean) => void
 }
 
 export const useOkxDetailStore = create<OkxDetailStore>()((set) => ({
@@ -24,6 +30,12 @@ export const useOkxDetailStore = create<OkxDetailStore>()((set) => ({
   priceAlertInstId: null,
   openPriceAlert: (priceAlertInstId) => set({ priceAlertInstId }),
   closePriceAlert: () => set({ priceAlertInstId: null }),
+  radarOpen: false,
+  setRadarOpen: (radarOpen) => set({ radarOpen }),
+  backupOpen: false,
+  setBackupOpen: (backupOpen) => set({ backupOpen }),
+  commandOpen: false,
+  setCommandOpen: (commandOpen) => set({ commandOpen }),
 }))
 
 export const openOkxDetail = (instId: string) =>
@@ -36,3 +48,21 @@ export const openOkxPriceAlert = (instId: string) =>
 
 export const closeOkxPriceAlert = () =>
   useOkxDetailStore.getState().closePriceAlert()
+
+export const openMarketRadar = () =>
+  useOkxDetailStore.getState().setRadarOpen(true)
+
+export const closeMarketRadar = () =>
+  useOkxDetailStore.getState().setRadarOpen(false)
+
+export const openWorkspaceBackup = () =>
+  useOkxDetailStore.getState().setBackupOpen(true)
+
+export const closeWorkspaceBackup = () =>
+  useOkxDetailStore.getState().setBackupOpen(false)
+
+export const openCommandPalette = () =>
+  useOkxDetailStore.getState().setCommandOpen(true)
+
+export const closeCommandPalette = () =>
+  useOkxDetailStore.getState().setCommandOpen(false)

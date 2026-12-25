@@ -297,3 +297,55 @@ export function groupAlertsForTape<T extends TapeAlertLike>(
 
   return result
 }
+
+export type SymbolAlertMode = 'default' | 'high-only' | 'muted'
+
+export interface SymbolAlertPolicy {
+  /** Whether the alert should be pushed to the bell log & bottom tape. */
+  recordAlert: boolean
+  /** Whether desktop notification & sound are permitted for this symbol/tier. */
+  notifyUser: boolean
+}
+
+/**
+ * Resolves per-symbol notification/logging policy against the global
+ * `highPriorityOnly` toggle.
+ * - `muted`: silences bell/tape entries and desktop/sound alerts for noisy symbols
+ *   (card rings still render live on the board).
+ * - `high-only`: records alerts normally, but restricts desktop/sound to `high` tier.
+ * - `default`: follows the global `highPriorityOnly` setting.
+ */
+export function resolveSymbolAlertPolicy(
+  mode: SymbolAlertMode | undefined,
+  tier: FlagTier,
+  globalHighPriorityOnly: boolean,
+): SymbolAlertPolicy {
+  if (mode === 'muted') {
+    return { recordAlert: false, notifyUser: false }
+  }
+  const requireHigh = mode === 'high-only' || globalHighPriorityOnly
+  return {
+    recordAlert: true,
+    notifyUser: !requireHigh || tier === 'high',
+  }
+}
+
+/** Computes a sortable activity score for a symbol's live signals & ring state. */
+export function scoreSignalActivity(
+  signals: ReadonlyArray<{ deviation: number | null }>,
+  flag: { tier: FlagTier } | null,
+): number {
+  if (!signals.length && !flag) return 0
+  let maxSigma = 0
+  for (const signal of signals) {
+    const abs = Math.abs(signal.deviation ?? 0)
+    if (abs > maxSigma) maxSigma = abs
+  }
+  const clampedSigma = Math.min(maxSigma, 9.9)
+  if (flag) {
+    return (
+      (flag.tier === 'high' ? 300 : 200) + signals.length * 10 + clampedSigma
+    )
+  }
+  return signals.length * 10 + clampedSigma
+}

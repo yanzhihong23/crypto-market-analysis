@@ -1,4 +1,5 @@
 import {
+  type OkxFundingRate,
   type OkxIndexTicker,
   type OkxInstrument,
   type OkxKline,
@@ -373,6 +374,31 @@ export const fetchOkxHistoryKlines = (
       ...(after ? { after } : {}),
       ...(before ? { before } : {}),
     },
+    options,
+  )
+
+/** Single-instrument live ticker snapshot for on-demand un-watched detail views. */
+export const fetchOkxTicker = (
+  instId: string,
+  options?: RequestOptions,
+): Promise<OkxTicker[]> =>
+  okxGet<OkxTicker[]>('/market/ticker', { instId }, options)
+
+/** Single-instrument current funding rate & next settlement timestamp. */
+export const fetchOkxFundingRate = (
+  instId: string,
+  options?: RequestOptions,
+): Promise<OkxFundingRate[]> =>
+  okxGet<OkxFundingRate[]>('/public/funding-rate', { instId }, options)
+
+/** Single-instrument live open interest snapshot. */
+export const fetchOkxOpenInterest = (
+  instId: string,
+  options?: RequestOptions,
+): Promise<OkxOpenInterest[]> =>
+  okxGet<OkxOpenInterest[]>(
+    '/public/open-interest',
+    { instType: 'SWAP', instId },
     options,
   )
 

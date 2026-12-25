@@ -11,13 +11,21 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material'
+import BackupOutlinedIcon from '@mui/icons-material/BackupOutlined'
 import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import TrackChangesRoundedIcon from '@mui/icons-material/TrackChangesRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
-import { Fragment, Suspense, useId, useState } from 'react'
+import { Fragment, Suspense, useId, useMemo, useState } from 'react'
 
-import { OpenTime, SortBy } from '../types/okx'
+import { numericFont } from '../fonts'
+import { type BoardFilter, OpenTime, SortBy } from '../types/okx'
+import { useOkxSignalActivitySummary } from '../store/okxSignalActivity'
+import { useAlertStore } from '../store/useAlertStore'
+import {
+  openMarketRadar,
+  openWorkspaceBackup,
+} from '../store/useOkxDetailStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { lazyPage } from '../utils/lazyPage'
 import { useMessages } from '../i18n'
@@ -27,7 +35,6 @@ import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxBoardBreadth from './OkxBoardBreadth'
 
 const OkxGroupDialog = lazyPage(() => import('./OkxGroupDialog'))
-const OkxMarketRadarDialog = lazyPage(() => import('./OkxMarketRadarDialog'))
 
 // Built per language rather than held as a constant, so the segments are named
 // in whichever one is on. Gainers and losers are separate segments rather than
@@ -39,6 +46,8 @@ const sortOptions = (t: Messages): SegmentedOption<SortBy>[] => [
   { value: SortBy.LOSERS, label: t.toolbar.sortLosers },
   { value: SortBy.VOLUME, label: t.toolbar.sortVolume },
   { value: SortBy.RATIO, label: t.toolbar.sortRatio },
+  { value: SortBy.FUNDING, label: t.toolbar.sortFunding },
+  { value: SortBy.SIGNALS, label: t.toolbar.sortSignals },
 ]
 
 const openTimeOptions = (t: Messages): SegmentedOption<OpenTime>[] => [
@@ -48,25 +57,43 @@ const openTimeOptions = (t: Messages): SegmentedOption<OpenTime>[] => [
 ]
 
 export default function OkxMarketToolbar() {
+  const instIds = useWatchlistStore((state) => state.instIds)
   const openTime = useWatchlistStore((state) => state.openTime)
   const sortBy = useWatchlistStore((state) => state.sortBy)
+  const boardFilter = useWatchlistStore((state) => state.boardFilter)
   const klineVolume = useWatchlistStore((state) => state.klineVolume)
   const compactCard = useWatchlistStore((state) => state.compactCard)
   const setOpenTime = useWatchlistStore((state) => state.setOpenTime)
   const setSortBy = useWatchlistStore((state) => state.setSortBy)
+  const setBoardFilter = useWatchlistStore((state) => state.setBoardFilter)
   const setKlineVolume = useWatchlistStore((state) => state.setKlineVolume)
   const setCompactCard = useWatchlistStore((state) => state.setCompactCard)
   const addGroup = useWatchlistStore((state) => state.addGroup)
+  const priceRules = useAlertStore((state) => state.priceRules)
+  const activity = useOkxSignalActivitySummary(instIds)
   const t = useMessages()
   const theme = useTheme()
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })
   const [expanded, setExpanded] = useState(false)
   const [newGroupOpen, setNewGroupOpen] = useState(false)
-  const [radarOpen, setRadarOpen] = useState(false)
   const panelId = useId()
+
+  const watchedAlertSymbols = useMemo(() => {
+    if (!priceRules.length) return 0
+    const watched = new Set(instIds)
+    const unique = new Set<string>()
+    for (const rule of priceRules) {
+      if (watched.has(rule.instId)) unique.add(rule.instId)
+    }
+    return unique.size
+  }, [instIds, priceRules])
 
   const sorts = sortOptions(t)
   const openTimes = openTimeOptions(t)
+
+  const toggleFilter = (next: Exclude<BoardFilter, 'all'>) => {
+    setBoardFilter(boardFilter === next ? 'all' : next)
+  }
 
   const newGroupDialog = newGroupOpen ? (
     <Suspense fallback={null}>
@@ -80,11 +107,86 @@ export default function OkxMarketToolbar() {
     </Suspense>
   ) : null
 
-  const radarDialog = radarOpen ? (
-    <Suspense fallback={null}>
-      <OkxMarketRadarDialog open onClose={() => setRadarOpen(false)} />
-    </Suspense>
-  ) : null
+  const focusFilterButtons = (
+    <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75 }}>
+      <Tooltip title={t.toolbar.filterActiveHint} arrow>
+        <ButtonBase
+          aria-pressed={boardFilter === 'active'}
+          onClick={() => toggleFilter('active')}
+          sx={(th) => ({
+            px: 1.125,
+            py: 0.4375,
+            borderRadius: '8px',
+            fontSize: 12,
+            fontWeight: 500,
+            ...numericFont,
+            border: `1px solid ${
+              boardFilter === 'active'
+                ? th.vars.palette.signal.main
+                : th.vars.palette.surface.border
+            }`,
+            color:
+              boardFilter === 'active'
+                ? th.vars.palette.signal.main
+                : th.vars.palette.text.secondary,
+            backgroundColor:
+              boardFilter === 'active'
+                ? th.vars.palette.signal.surface
+                : 'transparent',
+            transition: 'all 120ms ease',
+            '&:hover': {
+              color:
+                boardFilter === 'active'
+                  ? th.vars.palette.signal.main
+                  : th.vars.palette.text.primary,
+            },
+          })}
+        >
+          {activity.activeCount > 0
+            ? `${t.toolbar.filterActive} (${activity.activeCount})`
+            : t.toolbar.filterActive}
+        </ButtonBase>
+      </Tooltip>
+      <Tooltip title={t.toolbar.filterAlertsHint} arrow>
+        <ButtonBase
+          aria-pressed={boardFilter === 'alerts'}
+          onClick={() => toggleFilter('alerts')}
+          sx={(th) => ({
+            px: 1.125,
+            py: 0.4375,
+            borderRadius: '8px',
+            fontSize: 12,
+            fontWeight: 500,
+            ...numericFont,
+            border: `1px solid ${
+              boardFilter === 'alerts'
+                ? th.vars.palette.signal.main
+                : th.vars.palette.surface.border
+            }`,
+            color:
+              boardFilter === 'alerts'
+                ? th.vars.palette.signal.main
+                : th.vars.palette.text.secondary,
+            backgroundColor:
+              boardFilter === 'alerts'
+                ? th.vars.palette.signal.surface
+                : 'transparent',
+            transition: 'all 120ms ease',
+            '&:hover': {
+              color:
+                boardFilter === 'alerts'
+                  ? th.vars.palette.signal.main
+                  : th.vars.palette.text.primary,
+            },
+          })}
+        >
+          {watchedAlertSymbols > 0
+            ? `${t.toolbar.filterAlerts} (${watchedAlertSymbols})`
+            : t.toolbar.filterAlerts}
+        </ButtonBase>
+      </Tooltip>
+    </Stack>
+  )
 
   if (compact) {
     // On a phone the three controls stack to ~200px, pushing the second card
@@ -96,6 +198,11 @@ export default function OkxMarketToolbar() {
     const summaryItems = [
       activeSort,
       activeOpenTime,
+      ...(boardFilter === 'active'
+        ? [t.toolbar.filterActive]
+        : boardFilter === 'alerts'
+          ? [t.toolbar.filterAlerts]
+          : []),
       ...(compactCard
         ? [t.toolbar.compact]
         : klineVolume
@@ -197,6 +304,7 @@ export default function OkxMarketToolbar() {
               options={openTimes}
               onChange={setOpenTime}
             />
+            {focusFilterButtons}
             <FormControlLabel
               labelPlacement="start"
               control={
@@ -241,7 +349,7 @@ export default function OkxMarketToolbar() {
             <ButtonBase
               onClick={() => {
                 setExpanded(false)
-                setRadarOpen(true)
+                openMarketRadar()
               }}
               sx={(th) => ({
                 display: 'flex',
@@ -263,6 +371,32 @@ export default function OkxMarketToolbar() {
             >
               <TrackChangesRoundedIcon sx={{ fontSize: 16 }} />
               {t.radar.action}
+            </ButtonBase>
+            <ButtonBase
+              onClick={() => {
+                setExpanded(false)
+                openWorkspaceBackup()
+              }}
+              sx={(th) => ({
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 0.75,
+                py: 0.875,
+                px: 1.5,
+                borderRadius: '10px',
+                fontSize: 13,
+                fontWeight: 500,
+                color: 'text.secondary',
+                border: `1px dashed ${th.vars.palette.surface.border}`,
+                '&:hover': {
+                  color: 'text.primary',
+                  borderColor: th.vars.palette.surface.marker,
+                },
+              })}
+            >
+              <BackupOutlinedIcon sx={{ fontSize: 16 }} />
+              {t.backup.title}
             </ButtonBase>
             <ButtonBase
               onClick={() => {
@@ -293,7 +427,6 @@ export default function OkxMarketToolbar() {
           </Stack>
         </Collapse>
         {newGroupDialog}
-        {radarDialog}
       </Box>
     )
   }
@@ -371,14 +504,25 @@ export default function OkxMarketToolbar() {
               }}
             />
           </Tooltip>
+          {focusFilterButtons}
           <Tooltip title={t.radar.actionHint} arrow>
             <IconButton
               size="small"
               aria-label={t.radar.action}
-              onClick={() => setRadarOpen(true)}
+              onClick={openMarketRadar}
               sx={{ color: 'text.secondary' }}
             >
               <TrackChangesRoundedIcon sx={{ fontSize: 19 }} />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title={t.backup.actionHint} arrow>
+            <IconButton
+              size="small"
+              aria-label={t.backup.title}
+              onClick={openWorkspaceBackup}
+              sx={{ color: 'text.secondary' }}
+            >
+              <BackupOutlinedIcon sx={{ fontSize: 18 }} />
             </IconButton>
           </Tooltip>
           <Tooltip title={t.groups.newGroup} arrow>
@@ -395,7 +539,6 @@ export default function OkxMarketToolbar() {
         <OkxBoardBreadth />
       </Stack>
       {newGroupDialog}
-      {radarDialog}
     </>
   )
 }

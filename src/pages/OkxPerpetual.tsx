@@ -1,7 +1,13 @@
-import { Box } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 import { Suspense, memo, useMemo } from 'react'
 
 import { SortBy } from '../types/okx'
+import {
+  getOkxSignalActivity,
+  getOkxSignalScore,
+  useOkxSignalActivityRevision,
+} from '../store/okxSignalActivity'
+import { useAlertStore } from '../store/useAlertStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import {
   closeOkxDetail,
@@ -9,6 +15,7 @@ import {
   openOkxDetail,
   useOkxDetailStore,
 } from '../store/useOkxDetailStore'
+import { useMessages } from '../i18n'
 import { sortWatchlistInstIds } from '../utils/watchlistOrder'
 import { lazyPage } from '../utils/lazyPage'
 import OkxTickerCard from '../components/OkxTickerCard'
@@ -32,24 +39,53 @@ const OkxPriceAlertDialog = lazyPage(
 
 const OkxTickerGrid = memo(function OkxTickerGrid() {
   const sortBy = useWatchlistStore((state) => state.sortBy)
+  const boardFilter = useWatchlistStore((state) => state.boardFilter)
+  const setBoardFilter = useWatchlistStore((state) => state.setBoardFilter)
   const instIds = useWatchlistStore((state) => state.instIds)
   const pinnedInstIds = useWatchlistStore((state) => state.pinnedInstIds)
   const compact = useWatchlistStore((state) => state.compactCard)
   const hasGroups = useWatchlistStore((state) => state.groups.length > 0)
+  const priceRules = useAlertStore((state) => state.priceRules)
+  const t = useMessages()
 
+  const needsSignals = sortBy === SortBy.SIGNALS || boardFilter === 'active'
+  const signalRevision = useOkxSignalActivityRevision(needsSignals)
   const sortValues = useTickerSortValues(sortBy, instIds)
   const byChange = sortBy === SortBy.GAINERS || sortBy === SortBy.LOSERS
   const percentValues = useOkxTickerPercents(byChange ? instIds : NO_INST_IDS)
 
+  const priceAlertInstSet = useMemo(() => {
+    if (boardFilter !== 'alerts') return null
+    return new Set(priceRules.map((rule) => rule.instId))
+  }, [boardFilter, priceRules])
+
+  const visibleInstIds = useMemo(() => {
+    if (boardFilter === 'all') return instIds
+    if (boardFilter === 'alerts') {
+      return instIds.filter((id) => priceAlertInstSet?.has(id))
+    }
+    // `signalRevision` triggers recomputation when an instrument's signal state changes.
+    void signalRevision
+    return instIds.filter((id) => {
+      const activity = getOkxSignalActivity(id)
+      return Boolean(activity && activity.count > 0)
+    })
+  }, [boardFilter, instIds, priceAlertInstSet, signalRevision])
+
   const sortIndexByInstId = useMemo(() => {
     // Scored up front: the comparator used to call indexOf on every comparison,
     // which walked the whole watchlist to place each pair.
+    void signalRevision
     const score = new Map<string, number>()
     instIds.forEach((instId, index) => {
-      score.set(
-        instId,
-        sortValues ? +(sortValues[index] ?? 0) : (percentValues[index] ?? 0),
-      )
+      if (sortBy === SortBy.SIGNALS) {
+        score.set(instId, getOkxSignalScore(instId))
+      } else {
+        score.set(
+          instId,
+          sortValues ? +(sortValues[index] ?? 0) : (percentValues[index] ?? 0),
+        )
+      }
     })
 
     const finalOrder = sortWatchlistInstIds(
@@ -62,10 +98,47 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
     const map = new Map<string, number>()
     finalOrder.forEach((id, index) => map.set(id, index))
     return map
-  }, [instIds, percentValues, pinnedInstIds, sortBy, sortValues])
+  }, [
+    instIds,
+    percentValues,
+    pinnedInstIds,
+    signalRevision,
+    sortBy,
+    sortValues,
+  ])
 
   if (!instIds.length && !hasGroups) {
     return <EmptyWatchlist />
+  }
+
+  if (boardFilter !== 'all' && visibleInstIds.length === 0) {
+    return (
+      <Stack
+        sx={(theme) => ({
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 1.25,
+          py: 8,
+          px: 2,
+          borderRadius: '14px',
+          border: `1px dashed ${theme.vars.palette.surface.border}`,
+          textAlign: 'center',
+        })}
+      >
+        <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+          {boardFilter === 'active'
+            ? t.toolbar.filterEmptyActive
+            : t.toolbar.filterEmptyAlerts}
+        </Typography>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => setBoardFilter('all')}
+        >
+          {t.toolbar.filterReset}
+        </Button>
+      </Stack>
+    )
   }
 
   // Zero custom groups: render the flat board with no section-header chrome
@@ -89,7 +162,7 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
           gap: compact ? 1.5 : 2,
         }}
       >
-        {instIds.map((instId) => (
+        {visibleInstIds.map((instId) => (
           <Box
             key={instId}
             sx={{
@@ -108,9 +181,11 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
         {/* Ordered past every card so it holds the end of the grid. It used to be
             a floating button pinned to the corner of the viewport, which sat on
             top of the last row once the cards filled the page. */}
-        <Box sx={{ order: instIds.length, minWidth: 0, height: '100%' }}>
-          <AddTickerButton compact={compact} />
-        </Box>
+        {boardFilter === 'all' && (
+          <Box sx={{ order: instIds.length, minWidth: 0, height: '100%' }}>
+            <AddTickerButton compact={compact} />
+          </Box>
+        )}
       </Box>
     )
   }
@@ -118,8 +193,9 @@ const OkxTickerGrid = memo(function OkxTickerGrid() {
   return (
     <Suspense fallback={null}>
       <OkxGroupedBoard
-        instIds={instIds}
+        instIds={visibleInstIds}
         compact={compact}
+        filtering={boardFilter !== 'all'}
         sortIndexByInstId={sortIndexByInstId}
       />
     </Suspense>

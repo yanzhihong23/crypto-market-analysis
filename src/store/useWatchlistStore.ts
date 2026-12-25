@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
-import { OpenTime, SortBy } from '../types/okx'
+import { type BoardFilter, OpenTime, SortBy } from '../types/okx'
 import {
   DEFAULT_GROUP_ID,
   groupIdOf,
@@ -24,6 +24,9 @@ export interface WatchlistStore {
   setOpenTime: (openTime: OpenTime) => void
   sortBy: SortBy
   setSortBy: (sortBy: SortBy) => void
+  /** Ephemeral focus filter (not persisted so reload always restores full board). */
+  boardFilter: BoardFilter
+  setBoardFilter: (boardFilter: BoardFilter) => void
   /** Whether each card's sparkline carries volume bars behind the price line. */
   klineVolume: boolean
   setKlineVolume: (klineVolume: boolean) => void
@@ -109,6 +112,8 @@ export const useWatchlistStore = create<WatchlistStore>()(
       setOpenTime: (openTime: OpenTime) => set({ openTime }),
       sortBy: SortBy.VOLUME,
       setSortBy: (sortBy: SortBy) => set({ sortBy }),
+      boardFilter: 'all',
+      setBoardFilter: (boardFilter: BoardFilter) => set({ boardFilter }),
       klineVolume: true,
       setKlineVolume: (klineVolume: boolean) => set({ klineVolume }),
       compactCard: false,
@@ -213,6 +218,18 @@ export const useWatchlistStore = create<WatchlistStore>()(
       name: 'vigil-watchlist',
       storage: createJSONStorage(() => localStorage),
       version: 1,
+      partialize: (state) => ({
+        instIds: state.instIds,
+        pinnedInstIds: state.pinnedInstIds,
+        openTime: state.openTime,
+        sortBy: state.sortBy,
+        klineVolume: state.klineVolume,
+        compactCard: state.compactCard,
+        groups: state.groups,
+        groupOrder: state.groupOrder,
+        defaultGroupCollapsed: state.defaultGroupCollapsed,
+        symbolGroup: state.symbolGroup,
+      }),
     },
   ),
 )

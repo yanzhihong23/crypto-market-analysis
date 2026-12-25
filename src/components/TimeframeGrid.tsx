@@ -6,7 +6,7 @@ import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 import { formatNumber } from '../utils'
-import { isMonthRungReading } from '../utils/backdrop'
+import { type Backdrop, isMonthRungReading } from '../utils/backdrop'
 import { formatSigmas } from '../utils/signals'
 import { periodLabelOf, timeframeAgreement } from '../utils/timeframes'
 
@@ -218,13 +218,21 @@ function LadderRow({
 export default function TimeframeGrid({
   instId,
   open,
+  fallbackBackdrop,
 }: {
   instId: string
   open: boolean
+  fallbackBackdrop?: Backdrop | null
 }) {
   const t = useMessages()
   const { reads, loading, failed } = useOkxTimeframes(instId, open)
-  const backdrop = useOkxBackdrop(instId)
+  const storeBackdrop = useOkxBackdrop(instId)
+  const backdrop =
+    storeBackdrop.rangePosition !== null ||
+    storeBackdrop.return30d !== null ||
+    !fallbackBackdrop
+      ? storeBackdrop
+      : fallbackBackdrop
 
   const month =
     backdrop.rangePosition !== null || backdrop.return30d !== null

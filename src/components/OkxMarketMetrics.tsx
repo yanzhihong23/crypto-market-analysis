@@ -21,10 +21,21 @@ import { useMessages } from '../i18n'
 
 import { metricChipSx, signalChipSx } from './metricChipSx'
 
+export interface MarketMetricsFallback {
+  volCcyQuote?: string
+  ratio?: string
+  fundingRate?: string
+  fundingTime?: string
+  openInterest?: string
+  openInterestOpen?: string
+  pricePercent?: number
+}
+
 function OkxMarketMetrics({
   instId,
   signals,
   variant = 'chips',
+  fallback,
 }: {
   instId: string
   /** Built once on the card so chips share the same pass as the pulse/ring. */
@@ -35,16 +46,30 @@ function OkxMarketMetrics({
    * there is room to read each figure without hovering.
    */
   variant?: 'chips' | 'labeled'
+  /** On-demand snapshot used when inspecting an un-watched instrument. */
+  fallback?: MarketMetricsFallback | null
 }) {
-  const volCcyQuote = useVolCcyQuote(instId)
-  const ratio = useRatio(instId)
+  const storeVolCcyQuote = useVolCcyQuote(instId)
+  const storeRatio = useRatio(instId)
   const takerFlow = useTakerFlow(instId)
-  const fundingRate = useFundingRate(instId)
-  const fundingTime = useFundingTime(instId)
-  const openInterest = useOkxOpenInterest(instId)
-  const openInterestOpen = useOpenInterestOpen(instId)
-  const pricePercent = useOkxPercent(instId)
+  const storeFundingRate = useFundingRate(instId)
+  const storeFundingTime = useFundingTime(instId)
+  const storeOpenInterest = useOkxOpenInterest(instId)
+  const storeOpenInterestOpen = useOpenInterestOpen(instId)
+  const storePricePercent = useOkxPercent(instId)
   const t = useMessages()
+
+  const volCcyQuote = storeVolCcyQuote ?? fallback?.volCcyQuote
+  const ratioValue = storeRatio?.value ?? fallback?.ratio
+  const fundingRate = storeFundingRate ?? fallback?.fundingRate
+  const fundingTime = storeFundingTime ?? fallback?.fundingTime
+  const openInterest = storeOpenInterest || fallback?.openInterest
+  const openInterestOpenValue =
+    storeOpenInterestOpen?.value ?? fallback?.openInterestOpen
+  const pricePercent =
+    storeVolCcyQuote !== undefined || storeOpenInterest
+      ? storePricePercent
+      : (fallback?.pricePercent ?? storePricePercent)
 
   // Each of these arrives on its own channel, so a card can hold two real
   // values and one gap. Formatting an absent value used to print NaN and
@@ -52,7 +77,7 @@ function OkxMarketMetrics({
   const volumeLabel = Number.isFinite(Number(volCcyQuote))
     ? compactNumberFormatter(Number(volCcyQuote))
     : t.common.missing
-  const ratioLabel = `${ratio?.value ?? t.common.missing}`
+  const ratioLabel = `${ratioValue ?? t.common.missing}`
 
   // Recomputed on the minute rather than on every message, so the countdown is
   // the only thing on the card that moves when nothing has traded.
@@ -75,7 +100,7 @@ function OkxMarketMetrics({
   // different places — live off the socket, the open off a poll — so the chip
   // waits for both.
   const live = Number(openInterest)
-  const open = Number(openInterestOpen?.value)
+  const open = Number(openInterestOpenValue)
   const oiPercent =
     Number.isFinite(live) && open > 0 ? ((live - open) / open) * 100 : null
   const oiValueLabel =

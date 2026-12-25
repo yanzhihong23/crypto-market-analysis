@@ -87,9 +87,15 @@ export enum SortBy {
    */
   GAINERS = 'percent',
   LOSERS = 'losers',
+  /** Extreme funding rates first (ranked by absolute funding magnitude). */
+  FUNDING = 'funding',
+  /** Active anomaly rings and strongest individual signals first. */
+  SIGNALS = 'signals',
   /** The order the tickers were added in, which is the one the user chose. */
   DEFAULT = 'default',
 }
+
+export type BoardFilter = 'all' | 'active' | 'alerts'
 
 export enum Period {
   MINUTE_5 = '5m',
