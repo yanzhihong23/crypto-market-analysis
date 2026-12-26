@@ -12,26 +12,29 @@ import type { Theme } from '@mui/material'
  */
 export const cardActionBarSx = {
   position: 'absolute',
-  // Anchored to the right rather than spanning the chart. It used to be laid
-  // over the whole of it, which was invisible until the signal badge moved into
-  // the chart's top-left corner: the bar showed through its own blur, so the
-  // badge still looked hoverable, while the bar's box swallowed the pointer and
-  // the badge's tooltip could never open. Hugging its buttons leaves that corner
-  // alone without having to know how tall the badge is.
+  // Desktop hugs the right edge so the top-left signal badge stays hoverable
+  // even on narrow 264px grid columns. Mobile cards span the full screen width
+  // and open the bar only on tap, so spreading across the sparkline gives each
+  // button a comfortable 44px touch target.
   top: 0,
+  left: { xs: 0, sm: 'auto' },
   right: 0,
   bottom: 0,
   maxWidth: '100%',
-  px: 0.75,
+  px: { xs: 0.5, sm: 0.75 },
   zIndex: 3,
   display: 'none',
   alignItems: 'center',
-  gap: 0.25,
+  justifyContent: { xs: 'space-evenly', sm: 'flex-end' },
+  gap: { xs: 0.5, sm: 0.25 },
   // The blur alone separates the button from the sparkline behind it; the white
   // wash that used to sit here inverted badly in the dark scheme.
   backdropFilter: 'blur(2px)',
   '& .MuiIconButton-root': {
-    p: 0.625,
+    p: { xs: 1.25, sm: 0.625 },
+  },
+  '& .MuiSvgIcon-root': {
+    fontSize: { xs: 22, sm: 18 },
   },
 } as const
 
@@ -46,18 +49,21 @@ export const compactCardActionBarSx = (theme: Theme) => ({
   right: 10,
   transform: 'translateY(-50%)',
   maxWidth: 'calc(100% - 20px)',
-  px: 0.625,
-  py: 0.375,
+  px: { xs: 0.75, sm: 0.625 },
+  py: { xs: 0.5, sm: 0.375 },
   zIndex: 3,
   display: 'none',
   alignItems: 'center',
-  gap: 0.125,
+  gap: { xs: 0.5, sm: 0.125 },
   borderRadius: '10px',
   backgroundColor: theme.vars.palette.background.paper,
   border: `1px solid ${theme.vars.palette.surface.border}`,
   boxShadow: theme.vars.palette.surface.shadow,
   '& .MuiIconButton-root': {
-    p: 0.5,
+    p: { xs: 1, sm: 0.5 },
+  },
+  '& .MuiSvgIcon-root': {
+    fontSize: { xs: 20, sm: 18 },
   },
 })
 
