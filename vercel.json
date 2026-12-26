@@ -6,7 +6,7 @@
       "destination": "https://www.okx.com/api/v5/:path*"
     },
     {
-      "source": "/((?!assets/|logos/).*)",
+      "source": "/((?!assets/|logos/|manifest\\.webmanifest|apple-touch-icon\\.png|icon-\\d+\\.png|logo\\.svg).*)",
       "destination": "/index.html"
     }
   ],

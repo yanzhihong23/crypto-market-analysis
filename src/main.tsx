@@ -6,9 +6,14 @@ import {
   boundResourceTimingBuffer,
   boundUserTimingBuffer,
 } from './utils/devUserTiming'
+import { attachMobileManifest } from './utils/mobilePwa'
 import { isChunkLoadError, reloadOnceForStaleChunk } from './utils/staleChunk'
 import './fonts'
 import './index.css'
+
+// Attach the Web App Manifest only on mobile devices so desktop browsers stay
+// plain web tabs without an address-bar install prompt.
+attachMobileManifest()
 
 // Compiled out of the production bundle, which takes no readings to begin with.
 if (import.meta.env.DEV) {

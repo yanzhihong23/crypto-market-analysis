@@ -16,6 +16,7 @@ import {
   scoreSignalActivity,
 } from '../src/utils/alertEngine'
 import { filterAndRankCommands } from '../src/utils/commandSearch'
+import { isMobileDevice } from '../src/utils/mobilePwa'
 import {
   applyWorkspaceBackup,
   buildWorkspaceBackup,
@@ -217,5 +218,46 @@ describe('workspace backup export, sanitization, and restore', () => {
     useWatchlistStore.setState(originalWl)
     useAlertStore.setState(originalAl)
     useLocaleStore.setState({ preference: originalLocale })
+  })
+})
+
+describe('mobile-only PWA detection', () => {
+  it('enables manifest only on mobile/touch devices and excludes desktop browsers', () => {
+    assert.equal(
+      isMobileDevice({
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+        coarsePointer: false,
+        viewportWidth: 500,
+      }),
+      false,
+    )
+    assert.equal(
+      isMobileDevice({
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+        coarsePointer: true,
+        viewportWidth: 1440,
+      }),
+      false,
+    )
+    assert.equal(
+      isMobileDevice({
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+        coarsePointer: true,
+        viewportWidth: 390,
+      }),
+      true,
+    )
+    assert.equal(
+      isMobileDevice({
+        userAgent:
+          'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+        coarsePointer: true,
+        viewportWidth: 412,
+      }),
+      true,
+    )
   })
 })

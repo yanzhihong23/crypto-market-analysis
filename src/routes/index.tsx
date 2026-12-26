@@ -73,14 +73,14 @@ export default function Pages() {
         sx={{
           flex: 1,
           padding: { xs: 2, md: 3 },
-          mt: 8,
+          mt: 'calc(64px + env(safe-area-inset-top, 0px))',
           // The alert tape is fixed over the bottom of the viewport, so the
           // last row of cards has to stop above it. The strip publishes its
           // own height and takes the property back down to zero when it is
           // not there, which is what keeps this from being dead space on a
           // board where nothing has fired.
           pb: {
-            xs: 'calc(var(--vigil-tape-height, 0px) + 16px)',
+            xs: 'calc(var(--vigil-tape-height, 0px) + env(safe-area-inset-bottom, 0px) + 16px)',
             md: 'calc(var(--vigil-tape-height, 0px) + 24px)',
           },
         }}

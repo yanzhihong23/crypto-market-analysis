@@ -90,6 +90,7 @@ export default function TopBar() {
         top: 0,
         left: 0,
         right: 0,
+        pt: 'env(safe-area-inset-top, 0px)',
         zIndex: 1000,
       }}
     >
