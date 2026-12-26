@@ -161,6 +161,7 @@ const DetailLivePrice = memo(function DetailLivePrice({
     <>
       <Box
         sx={{
+          order: 2,
           alignSelf: 'center',
           flexShrink: 0,
           width: '1px',
@@ -170,11 +171,18 @@ const DetailLivePrice = memo(function DetailLivePrice({
       />
       <Stack
         direction="row"
-        sx={{ alignItems: 'baseline', gap: 1, flexShrink: 0 }}
+        sx={{
+          order: 2,
+          alignItems: 'baseline',
+          gap: { xs: 0.75, sm: 1 },
+          minWidth: 0,
+          flexShrink: 1,
+        }}
       >
         <Typography
+          noWrap
           sx={{
-            fontSize: { xs: 19, sm: 22 },
+            fontSize: { xs: 18, sm: 22 },
             fontWeight: 600,
             color: active.isUp ? 'market.up' : 'market.down',
             ...numericFont,
@@ -183,7 +191,14 @@ const DetailLivePrice = memo(function DetailLivePrice({
           {active.last}
         </Typography>
 
-        <Typography sx={{ fontSize: 13, color: active.color, ...numericFont }}>
+        <Typography
+          sx={{
+            fontSize: { xs: 12, sm: 13 },
+            color: active.color,
+            flexShrink: 0,
+            ...numericFont,
+          }}
+        >
           {+active.percent > 0 ? '+' : ''}
           {active.percent}%
         </Typography>
@@ -193,6 +208,7 @@ const DetailLivePrice = memo(function DetailLivePrice({
             display: { xs: 'none', sm: 'block' },
             fontSize: 12,
             color: active.color,
+            flexShrink: 0,
             ...numericFont,
           }}
         >
@@ -647,7 +663,9 @@ export default function OkxTickerDetail({
         direction="row"
         sx={{
           alignItems: 'center',
-          gap: { xs: 1.25, sm: 2 },
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+          columnGap: { xs: 1.25, sm: 2 },
+          rowGap: { xs: 0.75, sm: 0 },
           px: { xs: 2, sm: 3 },
           pt: fullScreen ? 'max(20px, env(safe-area-inset-top, 0px))' : 2.5,
           pb: 1.5,
@@ -655,174 +673,293 @@ export default function OkxTickerDetail({
           backgroundColor: 'background.paper',
         }}
       >
-        <OkxTickerSwitcher
-          instId={instId}
-          sections={watchlistSections}
-          showSectionHeaders={groups.length > 0}
-          pinnedSet={pinnedSet}
-          fullScreen={fullScreen}
-          pickerOpen={pickerOpen}
-          onPickerOpenChange={setPickerOpen}
-          onSelect={onSelectInstId}
-        />
+        <Box sx={{ order: 1, minWidth: 0, flexShrink: 0 }}>
+          <OkxTickerSwitcher
+            instId={instId}
+            sections={watchlistSections}
+            showSectionHeaders={groups.length > 0}
+            pinnedSet={pinnedSet}
+            fullScreen={fullScreen}
+            pickerOpen={pickerOpen}
+            onPickerOpenChange={setPickerOpen}
+            onSelect={onSelectInstId}
+          />
+        </Box>
 
         <DetailLivePrice instId={instId} fallback={unwatched} />
 
+        {/* On mobile, secondary actions sit on a full-width second row aligned
+            with the card edges below: prev/next symbol steppers on the left,
+            alert & watchlist controls on the right. */}
         <Stack
           direction="row"
-          sx={{ alignItems: 'center', gap: 0.5, ml: 'auto', flexShrink: 0 }}
+          sx={{
+            order: { xs: 4, sm: 3 },
+            width: { xs: '100%', sm: 'auto' },
+            ml: { xs: 0, sm: 'auto' },
+            pt: { xs: 1, sm: 0 },
+            mt: { xs: 0.25, sm: 0 },
+            borderTop: { xs: '1px solid', sm: 'none' },
+            borderColor: { xs: 'surface.border', sm: 'transparent' },
+            alignItems: 'center',
+            justifyContent: { xs: 'space-between', sm: 'flex-end' },
+            gap: { xs: 1, sm: 0.5 },
+            flexShrink: 0,
+          }}
         >
-          {onSelectInstId && prevInstId && nextInstId && (
+          {onSelectInstId && prevInstId && nextInstId ? (
             <Stack
               direction="row"
               sx={{
-                display: { xs: 'none', sm: 'flex' },
                 alignItems: 'center',
-                gap: 0.25,
+                gap: { xs: 0.75, sm: 0.25 },
+                minWidth: 0,
               }}
             >
-              <Tooltip
-                title={t.detail.prevTicker(prevInstId.split('-')[0])}
-                arrow
-              >
-                <IconButton
-                  size="small"
-                  aria-label={t.detail.prevTicker(prevInstId.split('-')[0])}
-                  onClick={() => onSelectInstId(prevInstId)}
-                  sx={{ color: 'text.secondary' }}
-                >
-                  <ChevronLeftRoundedIcon sx={{ fontSize: 20 }} />
-                </IconButton>
-              </Tooltip>
-              <Tooltip
-                title={t.detail.nextTicker(nextInstId.split('-')[0])}
-                arrow
-              >
-                <IconButton
-                  size="small"
-                  aria-label={t.detail.nextTicker(nextInstId.split('-')[0])}
-                  onClick={() => onSelectInstId(nextInstId)}
-                  sx={{ color: 'text.secondary' }}
-                >
-                  <ChevronRightRoundedIcon sx={{ fontSize: 20 }} />
-                </IconButton>
-              </Tooltip>
-              <Box
-                aria-hidden
-                sx={{
-                  width: '1px',
-                  height: 18,
-                  mx: 0.5,
-                  backgroundColor: 'surface.border',
-                }}
-              />
+              {fullScreen ? (
+                <>
+                  <ButtonBase
+                    aria-label={t.detail.prevTicker(prevInstId.split('-')[0])}
+                    onClick={() => onSelectInstId(prevInstId)}
+                    sx={(th) => ({
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 0.25,
+                      pl: 0.5,
+                      pr: 1,
+                      py: 0.5,
+                      borderRadius: '8px',
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: 'text.secondary',
+                      backgroundColor: th.vars.palette.surface.subtle,
+                      '&:active': {
+                        backgroundColor: th.vars.palette.action.hover,
+                      },
+                    })}
+                  >
+                    <ChevronLeftRoundedIcon sx={{ fontSize: 17 }} />
+                    <Box component="span" sx={numericFont}>
+                      {prevInstId.split('-')[0]}
+                    </Box>
+                  </ButtonBase>
+                  <ButtonBase
+                    aria-label={t.detail.nextTicker(nextInstId.split('-')[0])}
+                    onClick={() => onSelectInstId(nextInstId)}
+                    sx={(th) => ({
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 0.25,
+                      pl: 1,
+                      pr: 0.5,
+                      py: 0.5,
+                      borderRadius: '8px',
+                      fontSize: 12,
+                      fontWeight: 500,
+                      color: 'text.secondary',
+                      backgroundColor: th.vars.palette.surface.subtle,
+                      '&:active': {
+                        backgroundColor: th.vars.palette.action.hover,
+                      },
+                    })}
+                  >
+                    <Box component="span" sx={numericFont}>
+                      {nextInstId.split('-')[0]}
+                    </Box>
+                    <ChevronRightRoundedIcon sx={{ fontSize: 17 }} />
+                  </ButtonBase>
+                </>
+              ) : (
+                <>
+                  <Tooltip
+                    title={t.detail.prevTicker(prevInstId.split('-')[0])}
+                    arrow
+                  >
+                    <IconButton
+                      size="small"
+                      aria-label={t.detail.prevTicker(prevInstId.split('-')[0])}
+                      onClick={() => onSelectInstId(prevInstId)}
+                      sx={{ color: 'text.secondary' }}
+                    >
+                      <ChevronLeftRoundedIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip
+                    title={t.detail.nextTicker(nextInstId.split('-')[0])}
+                    arrow
+                  >
+                    <IconButton
+                      size="small"
+                      aria-label={t.detail.nextTicker(nextInstId.split('-')[0])}
+                      onClick={() => onSelectInstId(nextInstId)}
+                      sx={{ color: 'text.secondary' }}
+                    >
+                      <ChevronRightRoundedIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
+                  </Tooltip>
+                  <Box
+                    aria-hidden
+                    sx={{
+                      width: '1px',
+                      height: 18,
+                      mx: 0.5,
+                      backgroundColor: 'surface.border',
+                    }}
+                  />
+                </>
+              )}
             </Stack>
+          ) : (
+            <Box sx={{ display: { xs: 'block', sm: 'none' } }} />
           )}
-          {!isWatched && (
-            <Tooltip title={t.radar.addToWatchlist} arrow>
+
+          <Stack
+            direction="row"
+            sx={{ alignItems: 'center', gap: { xs: 0.75, sm: 0.5 } }}
+          >
+            {!isWatched && (
+              <Tooltip title={t.radar.addToWatchlist} arrow>
+                <IconButton
+                  size={fullScreen ? 'small' : 'medium'}
+                  aria-label={t.radar.addToWatchlist}
+                  onClick={handleAddToWatchlist}
+                  sx={(th) => ({
+                    color: 'primary.main',
+                    ...(fullScreen && {
+                      borderRadius: '8px',
+                      backgroundColor: th.vars.palette.surface.subtle,
+                    }),
+                  })}
+                >
+                  <AddRoundedIcon sx={{ fontSize: fullScreen ? 19 : 21 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip title={t.card.alertMode} arrow>
               <IconButton
-                aria-label={t.radar.addToWatchlist}
-                onClick={handleAddToWatchlist}
-                sx={{ color: 'primary.main' }}
+                size={fullScreen ? 'small' : 'medium'}
+                aria-label={t.card.alertMode}
+                onClick={(event) => setAlertModeAnchor(event.currentTarget)}
+                sx={(th) => ({
+                  color:
+                    alertMode === 'muted'
+                      ? 'text.disabled'
+                      : alertMode === 'high-only'
+                        ? 'signal.main'
+                        : 'text.secondary',
+                  ...(fullScreen && {
+                    borderRadius: '8px',
+                    backgroundColor:
+                      alertMode === 'high-only'
+                        ? th.vars.palette.signal.surface
+                        : th.vars.palette.surface.subtle,
+                  }),
+                })}
               >
-                <AddRoundedIcon sx={{ fontSize: 21 }} />
+                {alertMode === 'muted' ? (
+                  <NotificationsOffOutlinedIcon
+                    sx={{ fontSize: fullScreen ? 18 : 20 }}
+                  />
+                ) : (
+                  <NotificationsNoneOutlinedIcon
+                    sx={{ fontSize: fullScreen ? 18 : 20 }}
+                  />
+                )}
               </IconButton>
             </Tooltip>
-          )}
-          <Tooltip title={t.card.alertMode} arrow>
-            <IconButton
-              aria-label={t.card.alertMode}
-              onClick={(event) => setAlertModeAnchor(event.currentTarget)}
-              sx={{
-                color:
-                  alertMode === 'muted'
-                    ? 'text.disabled'
-                    : alertMode === 'high-only'
-                      ? 'signal.main'
-                      : 'text.secondary',
+            <Menu
+              anchorEl={alertModeAnchor}
+              open={Boolean(alertModeAnchor)}
+              onClose={() => setAlertModeAnchor(null)}
+              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+              transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+              slotProps={{
+                paper: {
+                  sx: (th) => ({
+                    minWidth: 168,
+                    borderRadius: '12px',
+                    border: `1px solid ${th.vars.palette.surface.border}`,
+                    backgroundImage: 'none',
+                    boxShadow: th.vars.palette.surface.shadow,
+                  }),
+                },
               }}
             >
-              {alertMode === 'muted' ? (
-                <NotificationsOffOutlinedIcon sx={{ fontSize: 20 }} />
-              ) : (
-                <NotificationsNoneOutlinedIcon sx={{ fontSize: 20 }} />
-              )}
-            </IconButton>
-          </Tooltip>
-          <Menu
-            anchorEl={alertModeAnchor}
-            open={Boolean(alertModeAnchor)}
-            onClose={() => setAlertModeAnchor(null)}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-            slotProps={{
-              paper: {
-                sx: (th) => ({
-                  minWidth: 168,
-                  borderRadius: '12px',
-                  border: `1px solid ${th.vars.palette.surface.border}`,
-                  backgroundImage: 'none',
-                  boxShadow: th.vars.palette.surface.shadow,
-                }),
-              },
-            }}
-          >
-            {(
-              [
-                { mode: 'default', label: t.card.alertModeDefault },
-                { mode: 'high-only', label: t.card.alertModeHighOnly },
-                { mode: 'muted', label: t.card.alertModeMuted },
-              ] as const
-            ).map((option) => {
-              const selected = option.mode === alertMode
-              return (
-                <MenuItem
-                  key={option.mode}
-                  dense
-                  selected={selected}
-                  onClick={() => {
-                    setSymbolAlertMode(instId, option.mode)
-                    setAlertModeAnchor(null)
-                  }}
-                  sx={{
-                    justifyContent: 'space-between',
-                    gap: 1.5,
-                    fontWeight: selected ? 600 : 400,
-                  }}
-                >
-                  {option.label}
-                  {selected && (
-                    <CheckRoundedIcon
-                      sx={{ fontSize: 16, color: 'primary.main' }}
-                    />
-                  )}
-                </MenuItem>
-              )
-            })}
-          </Menu>
-          <Tooltip title={t.priceAlert.action} arrow>
-            <IconButton
-              aria-label={t.priceAlert.action}
-              onClick={() => openOkxPriceAlert(instId)}
-              sx={{
-                color: priceRules.length ? 'signal.main' : 'text.secondary',
-              }}
-            >
-              {priceRules.length ? (
-                <NotificationsActiveOutlinedIcon sx={{ fontSize: 20 }} />
-              ) : (
-                <AddAlertOutlinedIcon sx={{ fontSize: 20 }} />
-              )}
-            </IconButton>
-          </Tooltip>
-          <IconButton
-            aria-label={t.common.close}
-            onClick={onClose}
-            sx={{ color: 'text.secondary' }}
-          >
-            <CloseIcon />
-          </IconButton>
+              {(
+                [
+                  { mode: 'default', label: t.card.alertModeDefault },
+                  { mode: 'high-only', label: t.card.alertModeHighOnly },
+                  { mode: 'muted', label: t.card.alertModeMuted },
+                ] as const
+              ).map((option) => {
+                const selected = option.mode === alertMode
+                return (
+                  <MenuItem
+                    key={option.mode}
+                    dense
+                    selected={selected}
+                    onClick={() => {
+                      setSymbolAlertMode(instId, option.mode)
+                      setAlertModeAnchor(null)
+                    }}
+                    sx={{
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                      fontWeight: selected ? 600 : 400,
+                    }}
+                  >
+                    {option.label}
+                    {selected && (
+                      <CheckRoundedIcon
+                        sx={{ fontSize: 16, color: 'primary.main' }}
+                      />
+                    )}
+                  </MenuItem>
+                )
+              })}
+            </Menu>
+            <Tooltip title={t.priceAlert.action} arrow>
+              <IconButton
+                size={fullScreen ? 'small' : 'medium'}
+                aria-label={t.priceAlert.action}
+                onClick={() => openOkxPriceAlert(instId)}
+                sx={(th) => ({
+                  color: priceRules.length ? 'signal.main' : 'text.secondary',
+                  ...(fullScreen && {
+                    borderRadius: '8px',
+                    backgroundColor: priceRules.length
+                      ? th.vars.palette.signal.surface
+                      : th.vars.palette.surface.subtle,
+                  }),
+                })}
+              >
+                {priceRules.length ? (
+                  <NotificationsActiveOutlinedIcon
+                    sx={{ fontSize: fullScreen ? 18 : 20 }}
+                  />
+                ) : (
+                  <AddAlertOutlinedIcon
+                    sx={{ fontSize: fullScreen ? 18 : 20 }}
+                  />
+                )}
+              </IconButton>
+            </Tooltip>
+          </Stack>
         </Stack>
+
+        <IconButton
+          size={fullScreen ? 'small' : 'medium'}
+          aria-label={t.common.close}
+          onClick={onClose}
+          sx={{
+            order: { xs: 3, sm: 4 },
+            ml: { xs: 'auto', sm: -1.5 },
+            flexShrink: 0,
+            color: 'text.secondary',
+          }}
+        >
+          <CloseIcon />
+        </IconButton>
       </Stack>
 
       <DialogContent
