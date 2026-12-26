@@ -353,6 +353,28 @@ export const en = {
       `last ${settlements} settlements, in ‱`,
   },
 
+  orderBook: {
+    title: 'Order book depth',
+    spread: (bps: string) => `spread ${bps} bps`,
+    coverage: (pct: string) => `±${pct}%`,
+    precision: 'Price precision',
+    precisionAria: 'Select order book price precision',
+    refresh: 'Refresh order book',
+    loading: 'Reading order book…',
+    failed: 'Could not reach the exchange for order book depth.',
+    bidsSummary: (pct: number, usd: string) => `Bids ${pct}% (${usd})`,
+    asksSummary: (pct: number, usd: string) => `(${usd}) ${pct}% Asks`,
+    bidWall: 'Bid wall',
+    askWall: 'Ask wall',
+    wallTooltip: (orders: number, coinSize: string, multiple: string) =>
+      `${orders} resting orders · ${coinSize} · ${multiple} median level`,
+    noWalls: 'Liquidity distributed evenly at this precision.',
+    showLevels: 'Top 10 ladder',
+    hideLevels: 'Hide ladder',
+    bidsHeader: 'Bids (Support)',
+    asksHeader: 'Asks (Resistance)',
+  },
+
   chart: {
     /** Series names in a shared tooltip, so both want to be short. */
     volume: 'Vol',

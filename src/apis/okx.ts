@@ -4,6 +4,7 @@ import {
   type OkxInstrument,
   type OkxKline,
   type OkxOpenInterest,
+  type OkxOrderBook,
   type OkxTicker,
   Period,
 } from '../types/okx'
@@ -376,6 +377,14 @@ export const fetchOkxHistoryKlines = (
     },
     options,
   )
+
+/** Single-instrument live order book depth snapshot (top N levels per side). */
+export const fetchOkxOrderBook = (
+  instId: string,
+  sz = 20,
+  options?: RequestOptions,
+): Promise<OkxOrderBook[]> =>
+  okxGet<OkxOrderBook[]>('/market/books', { instId, sz }, options)
 
 /** Single-instrument live ticker snapshot for on-demand un-watched detail views. */
 export const fetchOkxTicker = (

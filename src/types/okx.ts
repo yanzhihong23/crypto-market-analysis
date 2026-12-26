@@ -213,6 +213,25 @@ export interface OkxInstrument {
   quoteCcy: string
   settleCcy: string
   ctVal: string
+  /** Minimum price increment reported by `/public/instruments`. */
+  tickSz?: string
+}
+
+/**
+ * One price level in an OKX order book snapshot:
+ * `[price, sizeContracts, deprecated, numOrders]`.
+ */
+export type OkxOrderBookLevel = [
+  price: string,
+  size: string,
+  deprecated: string,
+  numOrders: string,
+]
+
+export interface OkxOrderBook {
+  asks: OkxOrderBookLevel[]
+  bids: OkxOrderBookLevel[]
+  ts: string
 }
 
 /**

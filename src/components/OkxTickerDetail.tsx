@@ -92,6 +92,7 @@ import OkxTickerSwitcher from './OkxTickerSwitcher'
 import TimeframeGrid from './TimeframeGrid'
 import OkxBackdropPanel from './okx-detail/OkxBackdropPanel'
 import OkxDetailChartSection from './okx-detail/OkxDetailChartSection'
+import OkxOrderBookPanel from './okx-detail/OkxOrderBookPanel'
 import OkxTakerFlowChart from './okx-detail/OkxTakerFlowChart'
 
 const windowOptions = (t: Messages): SegmentedOption<DetailWindow>[] => [
@@ -1016,6 +1017,9 @@ export default function OkxTickerDetail({
                 />
               </Box>
             </Stack>
+
+            <Divider />
+            <OkxOrderBookPanel instId={instId} open={open} />
 
             {priceRules.length > 0 && (
               <>

@@ -308,6 +308,28 @@ export const zh: Messages = {
     fundingNote: (settlements) => `最近 ${settlements} 次结算，单位 ‱`,
   },
 
+  orderBook: {
+    title: '盘口深度',
+    spread: (bps) => `点差 ${bps} bps`,
+    coverage: (pct) => `±${pct}%`,
+    precision: '盘口聚档精度',
+    precisionAria: '选择盘口聚档精度',
+    refresh: '刷新盘口深度',
+    loading: '正在读取盘口深度…',
+    failed: '无法从交易所获取盘口深度。',
+    bidsSummary: (pct, usd) => `买盘 ${pct}%（${usd}）`,
+    asksSummary: (pct, usd) => `（${usd}）${pct}% 卖盘`,
+    bidWall: '买墙',
+    askWall: '卖墙',
+    wallTooltip: (orders, coinSize, multiple) =>
+      `${orders} 笔挂单 · 约 ${coinSize} · 为单档中位数的 ${multiple}`,
+    noWalls: '当前精度下挂单分布均匀，无明显单档大墙。',
+    showLevels: '展开前 10 档',
+    hideLevels: '收起档位',
+    bidsHeader: '买盘（支撑）',
+    asksHeader: '卖盘（压力）',
+  },
+
   chart: {
     volume: '成交量',
     price: '价格',

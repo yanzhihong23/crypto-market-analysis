@@ -18,6 +18,12 @@ import {
   filterRadarCandidates,
 } from '../src/utils/marketRadar'
 import {
+  analyzeOrderBook,
+  formatTickStep,
+  getOrderBookPrecisions,
+  inferBaseTick,
+} from '../src/utils/orderBook'
+import {
   clearMarketLiquidations,
   getMarketLiquidationSnapshot,
   recordMarketLiquidations,
@@ -393,5 +399,115 @@ describe('detail chart helpers (CVD, top-trader overlay, markers, levels)', () =
       },
     })
     assert.equal(quickLevels.length, 5)
+  })
+})
+
+describe('order book depth imbalance and liquidity wall analysis', () => {
+  it('computes spread, ctVal-scaled depth share, and detects concentrated walls', () => {
+    // 10 bids & 10 asks; bid level #3 has a 6x concentrated wall, ask levels are uniform.
+    const bids: Array<[string, string, string, string]> = [
+      ['100.00', '100', '0', '4'],
+      ['99.90', '100', '0', '3'],
+      ['99.80', '700', '0', '12'], // concentrated support wall
+      ['99.70', '100', '0', '2'],
+      ['99.60', '100', '0', '2'],
+      ['99.50', '100', '0', '2'],
+      ['99.40', '100', '0', '2'],
+      ['99.30', '100', '0', '2'],
+      ['99.20', '100', '0', '2'],
+      ['99.10', '100', '0', '2'],
+    ]
+    const asks: Array<[string, string, string, string]> = [
+      ['100.10', '100', '0', '4'],
+      ['100.20', '100', '0', '3'],
+      ['100.30', '100', '0', '3'],
+      ['100.40', '100', '0', '2'],
+      ['100.50', '100', '0', '2'],
+      ['100.60', '100', '0', '2'],
+      ['100.70', '100', '0', '2'],
+      ['100.80', '100', '0', '2'],
+      ['100.90', '100', '0', '2'],
+      ['101.00', '100', '0', '2'],
+    ]
+
+    const result = analyzeOrderBook({ bids, asks, ts: '1700000000000' }, 0.1)
+    assert.ok(result)
+    assert.equal(Number(result.spreadBps.toFixed(1)), 10.0)
+    // Bid total ~15,961 USD vs Ask total ~10,055 USD -> bid-heavy (~61.4%).
+    assert.ok(result.bidSharePct > 60)
+    assert.ok(result.imbalance > 0.2)
+    assert.equal(result.bidWalls.length, 1)
+    assert.equal(result.bidWalls[0].priceText, '99.80')
+    assert.equal(result.bidWalls[0].orders, 12)
+    assert.ok(result.bidWalls[0].multiple >= 6)
+    // Uniform asks produce zero false walls.
+    assert.equal(result.askWalls.length, 0)
+  })
+
+  it('derives clean tick precision options and aggregates bids (floor) / asks (ceil)', () => {
+    assert.equal(formatTickStep(1e-6), '0.000001')
+    assert.equal(formatTickStep(0.000001 * 5), '0.000005')
+    assert.equal(formatTickStep(0.1 * 10), '1')
+
+    // BTC-like ultra-fine book defaults to 10x aggregation (0.1 -> 1).
+    const btcPrec = getOrderBookPrecisions(0.1, 70_000)
+    assert.deepEqual(
+      btcPrec.options.map((o) => o.label),
+      ['0.1', '1', '5', '10'],
+    )
+    assert.equal(btcPrec.defaultStep, 1)
+
+    // Low-priced alt with coarse tick stays on 1x by default.
+    const altPrec = getOrderBookPrecisions(0.000001, 0.0031)
+    assert.deepEqual(
+      altPrec.options.map((o) => o.label),
+      ['0.000001', '0.000005', '0.00001', '0.000025'],
+    )
+    assert.equal(altPrec.defaultStep, 0.000001)
+
+    // Split orders around 69990.x merge into one concentrated bid wall at step=5,
+    // while raw top-of-book spread stays true to 70000.0 / 70000.1.
+    const bids: Array<[string, string, string, string]> = [
+      ['70000.0', '10', '0', '2'],
+      ['69999.5', '10', '0', '2'],
+      ['69995.8', '10', '0', '2'],
+      ['69995.2', '10', '0', '2'],
+      ['69990.4', '90', '0', '5'],
+      ['69990.2', '90', '0', '4'],
+      ['69990.0', '90', '0', '3'],
+      ['69985.5', '10', '0', '2'],
+      ['69980.5', '10', '0', '2'],
+    ]
+    const asks: Array<[string, string, string, string]> = [
+      ['70000.1', '10', '0', '2'],
+      ['70004.9', '10', '0', '2'],
+      ['70005.2', '10', '0', '2'],
+      ['70010.5', '10', '0', '2'],
+      ['70015.5', '10', '0', '2'],
+      ['70020.5', '10', '0', '2'],
+    ]
+
+    const rawBook = { bids, asks, ts: '1700000000000' }
+    assert.equal(inferBaseTick(rawBook, '0.1'), 0.1)
+
+    const agg = analyzeOrderBook(rawBook, 0.01, { step: 5 })
+    assert.ok(agg)
+    // True top-of-book spread preserved (0.1 / 70000.05 * 10000 ≈ 0.014 bps).
+    assert.equal(agg.bestBid, 70000)
+    assert.equal(agg.bestAsk, 70000.1)
+    assert.ok(agg.spreadBps < 0.05)
+
+    // Bids floored: 70000.0 -> 70000, 69999.5 -> 69995, 69990.x -> 69990.
+    assert.equal(agg.bids[0].priceText, '70000')
+    assert.equal(agg.bids[1].priceText, '69995')
+    // Asks ceiled: 70000.1 & 70004.9 both merge into 70005.
+    assert.equal(agg.asks[0].priceText, '70005')
+    assert.equal(agg.asks[0].orders, 4)
+
+    // The split 69990.x orders aggregate into a single 69990 bid wall.
+    assert.equal(agg.bidWalls.length, 1)
+    assert.equal(agg.bidWalls[0].priceText, '69990')
+    assert.equal(agg.bidWalls[0].orders, 12)
+    assert.ok(agg.coveragePct > 0.02)
   })
 })
