@@ -1357,14 +1357,12 @@ function CandleLocation() {
   const p = useDiagramPalette()
   const tr = useTr()
   const left: Candle[] = [
-    { x: 48, o: 98, c: 82, h: 74, l: 106, up: true },
-    { x: 88, o: 88, c: 112, h: 80, l: 120, up: false },
-    { x: 128, o: 116, c: 68, h: 60, l: 124, up: true },
+    { x: 84, o: 104, c: 128, h: 98, l: 136, up: false },
+    { x: 110, o: 132, c: 86, h: 78, l: 140, up: true },
   ]
   const right: Candle[] = [
-    { x: 238, o: 88, c: 72, h: 64, l: 96, up: true },
-    { x: 278, o: 78, c: 102, h: 70, l: 110, up: false },
-    { x: 318, o: 106, c: 58, h: 50, l: 114, up: true },
+    { x: 252, o: 78, c: 102, h: 72, l: 110, up: false },
+    { x: 278, o: 106, c: 60, h: 52, l: 114, up: true },
   ]
   return (
     <Frame
@@ -1377,39 +1375,143 @@ function CandleLocation() {
         { label: tr('半空 → 忽略', 'Empty air → ignore'), color: p.down },
       ]}
     >
+      {/* Split divider between the two scenarios */}
       <line
-        x1="36"
-        x2="176"
-        y1="130"
-        y2="130"
-        stroke={p.up}
-        strokeWidth="1.3"
-        strokeDasharray="4 3"
+        x1="200"
+        x2="200"
+        y1="16"
+        y2="186"
+        stroke={p.grid}
+        strokeWidth="1.2"
+        strokeDasharray="3 3"
       />
-      <line
-        x1="226"
-        x2="366"
-        y1="160"
-        y2="160"
-        stroke={p.down}
-        strokeWidth="1"
-        strokeDasharray="2 4"
-        opacity="0.45"
-      />
-      {left.map((c) => drawCandle(c, p.up, p.down))}
-      {right.map((c) => drawCandle(c, p.up, p.down))}
+
+      {/* Left scenario: engulfing right on an established support zone */}
       <Label
-        x="106"
-        y="152"
-        text={tr('关键支撑位', 'key support')}
+        x="105"
+        y="24"
+        text={tr('✓ 踩支撑 · 有效', '✓ At support · valid')}
         fill={p.up}
         anchor="middle"
         size={11}
       />
+      <rect
+        x="24"
+        y="134"
+        width="162"
+        height="22"
+        rx="3"
+        fill={p.up}
+        opacity="0.14"
+      />
+      <line
+        x1="24"
+        x2="186"
+        y1="134"
+        y2="134"
+        stroke={p.up}
+        strokeWidth="1.4"
+        strokeDasharray="4 3"
+      />
+      <path
+        d="M26 78 L54 134 L76 102"
+        fill="none"
+        stroke={p.muted}
+        strokeWidth="1.8"
+      />
+      <Dot cx={54} cy={134} fill={p.up} />
+      {left.map((c) => drawCandle(c, p.up, p.down))}
+      <path
+        d="M136 86 L158 64 L182 48"
+        fill="none"
+        stroke={p.up}
+        strokeWidth="2"
+        strokeDasharray="4 3"
+      />
+      <Dot cx={182} cy={48} fill={p.up} />
+      <Label
+        x="105"
+        y="176"
+        text={tr('前低支撑区触发反弹', 'support zone + rebound')}
+        fill={p.up}
+        anchor="middle"
+        size={11}
+      />
+
+      {/* Right scenario: identical engulfing floating in mid-air */}
       <Label
         x="296"
-        y="152"
-        text={tr('无结构半空', 'no level nearby')}
+        y="24"
+        text={tr('✕ 悬半空 · 忽略', '✕ Mid-air · ignore')}
+        fill={p.down}
+        anchor="middle"
+        size={11}
+      />
+      <line
+        x1="214"
+        x2="376"
+        y1="158"
+        y2="158"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="3 4"
+        opacity="0.55"
+      />
+      <path
+        d="M216 56 L244 76"
+        fill="none"
+        stroke={p.muted}
+        strokeWidth="1.8"
+      />
+      {right.map((c) => drawCandle(c, p.up, p.down))}
+      <path
+        d="M304 62 L336 96 L372 126"
+        fill="none"
+        stroke={p.down}
+        strokeWidth="2"
+        strokeDasharray="4 3"
+      />
+      <Dot cx={372} cy={126} fill={p.down} />
+      {/* Vertical gap indicator showing empty space below the pattern */}
+      <line
+        x1="287"
+        x2="287"
+        y1="119"
+        y2="153"
+        stroke={p.down}
+        strokeWidth="1.2"
+        strokeDasharray="2 3"
+        opacity="0.7"
+      />
+      <line
+        x1="283"
+        x2="291"
+        y1="119"
+        y2="119"
+        stroke={p.down}
+        strokeWidth="1.2"
+        opacity="0.7"
+      />
+      <line
+        x1="283"
+        x2="291"
+        y1="153"
+        y2="153"
+        stroke={p.down}
+        strokeWidth="1.2"
+        opacity="0.7"
+      />
+      <Label
+        x="297"
+        y="140"
+        text={tr('无支撑', 'no level')}
+        fill={p.down}
+        size={10}
+      />
+      <Label
+        x="296"
+        y="176"
+        text={tr('悬空吞没易失效回落', 'mid-air engulfing fails')}
         fill={p.down}
         anchor="middle"
         size={11}
