@@ -713,54 +713,89 @@ function ElliottCorrection() {
 function ElliottFib() {
   const p = useDiagramPalette()
   const tr = useTr()
-  const levels: { y: number; r: string; hot?: boolean }[] = [
-    { y: 30, r: '1.618' },
-    { y: 66, r: '1.0' },
-    { y: 98, r: '0.618', hot: true },
-    { y: 124, r: '0.5', hot: true },
-    { y: 148, r: '0.382' },
-    { y: 176, r: '0' },
+  // Wave 1 runs from y=222 (100% retrace / start) up to y=106 (0% retrace / Wave 1 top); range = 116px.
+  // True Fib retracements: 38.2% = 150, 50% = 164, 61.8% = 178 (14px apart — zero label overlap).
+  // Wave 3 extends to 1.618 (y=30); Wave 4 retraces shallowly to y=78 — strictly ABOVE Wave 1 top (y=106).
+  const levels: { y: number; r: string; hot?: boolean; ext?: boolean }[] = [
+    { y: 30, r: '1.618', ext: true },
+    { y: 106, r: '0% (1顶)' },
+    { y: 150, r: '38.2%' },
+    { y: 164, r: '50%', hot: true },
+    { y: 178, r: '61.8%', hot: true },
+    { y: 222, r: '100%' },
   ]
   return (
     <Frame
       title={tr('波浪 · 斐波那契区间', 'Elliott · Fibonacci zones')}
       legend={[
-        { label: tr('2/4 浪回撤带', '2/4 retrace'), color: p.accent },
+        { label: tr('2 浪 50–61.8% 回撤', 'W2 50–61.8%'), color: p.accent },
         {
-          label: tr('5/C 延伸带', '5/C project'),
-          color: p.muted,
+          label: tr('3 浪 1.618 延伸', 'W3 1.618 ext'),
+          color: p.up,
           dashed: true,
         },
       ]}
+      tall
     >
+      {/* Highlighted Wave 2 retracement band (50%–61.8%) */}
+      <rect
+        x="24"
+        y="164"
+        width="302"
+        height="14"
+        fill={p.accent}
+        opacity="0.16"
+      />
       {levels.map((lv) => (
         <g key={lv.r}>
           <line
             x1="24"
-            x2="342"
+            x2="326"
             y1={lv.y}
             y2={lv.y}
-            stroke={lv.hot ? p.accent : p.grid}
-            strokeWidth={lv.hot ? 1.4 : 1}
+            stroke={lv.hot ? p.accent : lv.ext ? p.up : p.grid}
+            strokeWidth={lv.hot || lv.ext ? 1.3 : 1}
             strokeDasharray={lv.hot ? undefined : '3 3'}
+            opacity={lv.ext ? 0.75 : 1}
           />
           <Label
-            x="380"
-            y={lv.y + 4}
-            text={lv.r}
-            fill={lv.hot ? p.accent : p.muted}
+            x="382"
+            y={lv.y + 3.5}
+            text={lv.r === '0% (1顶)' ? tr('0% (1顶)', '0% (W1)') : lv.r}
+            fill={lv.hot ? p.accent : lv.ext ? p.up : p.muted}
             anchor="end"
-            size={11}
+            size={10}
           />
         </g>
       ))}
       <path
-        d="M44 176 L108 66 L150 124 L240 34 L282 98 L338 52"
+        d="M36 222 L104 106 L154 172 L240 30 L280 78 L320 42"
         fill="none"
         stroke={p.price}
         strokeWidth="2.3"
       />
-      <Dot cx={150} cy={124} fill={p.up} />
+      <Dot cx={104} cy={106} fill={p.muted} />
+      <Dot cx={154} cy={172} fill={p.accent} />
+      <Dot cx={240} cy={30} fill={p.up} />
+      <Dot cx={280} cy={78} fill={p.up} />
+      <Label x="104" y="96" text="1" fill={p.muted} anchor="middle" size={11} />
+      <Label
+        x="154"
+        y="196"
+        text={tr('2 (回撤带)', 'W2 zone')}
+        fill={p.accent}
+        anchor="middle"
+        size={10.5}
+      />
+      <Label x="240" y="21" text="3" fill={p.up} anchor="middle" size={11} />
+      <Label
+        x="280"
+        y="96"
+        text={tr('4 (不破1顶)', 'W4 > W1')}
+        fill={p.up}
+        anchor="middle"
+        size={10}
+      />
     </Frame>
   )
 }
@@ -931,25 +966,41 @@ function WyckoffAccum() {
         strokeDasharray="4 3"
       />
       <path
-        d="M24 44 L68 96 L94 142 L124 110 L154 146 L184 116 L214 184 L248 112 L278 122 L318 66 L356 40 L378 32"
+        d="M24 44 L64 112 L94 164 L126 108 L156 160 L186 116 L216 184 L250 108 L278 122 L318 66 L356 40 L378 32"
         fill="none"
         stroke={p.price}
         strokeWidth="2.3"
       />
-      <Dot cx={94} cy={142} fill={p.muted} />
-      <Dot cx={214} cy={184} fill={p.up} />
+      <Dot cx={94} cy={164} fill={p.muted} />
+      <Dot cx={216} cy={184} fill={p.up} />
       <Dot cx={318} cy={66} fill={p.accent} />
       <Label
+        x="94"
+        y="182"
+        text="SC"
+        fill={p.muted}
+        anchor="middle"
+        size={11}
+      />
+      <Label
+        x="216"
+        y="202"
+        text={tr('弹簧 Spring', 'Spring')}
+        fill={p.up}
+        anchor="middle"
+        size={11}
+      />
+      <Label
         x="98"
-        y="96"
+        y="94"
         text={tr('吸筹之因（区间）', 'cause (range)')}
         fill={p.muted}
         size={11}
       />
       <Label
-        x="322"
+        x="324"
         y="84"
-        text={tr('拉升之果', 'effect')}
+        text={tr('SOS 拉升', 'SOS / markup')}
         fill={p.accent}
         size={11}
       />
@@ -1033,6 +1084,19 @@ function WyckoffDistrib() {
 function WyckoffSpring() {
   const p = useDiagramPalette()
   const tr = useTr()
+  // Align each volume bar center directly under the price inflection points above:
+  // x=236 is the Spring shakeout low (tall red bar), x=276 is the reclaim move (green bar).
+  const vols = [
+    { x: 36, h: 12, tone: 'mute' },
+    { x: 76, h: 14, tone: 'mute' },
+    { x: 116, h: 11, tone: 'mute' },
+    { x: 156, h: 13, tone: 'mute' },
+    { x: 196, h: 15, tone: 'mute' },
+    { x: 236, h: 36, tone: 'down' },
+    { x: 276, h: 26, tone: 'up' },
+    { x: 316, h: 18, tone: 'up' },
+    { x: 356, h: 24, tone: 'up' },
+  ] as const
   return (
     <Frame
       title={tr('威科夫 · 弹簧细节', 'Wyckoff · spring detail')}
@@ -1052,12 +1116,13 @@ function WyckoffSpring() {
         strokeDasharray="4 3"
       />
       <path
-        d="M36 74 L76 86 L116 70 L156 90 L196 80 L236 136 L276 82 L316 58 L364 42"
+        d="M36 74 L76 86 L116 70 L156 90 L196 80 L236 134 L276 82 L316 58 L364 42"
         fill="none"
         stroke={p.price}
         strokeWidth="2.3"
       />
-      <Dot cx={236} cy={136} fill={p.up} />
+      <Dot cx={236} cy={134} fill={p.down} />
+      <Dot cx={276} cy={82} fill={p.up} />
       <line
         x1="20"
         x2="380"
@@ -1066,24 +1131,31 @@ function WyckoffSpring() {
         stroke={p.grid}
         strokeWidth="1.2"
       />
-      {[12, 14, 10, 12, 14, 34, 20, 14, 22, 26].map((h, i) => (
+      {vols.map((v) => (
         <rect
-          key={i}
-          x={44 + i * 31}
-          y={188 - h}
+          key={v.x}
+          x={v.x - 9}
+          y={188 - v.h}
           width="18"
-          height={h}
+          height={v.h}
           rx="1.5"
-          fill={i === 5 ? p.down : i === 6 ? p.up : p.muted}
-          opacity="0.68"
+          fill={v.tone === 'down' ? p.down : v.tone === 'up' ? p.up : p.muted}
+          opacity={v.tone === 'mute' ? 0.55 : 0.8}
         />
       ))}
       <Label
-        x="246"
+        x="248"
         y="134"
-        text={tr('弹簧扫损收回', 'spring reclaim')}
+        text={tr('弹簧扫损', 'shakeout')}
+        fill={p.down}
+        size={10.5}
+      />
+      <Label
+        x="286"
+        y="88"
+        text={tr('收回承接', 'reclaim')}
         fill={p.up}
-        size={11}
+        size={10.5}
       />
     </Frame>
   )
@@ -1277,41 +1349,132 @@ function drawCandle(c: Candle, up: string, down: string) {
 function CandleReversal() {
   const p = useDiagramPalette()
   const tr = useTr()
-  const candles: Candle[] = [
-    { x: 36, o: 88, c: 68, h: 60, l: 96, up: true },
-    { x: 72, o: 72, c: 94, h: 64, l: 104, up: false },
-    { x: 118, o: 128, c: 114, h: 106, l: 162, up: true },
-    { x: 174, o: 122, c: 138, h: 116, l: 146, up: false },
-    { x: 210, o: 140, c: 90, h: 82, l: 148, up: true },
-    { x: 282, o: 68, c: 84, h: 34, l: 94, up: false },
-    { x: 322, o: 86, c: 112, h: 78, l: 120, up: false },
+  // Three cleanly separated panels:
+  // 1) Hammer at support (x: 24..132)
+  // 2) Bullish Engulfing at support (x: 146..254)
+  // 3) Shooting Star at resistance (x: 268..376)
+  const hammer: Candle[] = [
+    { x: 42, o: 76, c: 110, h: 68, l: 118, up: false },
+    { x: 74, o: 112, c: 96, h: 90, l: 156, up: true },
+  ]
+  const engulfing: Candle[] = [
+    { x: 168, o: 108, c: 134, h: 102, l: 142, up: false },
+    { x: 198, o: 138, c: 86, h: 78, l: 146, up: true },
+  ]
+  const shooting: Candle[] = [
+    { x: 292, o: 126, c: 88, h: 80, l: 134, up: true },
+    { x: 324, o: 84, c: 100, h: 38, l: 108, up: false },
   ]
   return (
     <Frame
       title={tr('K 线 · 反转形态家族', 'Candles · reversal family')}
       legend={[
-        { label: tr('锤子线', 'Hammer'), color: p.up },
-        { label: tr('吞没', 'Engulfing'), color: p.accent },
-        { label: tr('射击之星', 'Shooting star'), color: p.down },
+        { label: tr('支撑位看涨', 'Bull at support'), color: p.up },
+        { label: tr('阻力位看跌', 'Bear at resistance'), color: p.down },
       ]}
     >
+      {/* Panel dividers */}
       <line
-        x1="24"
-        x2="246"
-        y1="150"
-        y2="150"
-        stroke={p.accent}
-        strokeWidth="1.2"
-        strokeDasharray="4 3"
-        opacity="0.7"
+        x1="138"
+        x2="138"
+        y1="16"
+        y2="186"
+        stroke={p.grid}
+        strokeWidth="1.1"
+        strokeDasharray="3 3"
       />
-      {candles.map((c) => drawCandle(c, p.up, p.down))}
+      <line
+        x1="262"
+        x2="262"
+        y1="16"
+        y2="186"
+        stroke={p.grid}
+        strokeWidth="1.1"
+        strokeDasharray="3 3"
+      />
+
+      {/* Panel 1: Hammer on support */}
+      <line
+        x1="26"
+        x2="128"
+        y1="142"
+        y2="142"
+        stroke={p.up}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      {hammer.map((c) => drawCandle(c, p.up, p.down))}
       <Label
-        x="116"
-        y="180"
-        text={tr('落在支撑位才有效', 'valid at support')}
-        fill={p.muted}
+        x="78"
+        y="26"
+        text={tr('锤子线', 'Hammer')}
+        fill={p.up}
+        anchor="middle"
         size={11}
+      />
+      <Label
+        x="78"
+        y="176"
+        text={tr('长下影刺支撑', 'long lower wick')}
+        fill={p.muted}
+        anchor="middle"
+        size={10}
+      />
+
+      {/* Panel 2: Bullish Engulfing on support */}
+      <line
+        x1="150"
+        x2="250"
+        y1="142"
+        y2="142"
+        stroke={p.up}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      {engulfing.map((c) => drawCandle(c, p.up, p.down))}
+      <Label
+        x="200"
+        y="26"
+        text={tr('看涨吞没', 'Engulfing')}
+        fill={p.up}
+        anchor="middle"
+        size={11}
+      />
+      <Label
+        x="200"
+        y="176"
+        text={tr('阳实体全包前阴', 'body engulfs prior')}
+        fill={p.muted}
+        anchor="middle"
+        size={10}
+      />
+
+      {/* Panel 3: Shooting Star at resistance */}
+      <line
+        x1="274"
+        x2="374"
+        y1="52"
+        y2="52"
+        stroke={p.down}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      {shooting.map((c) => drawCandle(c, p.up, p.down))}
+      <Label
+        x="324"
+        y="26"
+        text={tr('射击之星', 'Shooting star')}
+        fill={p.down}
+        anchor="middle"
+        size={11}
+      />
+      <Label
+        x="324"
+        y="176"
+        text={tr('长上影碰阻力', 'rejects resistance')}
+        fill={p.muted}
+        anchor="middle"
+        size={10}
       />
     </Frame>
   )
@@ -1320,34 +1483,75 @@ function CandleReversal() {
 function CandleContinuation() {
   const p = useDiagramPalette()
   const tr = useTr()
+  // Textbook Rising Three / Inside-Bar continuation:
+  // Mother bullish candle (x=76, y=64..148), 3 tight red pause bars strictly
+  // contained in the upper half of the mother bar (above midpoint y=106),
+  // followed by breakout green candle closing above mother high (y=64).
   const candles: Candle[] = [
-    { x: 46, o: 142, c: 108, h: 98, l: 150, up: true },
-    { x: 92, o: 112, c: 84, h: 76, l: 120, up: true },
-    { x: 138, o: 90, c: 102, h: 82, l: 110, up: false },
-    { x: 174, o: 104, c: 116, h: 96, l: 124, up: false },
-    { x: 210, o: 118, c: 126, h: 110, l: 134, up: false },
-    { x: 256, o: 124, c: 70, h: 62, l: 132, up: true },
-    { x: 312, o: 74, c: 44, h: 36, l: 82, up: true },
+    { x: 36, o: 162, c: 138, h: 132, l: 168, up: true },
+    { x: 76, o: 146, c: 66, h: 60, l: 152, up: true },
+    { x: 122, o: 72, c: 84, h: 66, l: 90, up: false },
+    { x: 158, o: 82, c: 94, h: 76, l: 100, up: false },
+    { x: 194, o: 92, c: 102, h: 86, l: 108, up: false },
+    { x: 240, o: 100, c: 48, h: 42, l: 106, up: true },
+    { x: 288, o: 52, c: 30, h: 24, l: 58, up: true },
   ]
   return (
     <Frame
       title={tr(
-        'K 线 · 延续形态（上升三法）',
-        'Candles · continuation (rising three)',
+        'K 线 · 延续形态（孕线 / 上升三法）',
+        'Candles · continuation (inside / rising three)',
       )}
       legend={[
-        { label: tr('推进 / 再启', 'Impulse / resume'), color: p.up },
-        { label: tr('短暂喘息', 'Quiet pause'), color: p.down },
+        { label: tr('母柱 / 突破', 'Mother / break'), color: p.up },
+        { label: tr('缩幅停顿', 'Tight pause'), color: p.down },
       ]}
     >
+      {/* Mother candle high/low range & 50% midpoint guide */}
+      <rect
+        x="76"
+        y="66"
+        width="156"
+        height="80"
+        fill={p.accent}
+        opacity="0.07"
+      />
+      <line
+        x1="76"
+        x2="262"
+        y1="66"
+        y2="66"
+        stroke={p.up}
+        strokeWidth="1.1"
+        strokeDasharray="4 3"
+        opacity="0.7"
+      />
+      <line
+        x1="76"
+        x2="232"
+        y1="106"
+        y2="106"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="2 3"
+        opacity="0.65"
+      />
       {candles.map((c) => drawCandle(c, p.up, p.down))}
       <Label
-        x="184"
-        y="160"
-        text={tr('中继整理，不是反转', 'pause — not a reversal')}
+        x="170"
+        y="134"
+        text={tr('停顿不破母柱中轴', 'pause holds above 50%')}
         fill={p.muted}
         anchor="middle"
-        size={11}
+        size={10.5}
+      />
+      <Label
+        x="340"
+        y="64"
+        text={tr('突破再启', 'breakout')}
+        fill={p.up}
+        anchor="middle"
+        size={10.5}
       />
     </Frame>
   )
@@ -1724,11 +1928,11 @@ function OrderflowImbalance() {
       />
       {candles.map((c) => drawCandle(c, p.up, p.down))}
       <Label
-        x="352"
-        y="110"
+        x="164"
+        y="112"
         text="FVG / LVN"
         fill={p.accent}
-        anchor="end"
+        anchor="middle"
         size={11}
       />
     </Frame>

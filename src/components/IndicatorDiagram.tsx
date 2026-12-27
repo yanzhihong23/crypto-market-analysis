@@ -237,33 +237,41 @@ function MaDiagram() {
 function MacdDiagram() {
   const p = useDiagramPalette()
   const tr = useTr()
-  const bars = [
-    { x: 34, h: -26 },
-    { x: 54, h: -18 },
-    { x: 74, h: -8 },
-    { x: 94, h: 6 },
-    { x: 114, h: 18 },
-    { x: 134, h: 30 },
-    { x: 154, h: 22 },
-    { x: 174, h: 10 },
-    { x: 194, h: -5 },
-    { x: 214, h: -16 },
-    { x: 234, h: -24 },
-    { x: 254, h: -10 },
-    { x: 274, h: 10 },
-    { x: 294, h: 24 },
-    { x: 314, h: 36 },
-    { x: 334, h: 28 },
-    { x: 354, h: 16 },
+  // Sampled (x, dif, dea) in MACD value units (positive = above zero line),
+  // so Histogram = DIF - DEA is 100% mathematically consistent at every point.
+  const samples = [
+    { x: 32, dif: -26, dea: -16 },
+    { x: 52, dif: -22, dea: -18 },
+    { x: 72, dif: -14, dea: -16 },
+    { x: 92, dif: -2, dea: -10 },
+    { x: 112, dif: 12, dea: -2 },
+    { x: 132, dif: 24, dea: 8 },
+    { x: 152, dif: 26, dea: 16 },
+    { x: 172, dif: 18, dea: 18 },
+    { x: 192, dif: 4, dea: 13 },
+    { x: 212, dif: -10, dea: 4 },
+    { x: 232, dif: -18, dea: -6 },
+    { x: 252, dif: -12, dea: -9 },
+    { x: 272, dif: 4, dea: -4 },
+    { x: 292, dif: 22, dea: 6 },
+    { x: 312, dif: 40, dea: 18 },
+    { x: 332, dif: 54, dea: 28 },
+    { x: 352, dif: 60, dea: 36 },
   ]
-  const zero = 128
+  const zero = 122
+  const toY = (v: number) => zero - v * 1.15
+  const lineOf = (key: 'dif' | 'dea') =>
+    samples
+      .map((s, i) => `${i === 0 ? 'M' : 'L'}${s.x} ${toY(s[key]).toFixed(1)}`)
+      .join(' ')
+
   return (
     <Frame
       title="MACD"
       legend={[
         { label: 'DIF', color: p.accent },
         { label: 'DEA', color: p.accent2, dashed: true },
-        { label: tr('动能柱', 'Histogram'), color: p.up },
+        { label: tr('动能柱 (DIF−DEA)', 'Hist (DIF−DEA)'), color: p.up },
       ]}
     >
       <line
@@ -275,26 +283,25 @@ function MacdDiagram() {
         strokeWidth="1"
         strokeDasharray="3 3"
       />
-      {bars.map((b) => (
-        <rect
-          key={b.x}
-          x={b.x}
-          y={b.h >= 0 ? zero - b.h : zero}
-          width="12"
-          height={Math.abs(b.h)}
-          rx="1.5"
-          fill={b.h >= 0 ? p.up : p.down}
-          opacity="0.78"
-        />
-      ))}
+      {samples.map((s) => {
+        const diff = s.dif - s.dea
+        const h = Math.abs(diff) * 1.45
+        return (
+          <rect
+            key={s.x}
+            x={s.x - 6}
+            y={diff >= 0 ? zero - h : zero}
+            width="12"
+            height={Math.max(h, 1.5)}
+            rx="1.5"
+            fill={diff >= 0 ? p.up : p.down}
+            opacity="0.72"
+          />
+        )
+      })}
+      <path d={lineOf('dif')} fill="none" stroke={p.accent} strokeWidth="2.2" />
       <path
-        d="M30 162 C76 156, 108 136, 146 92 S212 96, 244 148 S308 82, 370 52"
-        fill="none"
-        stroke={p.accent}
-        strokeWidth="2.2"
-      />
-      <path
-        d="M30 158 C84 152, 124 134, 162 110 S232 114, 264 136 S324 96, 370 74"
+        d={lineOf('dea')}
         fill="none"
         stroke={p.accent2}
         strokeWidth="2"
@@ -302,8 +309,8 @@ function MacdDiagram() {
       />
       <Label x="378" y={zero - 5} text="0" fill={p.muted} anchor="end" />
       <Label
-        x="306"
-        y="40"
+        x="326"
+        y="36"
         text={tr('柱扩张', 'expanding')}
         fill={p.up}
         anchor="middle"
@@ -639,22 +646,55 @@ function AtrDiagram() {
 function VolumeDiagram() {
   const p = useDiagramPalette()
   const tr = useTr()
-  const bars = [20, 26, 16, 32, 38, 28, 18, 14, 12, 46, 54, 38, 24, 18, 56, 42]
+  // Every bar's direction, height, and cumulative OBV are derived from the same
+  // price series: high-volume green breakouts, low-volume red pullbacks.
+  const steps: { x: number; y: number; vol: number }[] = [
+    { x: 34, y: 80, vol: 18 },
+    { x: 58, y: 74, vol: 24 },
+    { x: 82, y: 78, vol: 14 },
+    { x: 106, y: 84, vol: 12 },
+    { x: 130, y: 68, vol: 38 },
+    { x: 154, y: 54, vol: 46 },
+    { x: 178, y: 60, vol: 16 },
+    { x: 202, y: 66, vol: 13 },
+    { x: 226, y: 56, vol: 34 },
+    { x: 250, y: 42, vol: 52 },
+    { x: 274, y: 48, vol: 16 },
+    { x: 298, y: 52, vol: 14 },
+    { x: 322, y: 38, vol: 48 },
+    { x: 346, y: 30, vol: 40 },
+    { x: 370, y: 34, vol: 15 },
+  ]
+  const pricePath = steps
+    .map((s, i) => `${i === 0 ? 'M' : 'L'}${s.x} ${s.y}`)
+    .join(' ')
+
+  let acc = 0
+  const obvRaw = steps.map((s, i) => {
+    const up = i === 0 ? true : s.y < steps[i - 1].y
+    acc += up ? s.vol : -s.vol
+    return { x: s.x, v: acc, up }
+  })
+  const minObv = Math.min(...obvRaw.map((o) => o.v))
+  const maxObv = Math.max(...obvRaw.map((o) => o.v))
+  const obvPath = obvRaw
+    .map((o, i) => {
+      const t = (o.v - minObv) / Math.max(maxObv - minObv, 1)
+      const y = 172 - t * 56
+      return `${i === 0 ? 'M' : 'L'}${o.x} ${y.toFixed(1)}`
+    })
+    .join(' ')
+
   return (
     <Frame
       title={tr('成交量 · OBV', 'Volume · OBV')}
       legend={[
         { label: tr('价格', 'Price'), color: p.price },
         { label: 'OBV', color: p.accent, dashed: true },
-        { label: tr('量柱', 'Volume'), color: p.up },
+        { label: tr('放量涨 / 缩量调', 'Up vol / quiet dip'), color: p.up },
       ]}
     >
-      <path
-        d="M24 68 L68 62 L112 76 L156 52 L204 42 L248 58 L308 32 L376 40"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
+      <path d={pricePath} fill="none" stroke={p.price} strokeWidth="2.2" />
       <line
         x1="20"
         x2="380"
@@ -663,24 +703,23 @@ function VolumeDiagram() {
         stroke={p.grid}
         strokeWidth="1.2"
       />
-      {bars.map((h, i) => {
-        const x = 28 + i * 22
-        const up = i % 3 !== 1
+      {steps.map((s, i) => {
+        const up = obvRaw[i].up
         return (
           <rect
-            key={x}
-            x={x}
-            y={184 - h}
+            key={s.x}
+            x={s.x - 7}
+            y={184 - s.vol}
             width="14"
-            height={h}
+            height={s.vol}
             rx="1.5"
             fill={up ? p.up : p.down}
-            opacity="0.72"
+            opacity={up ? 0.78 : 0.62}
           />
         )
       })}
       <path
-        d="M28 164 C84 158, 134 150, 188 142 S268 124, 326 116 S358 112, 376 108"
+        d={obvPath}
         fill="none"
         stroke={p.accent}
         strokeWidth="2"
@@ -731,7 +770,13 @@ function VwapDiagram() {
         strokeWidth="2.3"
       />
       <circle cx="248" cy="95" r="4.5" fill={p.up} />
-      <Label x="258" y="104" text={tr('回踩持稳', 'retest hold')} fill={p.up} />
+      <Label
+        x="248"
+        y="138"
+        text={tr('回踩 VWAP 持稳', 'retest hold')}
+        fill={p.up}
+        anchor="middle"
+      />
     </Frame>
   )
 }
