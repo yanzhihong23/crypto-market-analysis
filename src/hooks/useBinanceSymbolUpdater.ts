@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { fetchBinanceExchangeInfo } from '../apis'
 import { isAbortError } from '../apis/util'
 import { useBinanceTickerStore } from '../store/useBinanceTickerStore'
+import { isActiveUsdtPerpetual } from '../utils/binanceMarket'
 
 export default function useBinanceSymbolUpdater() {
   const setSymbols = useBinanceTickerStore((state) => state.setSymbols)
@@ -14,8 +15,8 @@ export default function useBinanceSymbolUpdater() {
         if (controller.signal.aborted || !Array.isArray(res?.symbols)) return
         setSymbols(
           res.symbols
-            .map((symbol) => symbol.symbol)
-            .filter((symbol) => symbol.endsWith('USDT')),
+            .filter(isActiveUsdtPerpetual)
+            .map((symbol) => symbol.symbol),
         )
       })
       .catch((error) => {

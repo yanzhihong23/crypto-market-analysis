@@ -399,7 +399,21 @@ export const en = {
 
   binance: {
     sortVolume: 'Volume',
-    sortChange: 'Change',
+    sortChange: 'Gainers',
+    sortLosers: 'Losers',
+    sortRatio: 'L/S Ratio',
+    filterLabel: 'Filter',
+    filterAll: 'All',
+    filterAnomalous: 'L/S ±3σ',
+    searchPlaceholder: 'Filter symbol…',
+    breadthHint: (count: number) =>
+      `Binance USDT perpetuals breadth across ${count} live contracts`,
+    openOkxDetail: 'Open OKX detail',
+    addToOkxWatchlist: 'Add to OKX watchlist',
+    inOkxWatchlist: 'In OKX watchlist',
+    openBinanceFutures: 'Open on Binance',
+    emptyFiltered: 'No Binance contracts match the current filter.',
+    resetFilter: 'Reset filter',
     ratio: 'Long/Short Ratio',
     high24h: '24h High',
     low24h: '24h Low',

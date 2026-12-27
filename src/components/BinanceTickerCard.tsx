@@ -1,32 +1,69 @@
-import { memo } from 'react'
-import { Chip, Stack, Tooltip, Typography } from '@mui/material'
+import { memo, useCallback } from 'react'
+import { Chip, IconButton, Stack, Tooltip, Typography } from '@mui/material'
+import BookmarkAddOutlinedIcon from '@mui/icons-material/BookmarkAddOutlined'
+import BookmarkAddedRoundedIcon from '@mui/icons-material/BookmarkAddedRounded'
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
+import QueryStatsIcon from '@mui/icons-material/QueryStats'
 
-import { compactNumberFormatter, formatNumber } from '../utils'
-import { useBinanceTickerStore } from '../store/useBinanceTickerStore'
-import { useBinanceTicker } from '../store/binanceRealtimeTicker'
 import { numericFont } from '../fonts'
-import { describeDeviation, isAnomalous } from '../utils/signals'
 import { useMessages } from '../i18n'
+import { okxTickerActions } from '../okx/okxTickerActions'
+import { useBinanceTicker } from '../store/binanceRealtimeTicker'
+import { useBinanceTickerStore } from '../store/useBinanceTickerStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
+import { compactNumberFormatter, formatNumber } from '../utils'
+import { binanceBaseAsset } from '../utils/binanceMarket'
+import { describeDeviation, isAnomalous } from '../utils/signals'
 
 import BinanceSymbolAvatar from './BinanceSymbolAvatar'
-import TickerContainer from './TickerContainer'
 import PriceRange from './PriceRange'
+import TickerContainer from './TickerContainer'
+import { compactCardActionBarSx } from './cardActionBarSx'
 import { metricChipSx, signalChipSx } from './metricChipSx'
 
-function BinanceTickerCard({ symbol }: { symbol: string }) {
+function BinanceTickerCard({
+  symbol,
+  okxInstId,
+  onOpenOkxDetail,
+}: {
+  symbol: string
+  okxInstId: string | null
+  onOpenOkxDetail: (instId: string) => void
+}) {
   const t = useBinanceTicker(symbol)
   const ratio = useBinanceTickerStore((state) => state.ratio[symbol]?.value)
   const ratioDeviation = useBinanceTickerStore(
     (state) => state.ratio[symbol]?.deviation,
   )
+  const isWatched = useWatchlistStore((state) =>
+    okxInstId ? state.instIds.includes(okxInstId) : false,
+  )
   const copy = useMessages()
+
+  const handleOpenDetail = useCallback(() => {
+    if (okxInstId) onOpenOkxDetail(okxInstId)
+  }, [okxInstId, onOpenOkxDetail])
+
+  const handleAddWatchlist = useCallback(() => {
+    if (!okxInstId) return
+    const { instIds, setInstIds } = useWatchlistStore.getState()
+    if (instIds.includes(okxInstId)) return
+    void okxTickerActions.add(okxInstId)
+    setInstIds([...instIds, okxInstId])
+  }, [okxInstId])
+
+  const handleOpenBinance = useCallback(() => {
+    window.open(
+      `https://www.binance.com/futures/${encodeURIComponent(symbol)}`,
+      '_blank',
+      'noopener,noreferrer',
+    )
+  }, [symbol])
 
   if (!t) return null
 
   const up = +t.p > 0
   const priceColor = up ? 'market.up' : 'market.down'
-  // No funding rate on this feed, so the card never earns the flagged ring the
-  // OKX card can — the ratio chip is the whole signal here.
   const ratioUnusual = isAnomalous(ratioDeviation)
   const ratioTitle =
     ratioUnusual && ratioDeviation != null
@@ -34,11 +71,11 @@ function BinanceTickerCard({ symbol }: { symbol: string }) {
       : copy.binance.ratio
 
   return (
-    <TickerContainer up={up} changePercent={+t.P}>
+    <TickerContainer up={up} changePercent={+t.P} tapActions>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, zIndex: 2 }}>
         <BinanceSymbolAvatar symbol={t.s} />
         <Typography sx={{ fontSize: 17, fontWeight: 600, letterSpacing: 0.2 }}>
-          {t.s.replace('USDT', '')}
+          {binanceBaseAsset(t.s)}
         </Typography>
         <Typography
           align="right"
@@ -53,6 +90,7 @@ function BinanceTickerCard({ symbol }: { symbol: string }) {
           {+t.P > 0 ? `+${+t.P}` : +t.P}%
         </Typography>
       </Stack>
+
       <Stack
         direction="row"
         sx={{ alignItems: 'end', justifyContent: 'space-between' }}
@@ -89,6 +127,7 @@ function BinanceTickerCard({ symbol }: { symbol: string }) {
         reference={String(+t.w)}
         up={up}
       />
+
       <Stack
         direction="row"
         sx={{
@@ -121,6 +160,70 @@ function BinanceTickerCard({ symbol }: { symbol: string }) {
         <Typography sx={{ fontSize: 13, color: priceColor, ...numericFont }}>
           {+t.p > 0 ? `+${+t.p}` : +t.p}
         </Typography>
+      </Stack>
+
+      <Stack direction="row" className="actionBar" sx={compactCardActionBarSx}>
+        {okxInstId && (
+          <Tooltip title={copy.binance.openOkxDetail} arrow>
+            <IconButton
+              size="small"
+              aria-label={copy.binance.openOkxDetail}
+              onClick={handleOpenDetail}
+              sx={{
+                color: 'text.secondary',
+                '&:hover': { color: 'primary.main' },
+              }}
+            >
+              <QueryStatsIcon />
+            </IconButton>
+          </Tooltip>
+        )}
+        {okxInstId && (
+          <Tooltip
+            title={
+              isWatched
+                ? copy.binance.inOkxWatchlist
+                : copy.binance.addToOkxWatchlist
+            }
+            arrow
+          >
+            <span>
+              <IconButton
+                size="small"
+                disabled={isWatched}
+                aria-label={
+                  isWatched
+                    ? copy.binance.inOkxWatchlist
+                    : copy.binance.addToOkxWatchlist
+                }
+                onClick={handleAddWatchlist}
+                sx={{
+                  color: isWatched ? 'primary.main' : 'text.secondary',
+                  '&:hover': { color: 'primary.main' },
+                }}
+              >
+                {isWatched ? (
+                  <BookmarkAddedRoundedIcon />
+                ) : (
+                  <BookmarkAddOutlinedIcon />
+                )}
+              </IconButton>
+            </span>
+          </Tooltip>
+        )}
+        <Tooltip title={copy.binance.openBinanceFutures} arrow>
+          <IconButton
+            size="small"
+            aria-label={copy.binance.openBinanceFutures}
+            onClick={handleOpenBinance}
+            sx={{
+              color: 'text.secondary',
+              '&:hover': { color: 'text.primary' },
+            }}
+          >
+            <OpenInNewRoundedIcon />
+          </IconButton>
+        </Tooltip>
       </Stack>
     </TickerContainer>
   )

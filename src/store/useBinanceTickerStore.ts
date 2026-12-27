@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-import { SortBy } from '../types/binance'
+import { type BinanceFilter, SortBy } from '../types/binance'
 
 import { coalescedLocalStorage } from './coalescedStorage'
 
@@ -10,6 +10,10 @@ interface TickerStore {
   setSymbols: (symbols: string[]) => void
   sortBy: SortBy
   setSortBy: (sortBy: SortBy) => void
+  filter: BinanceFilter
+  setFilter: (filter: BinanceFilter) => void
+  searchQuery: string
+  setSearchQuery: (query: string) => void
   ratio: Record<
     string,
     {
@@ -29,6 +33,10 @@ export const useBinanceTickerStore = create<TickerStore>()(
       setSymbols: (symbols: string[]) => set({ symbols }),
       sortBy: SortBy.VOLUME,
       setSortBy: (sortBy: SortBy) => set({ sortBy }),
+      filter: 'all',
+      setFilter: (filter: BinanceFilter) => set({ filter }),
+      searchQuery: '',
+      setSearchQuery: (searchQuery: string) => set({ searchQuery }),
       ratio: {},
       setRatio: (symbol: string, ratio: string, deviation: number | null) =>
         set((state) => ({
@@ -40,9 +48,17 @@ export const useBinanceTickerStore = create<TickerStore>()(
     }),
     {
       name: 'binance-tickers',
-      // Coalesced so walking 300+ symbols on the ratio poller does not trigger
-      // 300 synchronous localStorage JSON.stringify writes in a burst.
-      storage: coalescedLocalStorage<TickerStore>(),
+      partialize: (state) => ({
+        symbols: state.symbols,
+        sortBy: state.sortBy,
+        ratio: state.ratio,
+      }),
+      // Coalesced so walking symbols on the ratio poller does not trigger
+      // synchronous localStorage JSON.stringify writes in a burst.
+      storage:
+        coalescedLocalStorage<
+          Pick<TickerStore, 'symbols' | 'sortBy' | 'ratio'>
+        >(),
     },
   ),
 )

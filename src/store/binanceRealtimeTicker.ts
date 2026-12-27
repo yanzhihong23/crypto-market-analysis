@@ -1,9 +1,17 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 
 import type { FullTicker } from '../types'
-import { SortBy } from '../types/binance'
+import { type BinanceFilter, SortBy } from '../types/binance'
+import {
+  type BinanceBreadthSnapshot,
+  computeBinanceBreadth,
+  EMPTY_BINANCE_BREADTH,
+  rankAndFilterBinanceTickers,
+  type RankedBinanceResult,
+} from '../utils/binanceMarket'
 
 import { isDocumentVisible, scheduleUiFlush } from './uiFrameScheduler'
+import { useBinanceTickerStore } from './useBinanceTickerStore'
 
 type Listener = () => void
 
@@ -107,6 +115,13 @@ export function clearBinanceRealtimeTickers() {
   }
 }
 
+export function getBinanceTopVolumeSymbols(limit: number): string[] {
+  return [...tickers.values()]
+    .sort((a, b) => Number(b.q) - Number(a.q))
+    .slice(0, limit)
+    .map((t) => t.s)
+}
+
 const subscribeSymbol = (symbol: string, listener: Listener) => {
   let set = symbolListeners.get(symbol)
   if (!set) {
@@ -136,18 +151,23 @@ export function useBinanceTicker(symbol: string): FullTicker | undefined {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-interface RankedSymbolsSnapshot {
-  symbols: string[]
-  total: number
+const EMPTY_RANKED: RankedBinanceResult = {
+  symbols: [],
+  total: 0,
+  marketTotal: 0,
 }
 
-const EMPTY_RANKED: RankedSymbolsSnapshot = { symbols: [], total: 0 }
-
 const sameRanked = (
-  a: RankedSymbolsSnapshot,
-  b: RankedSymbolsSnapshot,
+  a: RankedBinanceResult,
+  b: RankedBinanceResult,
 ): boolean => {
-  if (a.total !== b.total || a.symbols.length !== b.symbols.length) return false
+  if (
+    a.total !== b.total ||
+    a.marketTotal !== b.marketTotal ||
+    a.symbols.length !== b.symbols.length
+  ) {
+    return false
+  }
   for (let i = 0; i < a.symbols.length; i++) {
     if (a.symbols[i] !== b.symbols[i]) return false
   }
@@ -161,23 +181,60 @@ const sameRanked = (
  */
 export function useBinanceRankedSymbols(
   sortBy: SortBy,
+  filter: BinanceFilter,
+  searchQuery: string,
   count: number,
-): RankedSymbolsSnapshot {
-  const snapshotRef = useRef<RankedSymbolsSnapshot>(EMPTY_RANKED)
+): RankedBinanceResult {
+  const snapshotRef = useRef<RankedBinanceResult>(EMPTY_RANKED)
+  const needsRatios = sortBy === SortBy.RATIO || filter === 'anomalous'
+  const ratios = useBinanceTickerStore((state) =>
+    needsRatios ? state.ratio : EMPTY_RATIOS,
+  )
 
   const getSnapshot = useCallback(() => {
-    const all = [...tickers.values()]
-    all.sort((a, b) => (sortBy === SortBy.PERCENT ? +b.P - +a.P : +b.q - +a.q))
-    const next: RankedSymbolsSnapshot = {
-      symbols: all.slice(0, count).map((t) => t.s),
-      total: all.length,
-    }
+    const next = rankAndFilterBinanceTickers([...tickers.values()], {
+      sortBy,
+      filter,
+      query: searchQuery,
+      ratios,
+      count,
+    })
     if (sameRanked(snapshotRef.current, next)) {
       return snapshotRef.current
     }
     snapshotRef.current = next
     return next
-  }, [sortBy, count])
+  }, [sortBy, filter, searchQuery, ratios, count])
+
+  return useSyncExternalStore(subscribeOrder, getSnapshot, getSnapshot)
+}
+
+const EMPTY_RATIOS: Record<
+  string,
+  { value: string; deviation: number | null; updatedAt: number }
+> = {}
+
+/**
+ * Throttled whole-market breadth readout across all loaded Binance USDT
+ * perpetual contracts (350+ symbols).
+ */
+export function useBinanceBreadth(): BinanceBreadthSnapshot {
+  const snapshotRef = useRef<BinanceBreadthSnapshot>(EMPTY_BINANCE_BREADTH)
+
+  const getSnapshot = useCallback(() => {
+    const next = computeBinanceBreadth([...tickers.values()])
+    const prev = snapshotRef.current
+    if (
+      prev.up === next.up &&
+      prev.down === next.down &&
+      prev.total === next.total &&
+      prev.median === next.median
+    ) {
+      return prev
+    }
+    snapshotRef.current = next
+    return next
+  }, [])
 
   return useSyncExternalStore(subscribeOrder, getSnapshot, getSnapshot)
 }

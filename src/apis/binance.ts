@@ -80,7 +80,7 @@ export const fetchBinanceRatio = (
   )
 
 export interface ExchangeInfo {
-  symbols: { symbol: string }[]
+  symbols: { symbol: string; contractType?: string; status?: string }[]
 }
 
 export const fetchBinanceExchangeInfo = (
