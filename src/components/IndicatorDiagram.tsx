@@ -1,12 +1,13 @@
-import { Box, useTheme } from '@mui/material'
+import { Box, Stack, Typography, useTheme } from '@mui/material'
 import type { ReactNode } from 'react'
 
+import { useLocale } from '../i18n'
 import type { DiagramId } from '../i18n/indicators'
 
 /**
  * Schematic charts for the indicators page. Paths are hand-drawn, not live
  * series — the point is to show the geometry each tool is known for, in both
- * colour schemes, without fetching a candle.
+ * colour schemes and languages, without fetching a candle.
  */
 
 type Palette = {
@@ -19,6 +20,12 @@ type Palette = {
   down: string
   fill: string
   label: string
+}
+
+type LegendItem = {
+  label: string
+  color: string
+  dashed?: boolean
 }
 
 function useDiagramPalette(): Palette {
@@ -36,39 +43,95 @@ function useDiagramPalette(): Palette {
   }
 }
 
-function Frame({ children, title }: { children: ReactNode; title?: string }) {
+function useTr() {
+  const locale = useLocale()
+  const zh = locale === 'zh'
+  return (zhText: string, enText: string) => (zh ? zhText : enText)
+}
+
+function Frame({
+  children,
+  title,
+  legend,
+}: {
+  children: ReactNode
+  title?: string
+  legend?: LegendItem[]
+}) {
   const p = useDiagramPalette()
   return (
     <Box
       sx={{
         border: '1px solid',
         borderColor: 'surface.border',
-        // theme.shape is 16; 2 would be 32px on a small schematic and looks
-        // ballooned. Keep a light rounding that still matches the cards.
-        borderRadius: '16px',
+        borderRadius: '12px',
         bgcolor: 'surface.subtle',
         overflow: 'hidden',
-        // Cap width so the schematic does not stretch into a thin strip on
-        // wide desktops; still fill the card on a phone.
         maxWidth: 520,
       }}
     >
-      {title ? (
-        <Box
+      {(title || legend?.length) && (
+        <Stack
+          direction="row"
           sx={{
             px: 1.5,
             py: 0.75,
+            gap: 1,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             borderBottom: '1px solid',
             borderColor: 'surface.border',
-            typography: 'caption',
-            color: 'text.secondary',
-            fontWeight: 600,
           }}
         >
-          {title}
-        </Box>
-      ) : null}
-      <Box sx={{ px: 1, py: 1.25 }}>
+          {title && (
+            <Typography
+              variant="caption"
+              sx={{ color: 'text.secondary', fontWeight: 600 }}
+            >
+              {title}
+            </Typography>
+          )}
+          {legend && legend.length > 0 && (
+            <Stack
+              direction="row"
+              sx={{ gap: 1.25, flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              {legend.map((item) => (
+                <Stack
+                  key={item.label}
+                  direction="row"
+                  sx={{ gap: 0.5, alignItems: 'center' }}
+                >
+                  <Box
+                    component="span"
+                    sx={{
+                      width: 10,
+                      height: 0,
+                      borderTop: item.dashed
+                        ? `2px dashed ${item.color}`
+                        : `2px solid ${item.color}`,
+                      display: 'inline-block',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Typography
+                    component="span"
+                    sx={{
+                      fontSize: 11,
+                      lineHeight: 1.2,
+                      color: 'text.secondary',
+                    }}
+                  >
+                    {item.label}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      )}
+      <Box sx={{ px: 1, py: 1 }}>
         <svg
           viewBox="0 0 400 200"
           width="100%"
@@ -78,19 +141,20 @@ function Frame({ children, title }: { children: ReactNode; title?: string }) {
           aria-label={title}
         >
           <rect x="0" y="0" width="400" height="200" fill="transparent" />
-          {/* Light grid */}
-          {[40, 80, 120, 160].map((y) => (
+          {[36, 78, 120, 162].map((y) => (
             <line
               key={y}
-              x1="24"
-              x2="384"
+              x1="20"
+              x2="380"
               y1={y}
               y2={y}
               stroke={p.grid}
               strokeWidth="1"
             />
           ))}
-          {children}
+          <g strokeLinecap="round" strokeLinejoin="round">
+            {children}
+          </g>
         </svg>
       </Box>
     </Box>
@@ -103,19 +167,21 @@ function Label({
   text,
   fill,
   anchor = 'start',
+  size = 12,
 }: {
   x: number | string
   y: number | string
   text: string
   fill: string
   anchor?: 'start' | 'middle' | 'end'
+  size?: number
 }) {
   return (
     <text
       x={x}
       y={y}
       fill={fill}
-      fontSize="11"
+      fontSize={size}
       fontFamily="inherit"
       textAnchor={anchor}
     >
@@ -126,67 +192,84 @@ function Label({
 
 function MaDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="MA / EMA">
-      {/* Price */}
-      <path
-        d="M28 150 C60 148, 80 120, 110 110 S160 70, 190 78 S240 100, 270 55 S320 40, 372 48"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
+    <Frame
+      title="MA / EMA"
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        { label: tr('快均 EMA', 'Fast EMA'), color: p.accent2 },
+        { label: tr('慢均 MA', 'Slow MA'), color: p.accent, dashed: true },
+      ]}
+    >
       {/* Slow MA */}
       <path
-        d="M28 155 C90 150, 140 130, 190 115 S280 90, 372 78"
+        d="M24 164 Q120 150, 210 124 T376 80"
         fill="none"
         stroke={p.accent}
         strokeWidth="2"
         strokeDasharray="5 4"
       />
-      {/* Fast MA */}
+      {/* Fast MA — passes cleanly through (236, 94) */}
       <path
-        d="M28 152 C70 145, 120 115, 170 95 S250 70, 310 58 S350 55, 372 60"
+        d="M24 156 Q110 132, 180 108 T236 94 T376 54"
         fill="none"
         stroke={p.accent2}
         strokeWidth="2"
       />
-      <Label x="28" y="24" text="Price" fill={p.price} />
-      <Label x="100" y="24" text="EMA (fast)" fill={p.accent2} />
-      <Label x="190" y="24" text="MA (slow)" fill={p.accent} />
-      {/* Pullback annotation */}
-      <circle cx="240" cy="98" r="4" fill={p.up} />
-      <Label x="248" y="102" text="pullback hold" fill={p.muted} />
+      {/* Price — pulls back exactly onto (236, 94) then resumes */}
+      <path
+        d="M24 152 L68 134 L102 140 L152 96 L192 66 L236 94 L290 48 L334 56 L376 32"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <circle cx="236" cy="94" r="4.5" fill={p.up} />
+      <Label
+        x="246"
+        y="108"
+        text={tr('回踩持稳', 'pullback hold')}
+        fill={p.up}
+      />
     </Frame>
   )
 }
 
 function MacdDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const bars = [
-    { x: 40, h: -28 },
-    { x: 60, h: -18 },
-    { x: 80, h: -8 },
-    { x: 100, h: 6 },
-    { x: 120, h: 18 },
-    { x: 140, h: 30 },
-    { x: 160, h: 22 },
-    { x: 180, h: 10 },
-    { x: 200, h: -4 },
-    { x: 220, h: -16 },
-    { x: 240, h: -26 },
-    { x: 260, h: -12 },
-    { x: 280, h: 8 },
-    { x: 300, h: 24 },
-    { x: 320, h: 36 },
-    { x: 340, h: 28 },
-    { x: 360, h: 14 },
+    { x: 34, h: -26 },
+    { x: 54, h: -18 },
+    { x: 74, h: -8 },
+    { x: 94, h: 6 },
+    { x: 114, h: 18 },
+    { x: 134, h: 30 },
+    { x: 154, h: 22 },
+    { x: 174, h: 10 },
+    { x: 194, h: -5 },
+    { x: 214, h: -16 },
+    { x: 234, h: -24 },
+    { x: 254, h: -10 },
+    { x: 274, h: 10 },
+    { x: 294, h: 24 },
+    { x: 314, h: 36 },
+    { x: 334, h: 28 },
+    { x: 354, h: 16 },
   ]
-  const zero = 130
+  const zero = 128
   return (
-    <Frame title="MACD">
+    <Frame
+      title="MACD"
+      legend={[
+        { label: 'DIF', color: p.accent },
+        { label: 'DEA', color: p.accent2, dashed: true },
+        { label: tr('动能柱', 'Histogram'), color: p.up },
+      ]}
+    >
       <line
-        x1="28"
-        x2="380"
+        x1="24"
+        x2="376"
         y1={zero}
         y2={zero}
         stroke={p.muted}
@@ -200,379 +283,653 @@ function MacdDiagram() {
           y={b.h >= 0 ? zero - b.h : zero}
           width="12"
           height={Math.abs(b.h)}
-          rx="1"
+          rx="1.5"
           fill={b.h >= 0 ? p.up : p.down}
-          opacity="0.75"
+          opacity="0.78"
         />
       ))}
       <path
-        d="M34 160 C80 155, 110 140, 150 100 S220 90, 250 150 S310 90, 372 70"
+        d="M30 162 C76 156, 108 136, 146 92 S212 96, 244 148 S308 82, 370 52"
         fill="none"
         stroke={p.accent}
-        strokeWidth="2"
+        strokeWidth="2.2"
       />
       <path
-        d="M34 158 C90 152, 130 135, 170 115 S240 110, 270 140 S330 100, 372 88"
+        d="M30 158 C84 152, 124 134, 162 110 S232 114, 264 136 S324 96, 370 74"
         fill="none"
         stroke={p.accent2}
         strokeWidth="2"
         strokeDasharray="4 3"
       />
-      <Label x="28" y="24" text="DIF" fill={p.accent} />
-      <Label x="70" y="24" text="DEA" fill={p.accent2} />
-      <Label x="120" y="24" text="Histogram" fill={p.muted} />
-      <Label x="372" y={zero - 6} text="0" fill={p.muted} anchor="end" />
+      <Label x="378" y={zero - 5} text="0" fill={p.muted} anchor="end" />
+      <Label
+        x="306"
+        y="40"
+        text={tr('柱扩张', 'expanding')}
+        fill={p.up}
+        anchor="middle"
+      />
     </Frame>
   )
 }
 
 function AdxDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="ADX · +DI / −DI">
-      {/* ADX */}
+    <Frame
+      title="ADX · +DI / −DI"
+      legend={[
+        { label: 'ADX', color: p.price },
+        { label: '+DI', color: p.up },
+        { label: '−DI', color: p.down },
+      ]}
+    >
+      <line
+        x1="24"
+        x2="376"
+        y1="104"
+        y2="104"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      {/* ADX rising above 25 */}
       <path
-        d="M28 150 C80 148, 120 140, 160 110 S240 60, 300 48 S350 50, 372 55"
+        d="M24 156 C78 154, 118 144, 158 112 S238 56, 302 42 S348 44, 376 50"
         fill="none"
         stroke={p.price}
         strokeWidth="2.4"
       />
       {/* +DI */}
       <path
-        d="M28 120 C90 100, 140 80, 200 70 S300 75, 372 90"
+        d="M24 128 C84 108, 134 86, 198 72 S298 74, 376 86"
         fill="none"
         stroke={p.up}
         strokeWidth="2"
       />
       {/* −DI */}
       <path
-        d="M28 90 C80 100, 130 120, 190 130 S280 125, 372 110"
+        d="M24 92 C78 104, 130 128, 194 140 S284 136, 376 122"
         fill="none"
         stroke={p.down}
         strokeWidth="2"
       />
-      <line
-        x1="28"
-        x2="380"
-        y1="100"
-        y2="100"
-        stroke={p.muted}
-        strokeWidth="1"
-        strokeDasharray="3 3"
+      <circle cx="168" cy="104" r="4" fill={p.accent} />
+      <Label x="378" y="99" text="25" fill={p.muted} anchor="end" />
+      <Label
+        x="248"
+        y="34"
+        text={tr('趋势增强', 'trend strengthening')}
+        fill={p.price}
       />
-      <Label x="28" y="24" text="ADX" fill={p.price} />
-      <Label x="80" y="24" text="+DI" fill={p.up} />
-      <Label x="130" y="24" text="−DI" fill={p.down} />
-      <Label x="372" y="96" text="25" fill={p.muted} anchor="end" />
     </Frame>
   )
 }
 
 function RsiDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="RSI">
+    <Frame
+      title="RSI"
+      legend={[
+        { label: 'RSI', color: p.accent },
+        { label: tr('超买 70', 'OB 70'), color: p.down, dashed: true },
+        { label: tr('超卖 30', 'OS 30'), color: p.up, dashed: true },
+      ]}
+    >
       <rect
-        x="28"
-        y="36"
-        width="352"
-        height="36"
+        x="24"
+        y="24"
+        width="332"
+        height="40"
         fill={p.down}
-        opacity="0.08"
+        opacity="0.09"
       />
-      <rect x="28" y="128" width="352" height="36" fill={p.up} opacity="0.08" />
+      <rect x="24" y="136" width="332" height="40" fill={p.up} opacity="0.09" />
       <line
-        x1="28"
-        x2="380"
-        y1="72"
-        y2="72"
+        x1="24"
+        x2="356"
+        y1="64"
+        y2="64"
         stroke={p.down}
         strokeWidth="1"
         strokeDasharray="4 3"
-        opacity="0.6"
+        opacity="0.7"
       />
       <line
-        x1="28"
-        x2="380"
-        y1="128"
-        y2="128"
-        stroke={p.up}
-        strokeWidth="1"
-        strokeDasharray="4 3"
-        opacity="0.6"
-      />
-      <line
-        x1="28"
-        x2="380"
+        x1="24"
+        x2="356"
         y1="100"
         y2="100"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="2 3"
       />
+      <line
+        x1="24"
+        x2="356"
+        y1="136"
+        y2="136"
+        stroke={p.up}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+        opacity="0.7"
+      />
       <path
-        d="M28 110 C60 105, 90 70, 120 55 S170 50, 200 90 S250 140, 290 150 S340 120, 372 85"
+        d="M24 112 C56 106, 86 62, 118 48 S166 50, 198 92 S246 146, 282 154 S326 118, 356 84"
         fill="none"
         stroke={p.accent}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Label x="28" y="24" text="70" fill={p.down} />
-      <Label x="60" y="24" text="50" fill={p.muted} />
-      <Label x="90" y="24" text="30" fill={p.up} />
-      <Label x="250" y="158" text="divergence zone" fill={p.muted} />
+      <circle cx="308" cy="136" r="4" fill={p.up} />
+      <Label x="380" y="68" text="70" fill={p.down} anchor="end" size={11} />
+      <Label x="380" y="104" text="50" fill={p.muted} anchor="end" size={11} />
+      <Label x="380" y="140" text="30" fill={p.up} anchor="end" size={11} />
+      <Label
+        x="294"
+        y="174"
+        text={tr('离开超卖区', 'exit oversold')}
+        fill={p.up}
+        anchor="middle"
+        size={11}
+      />
     </Frame>
   )
 }
 
 function StochasticDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Stochastic %K / %D">
+    <Frame
+      title="Stochastic %K / %D"
+      legend={[
+        { label: '%K', color: p.accent },
+        { label: '%D', color: p.accent2, dashed: true },
+      ]}
+    >
       <rect
-        x="28"
-        y="36"
-        width="352"
-        height="28"
+        x="24"
+        y="24"
+        width="332"
+        height="36"
         fill={p.down}
-        opacity="0.08"
+        opacity="0.09"
       />
-      <rect x="28" y="136" width="352" height="28" fill={p.up} opacity="0.08" />
+      <rect x="24" y="140" width="332" height="36" fill={p.up} opacity="0.09" />
       <line
-        x1="28"
-        x2="380"
-        y1="64"
-        y2="64"
+        x1="24"
+        x2="356"
+        y1="60"
+        y2="60"
         stroke={p.down}
         strokeWidth="1"
         strokeDasharray="4 3"
-        opacity="0.55"
+        opacity="0.65"
       />
       <line
-        x1="28"
-        x2="380"
-        y1="136"
-        y2="136"
+        x1="24"
+        x2="356"
+        y1="140"
+        y2="140"
         stroke={p.up}
         strokeWidth="1"
         strokeDasharray="4 3"
-        opacity="0.55"
+        opacity="0.65"
       />
       <path
-        d="M28 120 C55 130, 80 150, 110 155 S160 140, 190 90 S240 40, 280 50 S330 90, 372 70"
+        d="M24 122 L62 146 L102 162 L144 148 L188 86 L236 42 L280 56 L320 96 L356 72"
         fill="none"
         stroke={p.accent}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
       <path
-        d="M28 115 C60 125, 95 145, 130 148 S180 120, 210 95 S270 55, 310 60 S350 80, 372 78"
+        d="M24 116 L68 136 L114 154 L144 148 L198 102 L248 56 L292 64 L330 88 L356 80"
         fill="none"
         stroke={p.accent2}
         strokeWidth="2"
         strokeDasharray="4 3"
       />
-      <circle cx="155" cy="148" r="4" fill={p.up} />
-      <Label x="28" y="24" text="%K" fill={p.accent} />
-      <Label x="70" y="24" text="%D" fill={p.accent2} />
-      <Label x="165" y="152" text="oversold cross" fill={p.muted} />
+      <circle cx="144" cy="148" r="4.5" fill={p.up} />
+      <Label x="380" y="64" text="80" fill={p.down} anchor="end" size={11} />
+      <Label x="380" y="144" text="20" fill={p.up} anchor="end" size={11} />
+      <Label
+        x="154"
+        y="170"
+        text={tr('超卖金叉', 'oversold cross')}
+        fill={p.up}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function BollingerDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Bollinger Bands">
-      {/* Band fill */}
+    <Frame
+      title={tr('布林带', 'Bollinger Bands')}
+      legend={[
+        { label: tr('上下轨', 'Bands'), color: p.accent },
+        { label: tr('中轨', 'Mid'), color: p.muted, dashed: true },
+        { label: tr('价格', 'Price'), color: p.accent2 },
+      ]}
+    >
       <path
-        d="M28 70 C90 75, 130 90, 170 105 S240 90, 280 55 S340 40, 372 45
-           L372 130 C340 140, 300 155, 260 150 S180 130, 140 115 S70 100, 28 110 Z"
+        d="M24 68 C84 74, 126 88, 166 102 S238 84, 280 48 S338 30, 376 36
+           L376 132 C338 144, 298 158, 258 152 S180 128, 140 116 S68 104, 24 112 Z"
         fill={p.accent}
         opacity="0.12"
       />
-      {/* Upper */}
       <path
-        d="M28 70 C90 75, 130 90, 170 105 S240 90, 280 55 S340 40, 372 45"
+        d="M24 68 C84 74, 126 88, 166 102 S238 84, 280 48 S338 30, 376 36"
         fill="none"
         stroke={p.accent}
         strokeWidth="1.6"
       />
-      {/* Mid */}
       <path
-        d="M28 90 C90 95, 140 105, 190 110 S280 95, 330 80 S360 78, 372 82"
+        d="M24 90 C84 96, 134 106, 184 110 S276 94, 330 82 S360 80, 376 84"
         fill="none"
-        stroke={p.price}
-        strokeWidth="1.5"
+        stroke={p.muted}
+        strokeWidth="1.4"
         strokeDasharray="4 3"
       />
-      {/* Lower */}
       <path
-        d="M28 110 C70 100, 120 105, 160 120 S230 145, 280 150 S340 140, 372 130"
+        d="M24 112 C68 104, 118 108, 158 120 S228 148, 278 152 S338 144, 376 132"
         fill="none"
         stroke={p.accent}
         strokeWidth="1.6"
       />
-      {/* Price walking upper */}
       <path
-        d="M28 95 C70 88, 110 100, 150 108 S210 85, 250 60 S320 42, 372 50"
+        d="M24 94 C68 86, 110 100, 150 108 S210 84, 252 56 S320 36, 376 42"
         fill="none"
         stroke={p.accent2}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Label x="28" y="24" text="Upper / Lower" fill={p.accent} />
-      <Label x="140" y="24" text="Mid" fill={p.price} />
-      <Label x="190" y="24" text="Price" fill={p.accent2} />
-      <Label x="150" y="168" text="squeeze → expansion" fill={p.muted} />
+      <Label
+        x="166"
+        y="174"
+        text={tr('收口挤压 → 扩张突破', 'squeeze → expansion')}
+        fill={p.muted}
+        anchor="middle"
+      />
     </Frame>
   )
 }
 
 function AtrDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="ATR">
-      {/* Price panel suggestion */}
+    <Frame
+      title="ATR"
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        { label: 'ATR', color: p.accent },
+        { label: '≈ k·ATR', color: p.accent2 },
+      ]}
+    >
+      {/* Upper price pane (y: 22..96) */}
       <path
-        d="M28 70 C60 60, 90 80, 120 55 S170 40, 200 70 S250 30, 290 50 S340 35, 372 45"
+        d="M24 66 L58 60 L92 74 L126 56 L162 46 L196 74 L236 32 L274 78 L314 34 L348 64 L376 40"
         fill="none"
         stroke={p.price}
-        strokeWidth="2"
+        strokeWidth="2.1"
       />
-      <Label x="28" y="28" text="Price" fill={p.price} />
-      {/* ATR panel */}
+      {/* Stop width brace cleanly inside upper pane */}
       <line
-        x1="28"
-        x2="380"
-        y1="110"
-        y2="110"
-        stroke={p.grid}
-        strokeWidth="1"
+        x1="314"
+        x2="314"
+        y1="36"
+        y2="76"
+        stroke={p.accent2}
+        strokeWidth="1.8"
       />
-      <path
-        d="M28 160 C70 155, 110 150, 150 145 S220 120, 260 100 S320 95, 372 88"
-        fill="none"
-        stroke={p.accent}
-        strokeWidth="2.2"
-      />
-      <Label x="28" y="128" text="ATR rising with volatility" fill={p.accent} />
-      {/* Stop width brace */}
       <line
-        x1="300"
-        x2="300"
-        y1="42"
-        y2="78"
+        x1="308"
+        x2="320"
+        y1="36"
+        y2="36"
         stroke={p.accent2}
         strokeWidth="1.5"
       />
-      <Label x="308" y="64" text="≈ k·ATR" fill={p.accent2} />
+      <line
+        x1="308"
+        x2="320"
+        y1="76"
+        y2="76"
+        stroke={p.accent2}
+        strokeWidth="1.5"
+      />
+      <Label x="326" y="60" text="k·ATR" fill={p.accent2} size={11} />
+
+      {/* Clean pane separator */}
+      <line
+        x1="20"
+        x2="380"
+        y1="106"
+        y2="106"
+        stroke={p.grid}
+        strokeWidth="1.4"
+      />
+
+      {/* Lower ATR pane strictly confined to y: 120..180 */}
+      <path
+        d="M24 172 C76 170, 118 166, 158 160 S226 142, 272 130 S334 126, 376 122"
+        fill="none"
+        stroke={p.accent}
+        strokeWidth="2.3"
+      />
+      <Label
+        x="24"
+        y="124"
+        text={tr(
+          '波动放大 → ATR 上升（止损加宽、仓位缩小）',
+          'ATR rises with volatility',
+        )}
+        fill={p.accent}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function VolumeDiagram() {
   const p = useDiagramPalette()
-  const bars = [22, 28, 18, 35, 42, 30, 20, 16, 14, 48, 55, 40, 28, 22, 60, 45]
+  const tr = useTr()
+  const bars = [20, 26, 16, 32, 38, 28, 18, 14, 12, 46, 54, 38, 24, 18, 56, 42]
   return (
-    <Frame title="Volume · OBV">
+    <Frame
+      title={tr('成交量 · OBV', 'Volume · OBV')}
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        { label: 'OBV', color: p.accent, dashed: true },
+        { label: tr('量柱', 'Volume'), color: p.up },
+      ]}
+    >
       <path
-        d="M28 70 C70 65, 110 80, 150 55 S210 40, 250 60 S310 35, 372 42"
+        d="M24 68 L68 62 L112 76 L156 52 L204 42 L248 58 L308 32 L376 40"
         fill="none"
         stroke={p.price}
-        strokeWidth="2"
+        strokeWidth="2.2"
+      />
+      <line
+        x1="20"
+        x2="380"
+        y1="102"
+        y2="102"
+        stroke={p.grid}
+        strokeWidth="1.2"
       />
       {bars.map((h, i) => {
-        const x = 32 + i * 22
+        const x = 28 + i * 22
         const up = i % 3 !== 1
         return (
           <rect
             key={x}
             x={x}
-            y={180 - h}
+            y={184 - h}
             width="14"
             height={h}
-            rx="1"
+            rx="1.5"
             fill={up ? p.up : p.down}
-            opacity="0.7"
+            opacity="0.72"
           />
         )
       })}
       <path
-        d="M32 150 C80 145, 130 140, 180 130 S260 110, 320 100 S360 95, 380 90"
+        d="M28 164 C84 158, 134 150, 188 142 S268 124, 326 116 S358 112, 376 108"
         fill="none"
         stroke={p.accent}
-        strokeWidth="1.8"
+        strokeWidth="2"
         strokeDasharray="4 3"
       />
-      <Label x="28" y="24" text="Price" fill={p.price} />
-      <Label x="80" y="24" text="OBV" fill={p.accent} />
-      <Label x="130" y="24" text="Volume" fill={p.muted} />
     </Frame>
   )
 }
 
 function VwapDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="VWAP">
+    <Frame
+      title="VWAP"
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        { label: 'VWAP', color: p.accent },
+        { label: tr('±σ 带', '±σ band'), color: p.accent, dashed: true },
+      ]}
+    >
       <path
-        d="M28 120 C70 100, 110 70, 150 55 S210 50, 250 80 S300 110, 340 90 S360 85, 372 70"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
-      <path
-        d="M28 115 C100 110, 180 100, 260 95 S330 92, 372 90"
+        d="M24 118 C100 112, 180 100, 260 94 S334 90, 376 86"
         fill="none"
         stroke={p.accent}
         strokeWidth="2"
       />
       <path
-        d="M28 100 C100 95, 180 85, 260 80 S330 78, 372 76"
+        d="M24 98 C100 92, 180 80, 260 74 S334 70, 376 66"
         fill="none"
         stroke={p.accent}
-        strokeWidth="1"
+        strokeWidth="1.1"
         strokeDasharray="3 3"
         opacity="0.55"
       />
       <path
-        d="M28 130 C100 125, 180 115, 260 110 S330 106, 372 104"
+        d="M24 138 C100 132, 180 120, 260 114 S334 110, 376 106"
         fill="none"
         stroke={p.accent}
-        strokeWidth="1"
+        strokeWidth="1.1"
         strokeDasharray="3 3"
         opacity="0.55"
       />
-      <circle cx="250" cy="80" r="4" fill={p.up} />
-      <Label x="28" y="24" text="Price" fill={p.price} />
-      <Label x="80" y="24" text="VWAP ± band" fill={p.accent} />
-      <Label x="258" y="78" text="reclaim" fill={p.muted} />
+      <path
+        d="M24 128 L68 96 L112 66 L158 50 L204 62 L248 95 L298 62 L342 54 L376 38"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <circle cx="248" cy="95" r="4.5" fill={p.up} />
+      <Label x="258" y="104" text={tr('回踩持稳', 'retest hold')} fill={p.up} />
+    </Frame>
+  )
+}
+
+function VolumeProfileDiagram() {
+  const p = useDiagramPalette()
+  const tr = useTr()
+  const rows: { y: number; w: number; poc?: boolean; lvn?: boolean }[] = [
+    { y: 26, w: 34 },
+    { y: 40, w: 58 },
+    { y: 54, w: 22, lvn: true },
+    { y: 68, w: 20, lvn: true },
+    { y: 82, w: 74 },
+    { y: 96, w: 102 },
+    { y: 110, w: 128, poc: true },
+    { y: 124, w: 106 },
+    { y: 138, w: 80 },
+    { y: 152, w: 46 },
+    { y: 166, w: 30 },
+  ]
+  return (
+    <Frame
+      title={tr('成交量分布（VPVR）', 'Volume Profile (VPVR)')}
+      legend={[
+        { label: 'POC', color: p.accent },
+        { label: 'VAH / VAL', color: p.muted, dashed: true },
+        { label: tr('LVN 真空', 'LVN gap'), color: p.accent2 },
+      ]}
+    >
+      <rect
+        x="24"
+        y="80"
+        width="356"
+        height="70"
+        fill={p.accent}
+        opacity="0.08"
+      />
+      <line
+        x1="24"
+        x2="380"
+        y1="80"
+        y2="80"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      <line
+        x1="24"
+        x2="380"
+        y1="150"
+        y2="150"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      <line
+        x1="24"
+        x2="380"
+        y1="115"
+        y2="115"
+        stroke={p.accent}
+        strokeWidth="1.5"
+        strokeDasharray="5 3"
+      />
+      {rows.map((r) => (
+        <rect
+          key={r.y}
+          x={380 - r.w}
+          y={r.y}
+          width={r.w}
+          height="10"
+          rx="1.5"
+          fill={r.poc ? p.accent : r.lvn ? p.accent2 : p.muted}
+          opacity={r.poc ? 0.9 : r.lvn ? 0.5 : 0.32}
+        />
+      ))}
+      <path
+        d="M28 148 L68 130 L106 146 L146 115 L182 128 L210 84 L236 52 L272 40"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <circle cx="146" cy="115" r="4.5" fill={p.up} />
+      <Label x="28" y="110" text="POC" fill={p.accent} size={11} />
+      <Label x="28" y="75" text="VAH" fill={p.muted} size={11} />
+      <Label x="28" y="164" text="VAL" fill={p.muted} size={11} />
+      <Label
+        x="246"
+        y="66"
+        text={tr('LVN 加速', 'LVN fast')}
+        fill={p.accent2}
+        size={11}
+      />
+    </Frame>
+  )
+}
+
+function CvdDiagram() {
+  const p = useDiagramPalette()
+  const tr = useTr()
+  return (
+    <Frame
+      title={tr('CVD（累计主动买卖差）', 'CVD (Cumulative Volume Delta)')}
+      legend={[
+        { label: tr('价格新高', 'Price HH'), color: p.price },
+        { label: tr('CVD 走低（吸收）', 'CVD LH (absorption)'), color: p.down },
+      ]}
+    >
+      {/* Upper pane: price higher high */}
+      <path
+        d="M28 92 L82 68 L126 82 L188 44 L242 64 L300 32 L366 78"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <line
+        x1="188"
+        x2="300"
+        y1="44"
+        y2="32"
+        stroke={p.up}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      <circle cx="188" cy="44" r="3.5" fill={p.price} />
+      <circle cx="300" cy="32" r="4" fill={p.down} />
+      <Label
+        x="28"
+        y="28"
+        text={tr('价格 HH', 'Price HH')}
+        fill={p.price}
+        size={11}
+      />
+
+      {/* Pane separator */}
+      <line
+        x1="20"
+        x2="380"
+        y1="106"
+        y2="106"
+        stroke={p.grid}
+        strokeWidth="1.4"
+      />
+
+      {/* Lower pane: CVD lower high */}
+      <path
+        d="M28 172 L82 148 L126 162 L188 122 L242 152 L300 138 L366 180"
+        fill="none"
+        stroke={p.accent}
+        strokeWidth="2.2"
+      />
+      <line
+        x1="188"
+        x2="300"
+        y1="122"
+        y2="138"
+        stroke={p.down}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      <circle cx="188" cy="122" r="3.5" fill={p.accent} />
+      <circle cx="300" cy="138" r="4" fill={p.down} />
+      <Label
+        x="28"
+        y="124"
+        text={tr('CVD LH · 买盘被吸收', 'CVD LH · absorbed')}
+        fill={p.down}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function FibonacciDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const levels: { y: number; r: string }[] = [
-    { y: 40, r: '0%' },
-    { y: 62, r: '23.6%' },
-    { y: 88, r: '38.2%' },
-    { y: 108, r: '50%' },
+    { y: 30, r: '0%' },
+    { y: 56, r: '23.6%' },
+    { y: 84, r: '38.2%' },
+    { y: 106, r: '50%' },
     { y: 128, r: '61.8%' },
-    { y: 168, r: '100%' },
+    { y: 170, r: '100%' },
   ]
   return (
-    <Frame title="Fibonacci retracement">
-      <path
-        d="M40 168 C80 160, 120 100, 160 50 S200 40, 220 42
-           C250 70, 280 110, 310 125 S350 120, 372 95"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
+    <Frame
+      title={tr('斐波那契回撤', 'Fibonacci retracement')}
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        { label: '50% / 61.8%', color: p.accent, dashed: true },
+      ]}
+    >
       {levels.map((lv) => (
         <g key={lv.r}>
           <line
-            x1="28"
-            x2="360"
+            x1="24"
+            x2="340"
             y1={lv.y}
             y2={lv.y}
             stroke={lv.r === '61.8%' || lv.r === '50%' ? p.accent : p.grid}
@@ -581,48 +938,114 @@ function FibonacciDiagram() {
               lv.r === '0%' || lv.r === '100%' ? undefined : '3 3'
             }
           />
-          <Label x="372" y={lv.y + 4} text={lv.r} fill={p.muted} anchor="end" />
+          <Label
+            x="380"
+            y={lv.y + 4}
+            text={lv.r}
+            fill={lv.r === '61.8%' || lv.r === '50%' ? p.accent : p.muted}
+            anchor="end"
+            size={11}
+          />
         </g>
       ))}
-      <circle cx="310" cy="125" r="4" fill={p.up} />
-      <Label x="28" y="24" text="Swing high → low grid" fill={p.muted} />
+      <path
+        d="M36 170 L108 98 L168 32 L212 46 L258 98 L296 128 L336 92"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <circle cx="296" cy="128" r="4.5" fill={p.up} />
+      <Label
+        x="236"
+        y="148"
+        text={tr('黄金回撤带', 'retrace zone')}
+        fill={p.up}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function DivergenceDiagram() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Divergence">
-      {/* Price making higher highs */}
+    <Frame
+      title={tr('顶背离示意', 'Bearish divergence')}
+      legend={[
+        { label: tr('价格 HH', 'Price HH'), color: p.price },
+        { label: tr('指标 LH', 'Oscillator LH'), color: p.accent },
+      ]}
+    >
+      {/* Clear two-peak price swing */}
       <path
-        d="M40 120 C80 100, 120 70, 160 55 S220 40, 260 35"
+        d="M28 92 L78 66 L124 78 L178 44 L232 68 L296 30 L368 78"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <circle cx="160" cy="55" r="3.5" fill={p.price} />
-      <circle cx="260" cy="35" r="3.5" fill={p.price} />
-      <Label x="28" y="28" text="Price HH" fill={p.price} />
-      {/* Oscillator lower highs */}
       <line
-        x1="28"
-        x2="380"
-        y1="130"
-        y2="130"
-        stroke={p.grid}
-        strokeWidth="1"
+        x1="178"
+        x2="296"
+        y1="44"
+        y2="30"
+        stroke={p.up}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
       />
+      <circle cx="178" cy="44" r="3.8" fill={p.price} />
+      <circle cx="296" cy="30" r="4" fill={p.down} />
+      <Label
+        x="28"
+        y="28"
+        text={tr('价格创新高 (HH)', 'Price HH')}
+        fill={p.price}
+        size={11}
+      />
+
+      {/* Pane separator */}
+      <line
+        x1="20"
+        x2="380"
+        y1="106"
+        y2="106"
+        stroke={p.grid}
+        strokeWidth="1.4"
+      />
+
+      {/* Clear two-peak oscillator swing (LH) */}
       <path
-        d="M40 170 C90 155, 130 140, 160 135 S220 145, 260 155"
+        d="M28 172 L78 152 L124 162 L178 122 L232 156 L296 140 L368 178"
         fill="none"
         stroke={p.accent}
         strokeWidth="2.2"
       />
-      <circle cx="160" cy="135" r="3.5" fill={p.accent} />
-      <circle cx="260" cy="155" r="3.5" fill={p.accent} />
-      <Label x="28" y="118" text="Oscillator LH" fill={p.accent} />
-      <Label x="280" y="100" text="warn — wait structure" fill={p.muted} />
+      <line
+        x1="178"
+        x2="296"
+        y1="122"
+        y2="140"
+        stroke={p.down}
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
+      />
+      <circle cx="178" cy="122" r="3.8" fill={p.accent} />
+      <circle cx="296" cy="140" r="4" fill={p.down} />
+      <Label
+        x="28"
+        y="124"
+        text={tr('振荡指标更低高点 (LH)', 'Oscillator LH')}
+        fill={p.accent}
+        size={11}
+      />
+      <Label
+        x="376"
+        y="98"
+        text={tr('警示：等结构破位', 'warn · wait structure')}
+        fill={p.muted}
+        anchor="end"
+        size={11}
+      />
     </Frame>
   )
 }
@@ -646,7 +1069,7 @@ function PairFrame({
       sx={{
         border: '1px solid',
         borderColor: 'surface.border',
-        borderRadius: '8px',
+        borderRadius: '12px',
         bgcolor: 'surface.subtle',
         overflow: 'hidden',
         maxWidth: 520,
@@ -687,7 +1110,7 @@ function PairFrame({
           <Box sx={{ px: 0.5, pb: 1 }}>
             <svg viewBox="0 0 200 140" width="100%" height="auto" aria-hidden>
               <rect width="200" height="140" fill="transparent" />
-              {[40, 70, 100].map((y) => (
+              {[36, 68, 100].map((y) => (
                 <line
                   key={y}
                   x1="12"
@@ -698,7 +1121,9 @@ function PairFrame({
                   strokeWidth="1"
                 />
               ))}
-              {ok}
+              <g strokeLinecap="round" strokeLinejoin="round">
+                {ok}
+              </g>
             </svg>
           </Box>
         </Box>
@@ -717,7 +1142,7 @@ function PairFrame({
           <Box sx={{ px: 0.5, pb: 1 }}>
             <svg viewBox="0 0 200 140" width="100%" height="auto" aria-hidden>
               <rect width="200" height="140" fill="transparent" />
-              {[40, 70, 100].map((y) => (
+              {[36, 68, 100].map((y) => (
                 <line
                   key={y}
                   x1="12"
@@ -728,7 +1153,9 @@ function PairFrame({
                   strokeWidth="1"
                 />
               ))}
-              {bad}
+              <g strokeLinecap="round" strokeLinejoin="round">
+                {bad}
+              </g>
             </svg>
           </Box>
         </Box>
@@ -745,47 +1172,64 @@ function MaPairDiagram({
   badLabel: string
 }) {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
     <PairFrame
-      title="MA read"
+      title={tr('均线读法对比', 'MA read')}
       okLabel={okLabel}
       badLabel={badLabel}
       ok={
         <>
           <path
-            d="M16 100 C40 95, 60 70, 90 55 S130 50, 160 40 S180 38, 188 42"
-            fill="none"
-            stroke={p.price}
-            strokeWidth="2"
-          />
-          <path
-            d="M16 105 C50 100, 90 85, 130 70 S170 58, 188 55"
+            d="M16 106 Q70 90, 118 70 T188 46"
             fill="none"
             stroke={p.accent}
             strokeWidth="1.6"
             strokeDasharray="4 3"
           />
-          <circle cx="118" cy="68" r="3.5" fill={p.up} />
+          <path
+            d="M16 100 L56 76 L86 52 L118 70 L156 38 L188 26"
+            fill="none"
+            stroke={p.price}
+            strokeWidth="2.2"
+          />
+          <circle cx="118" cy="70" r="4" fill={p.up} />
+          <Label
+            x="100"
+            y="124"
+            text={tr('回踩均线持稳', 'pullback holds MA')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
+          />
         </>
       }
       bad={
         <>
           <path
-            d="M16 70 C40 50, 55 90, 80 55 S110 95, 130 50 S160 100, 188 60"
-            fill="none"
-            stroke={p.price}
-            strokeWidth="2"
-          />
-          <path
-            d="M16 75 C45 60, 70 80, 95 65 S140 85, 188 70"
+            d="M16 70 Q64 62, 102 72 T188 68"
             fill="none"
             stroke={p.accent}
             strokeWidth="1.6"
             strokeDasharray="4 3"
           />
-          <circle cx="55" cy="88" r="3" fill={p.down} />
-          <circle cx="110" cy="92" r="3" fill={p.down} />
-          <circle cx="160" cy="98" r="3" fill={p.down} />
+          <path
+            d="M16 74 L44 46 L68 92 L96 48 L124 94 L154 46 L188 86"
+            fill="none"
+            stroke={p.price}
+            strokeWidth="2.2"
+          />
+          <circle cx="44" cy="46" r="3.5" fill={p.down} />
+          <circle cx="96" cy="48" r="3.5" fill={p.down} />
+          <circle cx="154" cy="46" r="3.5" fill={p.down} />
+          <Label
+            x="100"
+            y="124"
+            text={tr('震荡反复打脸', 'whipsaw crosses')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
+          />
         </>
       }
     />
@@ -800,49 +1244,101 @@ function RsiPairDiagram({
   badLabel: string
 }) {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
     <PairFrame
-      title="RSI read"
+      title={tr('RSI 读法对比', 'RSI read')}
       okLabel={okLabel}
       badLabel={badLabel}
       ok={
         <>
+          {/* 50 midline at y=74; RSI dips into 40-50 band (y=78) and turns up */}
           <line
             x1="12"
             x2="188"
-            y1="50"
-            y2="50"
+            y1="74"
+            y2="74"
             stroke={p.muted}
             strokeWidth="1"
             strokeDasharray="3 3"
           />
+          <rect
+            x="12"
+            y="66"
+            width="176"
+            height="18"
+            fill={p.up}
+            opacity="0.09"
+          />
           <path
-            d="M16 45 C40 40, 70 70, 100 85 S140 70, 170 55 S180 50, 188 48"
+            d="M16 48 L56 38 L100 76 L142 46 L188 34"
             fill="none"
             stroke={p.accent}
-            strokeWidth="2"
+            strokeWidth="2.2"
           />
-          <circle cx="100" cy="85" r="3.5" fill={p.up} />
+          <circle cx="100" cy="76" r="4" fill={p.up} />
+          <Label
+            x="184"
+            y="70"
+            text="50"
+            fill={p.muted}
+            anchor="end"
+            size={10}
+          />
+          <Label
+            x="100"
+            y="124"
+            text={tr('40–50 中轴抬头', 'turn near 40–50')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
+          />
         </>
       }
       bad={
         <>
           <rect
             x="12"
-            y="28"
+            y="22"
             width="176"
             height="28"
             fill={p.down}
             opacity="0.12"
           />
+          <line
+            x1="12"
+            x2="188"
+            y1="50"
+            y2="50"
+            stroke={p.down}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+            opacity="0.6"
+          />
           <path
-            d="M16 90 C40 70, 60 40, 90 32 S130 30, 160 28 S180 30, 188 32"
+            d="M16 94 C44 74, 62 42, 86 34 S130 30, 160 28 S178 30, 188 32"
             fill="none"
             stroke={p.accent}
-            strokeWidth="2"
+            strokeWidth="2.2"
           />
-          <circle cx="90" cy="32" r="3.5" fill={p.down} />
-          <Label x="100" y="120" text="fade OB in trend" fill={p.muted} />
+          <circle cx="86" cy="34" r="4" fill={p.down} />
+          <circle cx="136" cy="30" r="3.5" fill={p.down} />
+          <Label
+            x="184"
+            y="46"
+            text="70"
+            fill={p.down}
+            anchor="end"
+            size={10}
+          />
+          <Label
+            x="100"
+            y="124"
+            text={tr('趋势钝化硬摸顶', 'fade OB in trend')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
+          />
         </>
       }
     />
@@ -857,194 +1353,80 @@ function BollingerPairDiagram({
   badLabel: string
 }) {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
     <PairFrame
-      title="Bollinger read"
+      title={tr('布林带读法对比', 'Bollinger read')}
       okLabel={okLabel}
       badLabel={badLabel}
       ok={
         <>
           <path
-            d="M16 45 C50 42, 90 40, 130 38 S170 36, 188 35"
+            d="M16 74 L74 58 L134 40 L188 26"
             fill="none"
             stroke={p.accent}
             strokeWidth="1.2"
           />
           <path
-            d="M16 75 C50 72, 90 70, 130 68 S170 66, 188 65"
+            d="M16 98 L74 84 L134 68 L188 56"
             fill="none"
             stroke={p.muted}
             strokeWidth="1"
             strokeDasharray="3 3"
           />
+          {/* Walks upper band, pulls back to mid, resumes */}
           <path
-            d="M16 55 C45 48, 80 42, 120 38 S160 34, 188 33"
+            d="M16 84 L58 64 L92 54 L118 72 L156 38 L188 24"
             fill="none"
             stroke={p.price}
-            strokeWidth="2"
+            strokeWidth="2.2"
+          />
+          <circle cx="118" cy="72" r="4" fill={p.up} />
+          <Label
+            x="100"
+            y="124"
+            text={tr('沿轨回踩中轨', 'ride band / mid hold')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
           />
         </>
       }
       bad={
         <>
           <path
-            d="M16 45 C50 42, 90 40, 130 38 S170 36, 188 35"
+            d="M16 76 L74 60 L134 42 L188 26"
             fill="none"
             stroke={p.accent}
             strokeWidth="1.2"
           />
           <path
-            d="M16 55 C40 48, 70 42, 100 38 S150 50, 188 70"
+            d="M16 100 L74 86 L134 70 L188 58"
+            fill="none"
+            stroke={p.muted}
+            strokeWidth="1"
+            strokeDasharray="3 3"
+          />
+          {/* Price touches upper band, trader shorts (red dots), price keeps ripping higher */}
+          <path
+            d="M16 86 L62 66 L94 52 L134 40 L188 20"
             fill="none"
             stroke={p.price}
-            strokeWidth="2"
+            strokeWidth="2.2"
           />
-          <circle cx="100" cy="38" r="3.5" fill={p.down} />
-          <Label x="108" y="120" text="fade the touch" fill={p.muted} />
+          <circle cx="94" cy="52" r="4" fill={p.down} />
+          <circle cx="134" cy="40" r="4" fill={p.down} />
+          <Label
+            x="100"
+            y="124"
+            text={tr('碰上轨做空被碾', 'shorting upper band')}
+            fill={p.muted}
+            anchor="middle"
+            size={11}
+          />
         </>
       }
     />
-  )
-}
-
-function VolumeProfileDiagram() {
-  const p = useDiagramPalette()
-  const rows: { y: number; w: number; poc?: boolean; lvn?: boolean }[] = [
-    { y: 42, w: 34 },
-    { y: 54, w: 58 },
-    { y: 66, w: 22, lvn: true },
-    { y: 78, w: 20, lvn: true },
-    { y: 90, w: 72 },
-    { y: 102, w: 98 },
-    { y: 114, w: 124, poc: true },
-    { y: 126, w: 104 },
-    { y: 138, w: 80 },
-    { y: 150, w: 46 },
-    { y: 162, w: 30 },
-  ]
-  return (
-    <Frame title="Volume Profile (VPVR)">
-      {/* Value Area shading */}
-      <rect
-        x="28"
-        y="88"
-        width="352"
-        height="60"
-        fill={p.accent}
-        opacity="0.08"
-      />
-      {/* VAH & VAL dashed lines */}
-      <line
-        x1="28"
-        x2="380"
-        y1="88"
-        y2="88"
-        stroke={p.muted}
-        strokeWidth="1"
-        strokeDasharray="4 3"
-      />
-      <line
-        x1="28"
-        x2="380"
-        y1="148"
-        y2="148"
-        stroke={p.muted}
-        strokeWidth="1"
-        strokeDasharray="4 3"
-      />
-      {/* POC line */}
-      <line
-        x1="28"
-        x2="380"
-        y1="118"
-        y2="118"
-        stroke={p.accent}
-        strokeWidth="1.4"
-        strokeDasharray="5 3"
-      />
-      {/* Horizontal volume histogram on right edge */}
-      {rows.map((r) => (
-        <rect
-          key={r.y}
-          x={380 - r.w}
-          y={r.y}
-          width={r.w}
-          height="9"
-          rx="1.5"
-          fill={r.poc ? p.accent : r.lvn ? p.accent2 : p.muted}
-          opacity={r.poc ? 0.9 : r.lvn ? 0.45 : 0.32}
-        />
-      ))}
-      {/* Price path: holds POC, accelerates through LVN */}
-      <path
-        d="M32 146 L72 130 L108 144 L148 118 L184 128 L212 90 L238 62 L272 52"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
-      <circle cx="148" cy="118" r="3.5" fill={p.up} />
-      <Label x="28" y="24" text="POC (max vol)" fill={p.accent} />
-      <Label x="128" y="24" text="VAH / VAL" fill={p.muted} />
-      <Label x="208" y="24" text="LVN (fast move)" fill={p.accent2} />
-      <Label x="242" y="75" text="LVN" fill={p.accent2} />
-      <Label x="32" y="114" text="POC" fill={p.accent} />
-    </Frame>
-  )
-}
-
-function CvdDiagram() {
-  const p = useDiagramPalette()
-  return (
-    <Frame title="CVD (Cumulative Volume Delta)">
-      {/* Upper pane: price making a higher high */}
-      <path
-        d="M32 96 L88 74 L132 86 L196 52 L248 68 L302 44 L364 82"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
-      <line
-        x1="196"
-        x2="302"
-        y1="52"
-        y2="44"
-        stroke={p.up}
-        strokeWidth="1.2"
-        strokeDasharray="4 3"
-      />
-      <circle cx="196" cy="52" r="3.2" fill={p.price} />
-      <circle cx="302" cy="44" r="3.5" fill={p.down} />
-      {/* Pane separator */}
-      <line
-        x1="24"
-        x2="384"
-        y1="112"
-        y2="112"
-        stroke={p.grid}
-        strokeWidth="1.2"
-      />
-      {/* Lower pane: CVD making lower high (sell absorption) */}
-      <path
-        d="M32 168 L88 146 L132 158 L196 124 L248 148 L302 138 L364 176"
-        fill="none"
-        stroke={p.accent}
-        strokeWidth="2"
-      />
-      <line
-        x1="196"
-        x2="302"
-        y1="124"
-        y2="138"
-        stroke={p.down}
-        strokeWidth="1.2"
-        strokeDasharray="4 3"
-      />
-      <circle cx="196" cy="124" r="3.2" fill={p.accent} />
-      <circle cx="302" cy="138" r="3.5" fill={p.down} />
-      <Label x="28" y="24" text="Price HH" fill={p.price} />
-      <Label x="108" y="24" text="CVD LH (absorption)" fill={p.down} />
-      <Label x="28" y="130" text="CVD" fill={p.accent} />
-    </Frame>
   )
 }
 

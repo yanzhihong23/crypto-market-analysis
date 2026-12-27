@@ -158,8 +158,8 @@ function IndicatorCard({
 
         <Box
           sx={{
-            flex: { md: '0 0 280px' },
-            width: { xs: '100%', md: 280 },
+            flex: { md: '0 0 320px' },
+            width: { xs: '100%', md: 320 },
             alignSelf: { md: 'flex-start' },
             position: { md: 'sticky' },
             top: { md: GUIDE_STICKY_TOP_MD },
@@ -388,8 +388,8 @@ function DivergenceSection({
 
         <Box
           sx={{
-            flex: { md: '0 0 280px' },
-            width: { xs: '100%', md: 280 },
+            flex: { md: '0 0 320px' },
+            width: { xs: '100%', md: 320 },
             alignSelf: { md: 'flex-start' },
             position: { md: 'sticky' },
             top: { md: GUIDE_STICKY_TOP_MD },

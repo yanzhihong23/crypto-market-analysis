@@ -1,11 +1,13 @@
-import { Box, useTheme } from '@mui/material'
+import { Box, Stack, Typography, useTheme } from '@mui/material'
 import type { ReactNode } from 'react'
 
+import { useLocale } from '../i18n'
 import type { TheoryDiagramId } from '../i18n/theories'
 
 /**
  * Schematic charts for the theories page. Paths are hand-drawn, not live
- * series — each id is one teaching figure, paired with a section in the copy.
+ * series — each id is one teaching figure, paired with a section in the copy
+ * and localized to match the active language.
  */
 
 type Palette = {
@@ -16,6 +18,12 @@ type Palette = {
   muted: string
   up: string
   down: string
+}
+
+type LegendItem = {
+  label: string
+  color: string
+  dashed?: boolean
 }
 
 function useDiagramPalette(): Palette {
@@ -31,14 +39,22 @@ function useDiagramPalette(): Palette {
   }
 }
 
+function useTr() {
+  const locale = useLocale()
+  const zh = locale === 'zh'
+  return (zhText: string, enText: string) => (zh ? zhText : enText)
+}
+
 function Frame({
   children,
   title,
+  legend,
   tall,
   height,
 }: {
   children: ReactNode
   title?: string
+  legend?: LegendItem[]
   tall?: boolean
   /** Override viewBox height when a figure needs more vertical room. */
   height?: number
@@ -50,29 +66,75 @@ function Frame({
       sx={{
         border: '1px solid',
         borderColor: 'surface.border',
-        borderRadius: '16px',
+        borderRadius: '12px',
         bgcolor: 'surface.subtle',
         overflow: 'hidden',
         maxWidth: height && height >= 260 ? 640 : 560,
         width: '100%',
       }}
     >
-      {title ? (
-        <Box
+      {(title || legend?.length) && (
+        <Stack
+          direction="row"
           sx={{
             px: 1.5,
             py: 0.75,
+            gap: 1,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             borderBottom: '1px solid',
             borderColor: 'surface.border',
-            typography: 'caption',
-            color: 'text.secondary',
-            fontWeight: 600,
           }}
         >
-          {title}
-        </Box>
-      ) : null}
-      <Box sx={{ px: 1, py: 1.25 }}>
+          {title && (
+            <Typography
+              variant="caption"
+              sx={{ color: 'text.secondary', fontWeight: 600 }}
+            >
+              {title}
+            </Typography>
+          )}
+          {legend && legend.length > 0 && (
+            <Stack
+              direction="row"
+              sx={{ gap: 1.25, flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              {legend.map((item) => (
+                <Stack
+                  key={item.label}
+                  direction="row"
+                  sx={{ gap: 0.5, alignItems: 'center' }}
+                >
+                  <Box
+                    component="span"
+                    sx={{
+                      width: 10,
+                      height: 0,
+                      borderTop: item.dashed
+                        ? `2px dashed ${item.color}`
+                        : `2px solid ${item.color}`,
+                      display: 'inline-block',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Typography
+                    component="span"
+                    sx={{
+                      fontSize: 11,
+                      lineHeight: 1.2,
+                      color: 'text.secondary',
+                    }}
+                  >
+                    {item.label}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      )}
+      <Box sx={{ px: 1, py: 1 }}>
         <svg
           viewBox={`0 0 400 ${h}`}
           width="100%"
@@ -83,24 +145,26 @@ function Frame({
         >
           <rect x="0" y="0" width="400" height={h} fill="transparent" />
           {[
-            40,
-            80,
+            36,
+            78,
             120,
-            160,
-            ...(h >= 240 ? [200] : []),
-            ...(h >= 280 ? [240] : []),
+            162,
+            ...(h >= 240 ? [204] : []),
+            ...(h >= 280 ? [246] : []),
           ].map((y) => (
             <line
               key={y}
-              x1="24"
-              x2="384"
+              x1="20"
+              x2="380"
               y1={y}
               y2={y}
               stroke={p.grid}
               strokeWidth="1"
             />
           ))}
-          {children}
+          <g strokeLinecap="round" strokeLinejoin="round">
+            {children}
+          </g>
         </svg>
       </Box>
     </Box>
@@ -113,7 +177,7 @@ function Label({
   text,
   fill,
   anchor = 'start',
-  size = 11,
+  size = 11.5,
 }: {
   x: number | string
   y: number | string
@@ -137,46 +201,58 @@ function Label({
 }
 
 function Dot({ cx, cy, fill }: { cx: number; cy: number; fill: string }) {
-  return <circle cx={cx} cy={cy} r="3.5" fill={fill} />
+  return <circle cx={cx} cy={cy} r="4" fill={fill} />
 }
 
 /* ─── Dow ─── */
 
 function DowDegrees() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Dow · three degrees" tall>
-      {/* Primary */}
+    <Frame
+      title={tr('道氏 · 三级趋势', 'Dow · three degrees')}
+      legend={[
+        { label: tr('主趋势', 'Primary'), color: p.up },
+        { label: tr('次级回撤', 'Secondary'), color: p.price },
+        { label: tr('日常噪声', 'Daily'), color: p.muted },
+      ]}
+      tall
+    >
       <path
-        d="M30 200 C80 190, 120 160, 160 140 S240 90, 300 70 S360 50, 380 45"
+        d="M28 196 C80 184, 122 156, 164 134 S244 82, 304 60 S356 40, 376 34"
         fill="none"
         stroke={p.up}
-        strokeWidth="2.5"
+        strokeWidth="2.6"
       />
-      {/* Secondary zigzags along primary */}
       <path
-        d="M40 195 L70 160 L100 175 L140 130 L170 150 L210 100 L245 120 L290 75 L325 95 L370 50"
+        d="M36 190 L68 154 L98 170 L138 122 L168 144 L210 92 L246 114 L290 66 L326 86 L372 38"
         fill="none"
         stroke={p.price}
         strokeWidth="2"
       />
-      {/* Daily noise on one segment */}
       <path
-        d="M170 150 L178 142 L186 148 L194 136 L202 144 L210 100"
+        d="M168 144 L176 134 L184 142 L192 128 L200 136 L210 92"
         fill="none"
         stroke={p.muted}
-        strokeWidth="1.2"
+        strokeWidth="1.3"
       />
-      <Label x="28" y="24" text="Primary" fill={p.up} />
-      <Label x="100" y="24" text="Secondary" fill={p.price} />
-      <Label x="190" y="24" text="Daily" fill={p.muted} />
-      <Label x="175" y="168" text="noise" fill={p.muted} size={10} />
       <Label
-        x="28"
-        y="228"
-        text="Trade the degree you claim — not the wiggle inside it"
+        x="174"
+        y="164"
+        text={tr('日常抖动', 'daily noise')}
         fill={p.muted}
-        size={10}
+        size={11}
+      />
+      <Label
+        x="24"
+        y="226"
+        text={tr(
+          '只交易认领的级别，不被小毛刺打乱偏见',
+          'Trade the degree you claim — ignore inner wiggles',
+        )}
+        fill={p.muted}
+        size={11}
       />
     </Frame>
   )
@@ -184,68 +260,119 @@ function DowDegrees() {
 
 function DowPhases() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Dow · bull phases">
-      <path
-        d="M28 160 C60 155, 90 150, 120 145 S160 130, 190 100 S240 55, 280 45 S330 40, 372 70"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
-      {/* Phase bands */}
+    <Frame
+      title={tr('道氏 · 主升三阶段', 'Dow · bull phases')}
+      legend={[
+        { label: tr('1 吸筹', '1 Accum.'), color: p.accent },
+        { label: tr('2 公众', '2 Public'), color: p.up },
+        { label: tr('3 派发', '3 Distrib.'), color: p.down },
+      ]}
+    >
       <rect
-        x="28"
-        y="130"
-        width="100"
-        height="40"
+        x="24"
+        y="124"
+        width="104"
+        height="48"
         fill={p.accent}
         opacity="0.1"
       />
-      <rect x="128" y="70" width="120" height="80" fill={p.up} opacity="0.08" />
+      <rect x="128" y="64" width="120" height="86" fill={p.up} opacity="0.08" />
       <rect
         x="248"
-        y="35"
-        width="124"
-        height="55"
+        y="28"
+        width="128"
+        height="62"
         fill={p.down}
-        opacity="0.08"
+        opacity="0.09"
       />
-      <Label x="40" y="155" text="1 Accum." fill={p.accent} size={10} />
-      <Label x="155" y="95" text="2 Public" fill={p.up} size={10} />
-      <Label x="270" y="58" text="3 Distrib." fill={p.down} size={10} />
-      <Label x="28" y="24" text="Ex-post frame — not a clock" fill={p.muted} />
+      <path
+        d="M24 156 C58 152, 90 148, 122 142 S162 126, 192 94 S240 48, 280 38 S332 34, 376 68"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <Label x="34" y="152" text={tr('1 吸筹', '1 Accum.')} fill={p.accent} />
+      <Label x="150" y="92" text={tr('2 公众参与', '2 Public')} fill={p.up} />
+      <Label
+        x="268"
+        y="54"
+        text={tr('3 高潮派发', '3 Distrib.')}
+        fill={p.down}
+      />
+      <Label
+        x="24"
+        y="188"
+        text={tr('事后情景分区，不可当精确日历', 'Ex-post frame — not a clock')}
+        fill={p.muted}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function DowConfirm() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Dow · confirmation">
-      {/* Price new high */}
+    <Frame
+      title={tr('道氏 · 相互确认失败', 'Dow · failed confirmation')}
+      legend={[
+        { label: tr('价格创新高', 'Price HH'), color: p.price },
+        {
+          label: tr('联动 / 量能走低', 'Peers / vol LH'),
+          color: p.accent,
+          dashed: true,
+        },
+      ]}
+    >
+      {/* Price makes clear higher highs */}
       <path
-        d="M36 140 L80 110 L120 125 L170 80 L210 100 L260 55 L300 75 L350 40"
+        d="M32 104 L78 80 L118 92 L170 60 L212 76 L266 44 L306 60 L356 28"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      {/* Peer / volume lagging */}
+      <line
+        x1="170"
+        x2="356"
+        y1="60"
+        y2="28"
+        stroke={p.up}
+        strokeWidth="1.2"
+        strokeDasharray="4 3"
+      />
+      <Dot cx={170} cy={60} fill={p.price} />
+      <Dot cx={356} cy={28} fill={p.price} />
+
+      {/* Peer / volume makes clear LOWER highs (true confirmation failure) */}
       <path
-        d="M36 155 L80 140 L120 148 L170 120 L210 130 L260 115 L300 125 L350 110"
+        d="M32 162 L78 136 L118 148 L170 116 L212 138 L266 126 L306 150 L356 142"
         fill="none"
         stroke={p.accent}
-        strokeWidth="2"
+        strokeWidth="2.2"
         strokeDasharray="5 4"
       />
-      <Dot cx={350} cy={40} fill={p.price} />
-      <Dot cx={350} cy={110} fill={p.accent} />
-      <Label x="28" y="24" text="Price HH" fill={p.price} />
-      <Label x="110" y="24" text="Peer / volume lag" fill={p.accent} />
+      <line
+        x1="170"
+        x2="356"
+        y1="116"
+        y2="142"
+        stroke={p.down}
+        strokeWidth="1.2"
+        strokeDasharray="4 3"
+      />
+      <Dot cx={170} cy={116} fill={p.accent} />
+      <Dot cx={356} cy={142} fill={p.down} />
+
       <Label
-        x="240"
-        y="175"
-        text="confirmation fails → caution"
+        x="376"
+        y="184"
+        text={tr('确认失败 → 先降仓位与风险', 'confirmation fails → cut risk')}
         fill={p.muted}
+        anchor="end"
+        size={11}
       />
     </Frame>
   )
@@ -255,6 +382,7 @@ function DowConfirm() {
 
 function VpQuadrants() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const cells: {
     x: number
     y: number
@@ -262,10 +390,34 @@ function VpQuadrants() {
     sub: string
     tone: 'up' | 'down' | 'warn' | 'mute'
   }[] = [
-    { x: 28, y: 36, title: '↑P ↑V', sub: 'demand ok', tone: 'up' },
-    { x: 210, y: 36, title: '↑P ↓V', sub: 'thin fuel', tone: 'warn' },
-    { x: 28, y: 112, title: '↓P ↑V', sub: 'supply out', tone: 'down' },
-    { x: 210, y: 112, title: '↓P ↓V', sub: 'quiet pullback?', tone: 'mute' },
+    {
+      x: 24,
+      y: 26,
+      title: tr('↑ 价涨 · ↑ 量增', '↑P · ↑V'),
+      sub: tr('需求占优，趋势健康', 'demand backed'),
+      tone: 'up',
+    },
+    {
+      x: 208,
+      y: 26,
+      title: tr('↑ 价涨 · ↓ 量缩', '↑P · ↓V'),
+      sub: tr('燃料偏薄，防假突破', 'thin fuel / caution'),
+      tone: 'warn',
+    },
+    {
+      x: 24,
+      y: 106,
+      title: tr('↓ 价跌 · ↑ 量增', '↓P · ↑V'),
+      sub: tr('供给释放，破位抛压', 'supply out'),
+      tone: 'down',
+    },
+    {
+      x: 208,
+      y: 106,
+      title: tr('↓ 价跌 · ↓ 量缩', '↓P · ↓V'),
+      sub: tr('健康回踩或阴跌无盘', 'quiet pullback?'),
+      tone: 'mute',
+    },
   ]
   const fill = (t: (typeof cells)[0]['tone']) =>
     t === 'up'
@@ -276,27 +428,33 @@ function VpQuadrants() {
           ? p.accent2
           : p.muted
   return (
-    <Frame title="Volume-price · four reads">
+    <Frame title={tr('量价 · 四个象限', 'Volume-price · four reads')}>
       {cells.map((c) => (
         <g key={c.title}>
           <rect
             x={c.x}
             y={c.y}
-            width="162"
-            height="60"
-            rx="6"
+            width="168"
+            height="66"
+            rx="8"
             fill={fill(c.tone)}
             opacity="0.1"
             stroke={fill(c.tone)}
             strokeWidth="1"
           />
-          <Label x={c.x + 12} y={c.y + 24} text={c.title} fill={fill(c.tone)} />
           <Label
             x={c.x + 12}
-            y={c.y + 44}
+            y={c.y + 26}
+            text={c.title}
+            fill={fill(c.tone)}
+            size={12}
+          />
+          <Label
+            x={c.x + 12}
+            y={c.y + 48}
             text={c.sub}
             fill={p.muted}
-            size={10}
+            size={11}
           />
         </g>
       ))}
@@ -306,89 +464,144 @@ function VpQuadrants() {
 
 function VpBreakout() {
   const p = useDiagramPalette()
-  const vols = [16, 18, 14, 20, 22, 15, 12, 48, 14, 12, 18, 22, 20]
+  const tr = useTr()
+  // Bar 6 = expansion breakout bar, bars 7-8 = quiet retest bars, bars 9-11 = resume
+  const vols = [14, 16, 13, 18, 16, 14, 52, 13, 11, 28, 34, 26]
   return (
-    <Frame title="Volume-price · valid break">
+    <Frame
+      title={tr(
+        '量价 · 有效突破与缩量回踩',
+        'Volume-price · valid break & retest',
+      )}
+      legend={[
+        {
+          label: tr('阻力转支撑', 'Resistance'),
+          color: p.accent,
+          dashed: true,
+        },
+        { label: tr('放量突破', 'Expansion'), color: p.up },
+        { label: tr('缩量回踩', 'Quiet retest'), color: p.muted },
+      ]}
+    >
+      {/* Resistance line */}
       <line
-        x1="28"
-        x2="380"
-        y1="90"
-        y2="90"
+        x1="24"
+        x2="376"
+        y1="88"
+        y2="88"
         stroke={p.accent}
-        strokeWidth="1.2"
+        strokeWidth="1.3"
         strokeDasharray="4 3"
       />
+      {/* Price: ranges under 88, breaks up to 54, pulls back cleanly to retest 88, then resumes to 32 */}
       <path
-        d="M28 120 C70 115, 110 110, 150 105 S200 95, 230 88 S270 55, 310 48 S350 50, 372 45"
+        d="M28 112 L72 96 L112 108 L154 92 L188 100 L214 54 L242 74 L264 88 L308 56 L368 32"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
+      />
+      <Dot cx={214} cy={54} fill={p.up} />
+      <Dot cx={264} cy={88} fill={p.up} />
+
+      <line
+        x1="20"
+        x2="380"
+        y1="126"
+        y2="126"
+        stroke={p.grid}
+        strokeWidth="1.2"
       />
       {vols.map((h, i) => (
         <rect
           key={i}
-          x={36 + i * 26}
-          y={180 - h}
+          x={34 + i * 28}
+          y={186 - h}
           width="16"
           height={h}
-          rx="1"
-          fill={i === 7 ? p.up : i > 7 && i < 10 ? p.muted : p.accent}
-          opacity={i === 7 ? 0.9 : 0.55}
+          rx="1.5"
+          fill={i === 6 ? p.up : i === 7 || i === 8 ? p.muted : p.accent}
+          opacity={i === 6 ? 0.9 : i === 7 || i === 8 ? 0.45 : 0.55}
         />
       ))}
-      <Dot cx={250} cy={70} fill={p.up} />
-      <Label x="28" y="24" text="Resistance" fill={p.accent} />
-      <Label x="120" y="24" text="Expansion" fill={p.up} />
-      <Label x="210" y="24" text="Quiet retest" fill={p.muted} />
-      <Label x="258" y="68" text="hold" fill={p.muted} size={10} />
+      <Label
+        x="272"
+        y="102"
+        text={tr('缩量回踩守住', 'quiet retest holds')}
+        fill={p.up}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function VpDivergence() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Volume-price · divergence warn">
+    <Frame
+      title={tr('量价 · 背离警示', 'Volume-price · divergence warn')}
+      legend={[
+        { label: tr('价格 HH', 'Price HH'), color: p.price },
+        {
+          label: tr('量能 / OBV LH', 'OBV / vol LH'),
+          color: p.accent,
+          dashed: true,
+        },
+      ]}
+    >
       <path
-        d="M40 130 C90 100, 140 70, 190 55 S260 40, 320 35"
+        d="M32 96 L84 68 L128 80 L186 46 L240 66 L316 30 L368 62"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
+      <line
+        x1="186"
+        x2="316"
+        y1="46"
+        y2="30"
+        stroke={p.up}
+        strokeWidth="1.2"
+        strokeDasharray="3 3"
+      />
+      <Dot cx={186} cy={46} fill={p.price} />
+      <Dot cx={316} cy={30} fill={p.price} />
+
+      <line
+        x1="20"
+        x2="380"
+        y1="108"
+        y2="108"
+        stroke={p.grid}
+        strokeWidth="1.2"
+      />
+
       <path
-        d="M40 160 C90 150, 140 145, 190 140 S260 150, 320 158"
+        d="M32 172 L84 152 L128 160 L186 126 L240 154 L316 144 L368 176"
         fill="none"
         stroke={p.accent}
-        strokeWidth="2"
+        strokeWidth="2.1"
         strokeDasharray="5 4"
       />
-      <Dot cx={190} cy={55} fill={p.price} />
-      <Dot cx={320} cy={35} fill={p.price} />
-      <Dot cx={190} cy={140} fill={p.accent} />
-      <Dot cx={320} cy={158} fill={p.accent} />
       <line
-        x1="190"
-        x2="320"
-        y1="55"
-        y2="35"
-        stroke={p.up}
-        strokeWidth="1"
-        strokeDasharray="3 3"
-        opacity="0.6"
-      />
-      <line
-        x1="190"
-        x2="320"
-        y1="140"
-        y2="158"
+        x1="186"
+        x2="316"
+        y1="126"
+        y2="144"
         stroke={p.down}
-        strokeWidth="1"
+        strokeWidth="1.2"
         strokeDasharray="3 3"
-        opacity="0.6"
       />
-      <Label x="28" y="24" text="Price HH" fill={p.price} />
-      <Label x="110" y="24" text="OBV / volume LH" fill={p.accent} />
-      <Label x="240" y="100" text="warn — size down" fill={p.muted} />
+      <Dot cx={186} cy={126} fill={p.accent} />
+      <Dot cx={316} cy={144} fill={p.down} />
+      <Label
+        x="376"
+        y="98"
+        text={tr('警示：先减仓，等结构破位', 'warn · size down first')}
+        fill={p.muted}
+        anchor="end"
+        size={11}
+      />
     </Frame>
   )
 }
@@ -397,45 +610,60 @@ function VpDivergence() {
 
 function ElliottImpulse() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const pts = [
-    { x: 36, y: 165, n: '0' },
-    { x: 90, y: 110, n: '1' },
-    { x: 130, y: 140, n: '2' },
-    { x: 230, y: 45, n: '3' },
-    { x: 275, y: 85, n: '4' },
-    { x: 360, y: 30, n: '5' },
+    { x: 34, y: 170, n: '0' },
+    { x: 92, y: 112, n: '1' },
+    { x: 132, y: 144, n: '2' },
+    { x: 232, y: 42, n: '3' },
+    { x: 278, y: 86, n: '4' },
+    { x: 360, y: 24, n: '5' },
   ]
   const d = pts
     .map((pt, i) => `${i === 0 ? 'M' : 'L'}${pt.x} ${pt.y}`)
     .join(' ')
   return (
-    <Frame title="Elliott · impulse 1–5">
-      <path d={d} fill="none" stroke={p.price} strokeWidth="2.2" />
+    <Frame
+      title={tr('波浪 · 推动浪 1–5', 'Elliott · impulse 1–5')}
+      legend={[
+        { label: tr('2 不破 0', '2 > 0'), color: p.muted },
+        { label: tr('3 浪常最长', '3 longest'), color: p.up },
+        { label: tr('4 不进 1 顶', '4 > 1 high'), color: p.down, dashed: true },
+      ]}
+    >
+      <path d={d} fill="none" stroke={p.price} strokeWidth="2.3" />
+      <line
+        x1="92"
+        x2="310"
+        y1="112"
+        y2="112"
+        stroke={p.down}
+        strokeWidth="1.1"
+        strokeDasharray="3 3"
+        opacity="0.65"
+      />
       {pts.map((pt) => (
         <g key={pt.n}>
-          <Dot cx={pt.x} cy={pt.y} fill={p.accent} />
-          <Label x={pt.x + 6} y={pt.y - 8} text={pt.n} fill={p.accent} />
+          <Dot cx={pt.x} cy={pt.y} fill={pt.n === '3' ? p.up : p.accent} />
+          <Label
+            x={pt.x + 7}
+            y={
+              pt.n === '2' || pt.n === '4' || pt.n === '0'
+                ? pt.y + 14
+                : pt.y - 6
+            }
+            text={pt.n}
+            fill={pt.n === '3' ? p.up : p.accent}
+            size={12}
+          />
         </g>
       ))}
-      <Label x="28" y="24" text="2 holds above 0" fill={p.muted} />
-      <Label x="160" y="24" text="3 often longest" fill={p.up} />
-      <Label x="280" y="24" text="4 ≠ 1 territory" fill={p.muted} />
-      <line
-        x1="90"
-        x2="275"
-        y1="110"
-        y2="110"
-        stroke={p.down}
-        strokeWidth="1"
-        strokeDasharray="3 3"
-        opacity="0.5"
-      />
       <Label
-        x="200"
-        y="124"
-        text="4 stays above 1 high"
+        x="218"
+        y="128"
+        text={tr('浪 4 不跌破浪 1 高点', 'wave 4 stays above wave 1')}
         fill={p.muted}
-        size={10}
+        size={11}
       />
     </Frame>
   )
@@ -443,63 +671,68 @@ function ElliottImpulse() {
 
 function ElliottCorrection() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Elliott · A–B–C corrections">
-      {/* Zigzag */}
+    <Frame
+      title={tr('波浪 · 调整浪 A–B–C', 'Elliott · A–B–C corrections')}
+      legend={[
+        { label: tr('锯齿（陡调）', 'Zigzag'), color: p.price },
+        { label: tr('平台（横调）', 'Flat'), color: p.accent2 },
+      ]}
+    >
       <path
-        d="M40 50 L90 120 L120 90 L180 160"
+        d="M36 44 L86 122 L120 88 L178 166"
         fill="none"
         stroke={p.price}
-        strokeWidth="2"
+        strokeWidth="2.2"
       />
-      <Label x="40" y="42" text="Zigzag" fill={p.price} size={10} />
-      <Label x="85" y="135" text="A" fill={p.accent} size={10} />
-      <Label x="118" y="85" text="B" fill={p.accent} size={10} />
-      <Label x="175" y="172" text="C" fill={p.accent} size={10} />
-      {/* Flat */}
+      <Label x="36" y="32" text={tr('锯齿型', 'Zigzag')} fill={p.price} />
+      <Label x="80" y="138" text="A" fill={p.accent} />
+      <Label x="116" y="80" text="B" fill={p.accent} />
+      <Label x="174" y="182" text="C" fill={p.accent} />
+
       <path
-        d="M220 70 L260 130 L310 75 L360 140"
+        d="M222 64 L264 134 L314 68 L364 140"
         fill="none"
         stroke={p.accent2}
-        strokeWidth="2"
+        strokeWidth="2.2"
       />
-      <Label x="220" y="62" text="Flat" fill={p.accent2} size={10} />
-      <Label x="252" y="145" text="A" fill={p.accent2} size={10} />
-      <Label x="305" y="70" text="B" fill={p.accent2} size={10} />
-      <Label x="355" y="155" text="C" fill={p.accent2} size={10} />
-      <Label
-        x="28"
-        y="24"
-        text="Same three letters — different geometry"
-        fill={p.muted}
-      />
+      <Label x="222" y="52" text={tr('平台型', 'Flat')} fill={p.accent2} />
+      <Label x="258" y="150" text="A" fill={p.accent2} />
+      <Label x="310" y="58" text="B" fill={p.accent2} />
+      <Label x="358" y="156" text="C" fill={p.accent2} />
     </Frame>
   )
 }
 
 function ElliottFib() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const levels: { y: number; r: string; hot?: boolean }[] = [
-    { y: 36, r: '1.618 ext' },
-    { y: 70, r: '1.0' },
-    { y: 100, r: '0.618', hot: true },
-    { y: 125, r: '0.5', hot: true },
+    { y: 30, r: '1.618' },
+    { y: 66, r: '1.0' },
+    { y: 98, r: '0.618', hot: true },
+    { y: 124, r: '0.5', hot: true },
     { y: 148, r: '0.382' },
-    { y: 175, r: '0' },
+    { y: 176, r: '0' },
   ]
   return (
-    <Frame title="Elliott · Fibonacci anchors">
-      <path
-        d="M50 175 L110 70 L150 125 L240 40 L280 100 L360 55"
-        fill="none"
-        stroke={p.price}
-        strokeWidth="2.2"
-      />
+    <Frame
+      title={tr('波浪 · 斐波那契区间', 'Elliott · Fibonacci zones')}
+      legend={[
+        { label: tr('2/4 浪回撤带', '2/4 retrace'), color: p.accent },
+        {
+          label: tr('5/C 延伸带', '5/C project'),
+          color: p.muted,
+          dashed: true,
+        },
+      ]}
+    >
       {levels.map((lv) => (
         <g key={lv.r}>
           <line
-            x1="28"
-            x2="355"
+            x1="24"
+            x2="342"
             y1={lv.y}
             y2={lv.y}
             stroke={lv.hot ? p.accent : p.grid}
@@ -507,17 +740,22 @@ function ElliottFib() {
             strokeDasharray={lv.hot ? undefined : '3 3'}
           />
           <Label
-            x="372"
+            x="380"
             y={lv.y + 4}
             text={lv.r}
             fill={lv.hot ? p.accent : p.muted}
             anchor="end"
-            size={10}
+            size={11}
           />
         </g>
       ))}
-      <Dot cx={150} cy={125} fill={p.up} />
-      <Label x="28" y="24" text="2/4 retrace · 5/C project" fill={p.muted} />
+      <path
+        d="M44 176 L108 66 L150 124 L240 34 L282 98 L338 52"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      <Dot cx={150} cy={124} fill={p.up} />
     </Frame>
   )
 }
@@ -526,27 +764,32 @@ function ElliottFib() {
 
 function WyckoffCycle() {
   const p = useDiagramPalette()
-  // Full schematic cycle: prior markdown → accumulation → markup →
-  // distribution → markdown. Phase bands sit under the path; labels name the
-  // composite-operator events without crowding every textbook letter.
+  const tr = useTr()
   return (
-    <Frame title="Wyckoff · full cycle" height={280}>
-      {/* Accumulation band */}
+    <Frame
+      title={tr('威科夫 · 完整四相周期', 'Wyckoff · full cycle')}
+      legend={[
+        { label: tr('1 吸筹', '1 Accum.'), color: p.accent },
+        { label: tr('2 拉升', '2 Markup'), color: p.up },
+        { label: tr('3 派发', '3 Distrib.'), color: p.down },
+        { label: tr('4 下跌', '4 Markdown'), color: p.accent2 },
+      ]}
+      height={292}
+    >
       <rect
         x="52"
-        y="175"
+        y="168"
         width="88"
-        height="55"
+        height="54"
         fill={p.accent}
         opacity="0.1"
       />
-      {/* Distribution band */}
-      <rect x="248" y="48" width="88" height="50" fill={p.down} opacity="0.1" />
+      <rect x="248" y="42" width="88" height="50" fill={p.down} opacity="0.1" />
       <line
         x1="52"
         x2="140"
-        y1="175"
-        y2="175"
+        y1="168"
+        y2="168"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="3 3"
@@ -554,8 +797,8 @@ function WyckoffCycle() {
       <line
         x1="52"
         x2="140"
-        y1="230"
-        y2="230"
+        y1="222"
+        y2="222"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="3 3"
@@ -563,8 +806,8 @@ function WyckoffCycle() {
       <line
         x1="248"
         x2="336"
-        y1="48"
-        y2="48"
+        y1="42"
+        y2="42"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="3 3"
@@ -572,63 +815,72 @@ function WyckoffCycle() {
       <line
         x1="248"
         x2="336"
-        y1="98"
-        y2="98"
+        y1="92"
+        y2="92"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="3 3"
       />
-      {/* Price path through the four phases */}
       <path
-        d="M20 90
-           L40 140
-           L55 200
-           L70 185
-           L85 215
-           L100 190
-           L115 240
-           L130 195
-           L145 160
-           L175 120
-           L200 85
-           L225 60
-           L250 70
-           L265 45
-           L280 75
-           L295 55
-           L310 85
-           L325 95
-           L350 150
-           L370 200
-           L388 235"
+        d="M22 86
+           L40 134
+           L55 194
+           L70 178
+           L85 208
+           L100 184
+           L115 234
+           L130 188
+           L145 152
+           L175 112
+           L200 78
+           L225 54
+           L250 64
+           L265 36
+           L280 68
+           L295 48
+           L310 78
+           L325 90
+           L350 144
+           L370 194
+           L384 226"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
-        strokeLinejoin="round"
+        strokeWidth="2.3"
       />
-      {/* Key event dots */}
-      <Dot cx={55} cy={200} fill={p.muted} />
-      <Dot cx={115} cy={240} fill={p.up} />
-      <Dot cx={145} cy={160} fill={p.accent} />
-      <Dot cx={265} cy={45} fill={p.down} />
-      <Dot cx={325} cy={95} fill={p.accent2} />
-      {/* Phase captions along the bottom */}
-      <Label x="22" y="24" text="1 Accum." fill={p.accent} size={10} />
-      <Label x="100" y="24" text="2 Markup" fill={p.up} size={10} />
-      <Label x="185" y="24" text="3 Distrib." fill={p.down} size={10} />
-      <Label x="270" y="24" text="4 Markdown" fill={p.accent2} size={10} />
-      {/* Event labels near path */}
-      <Label x="48" y="192" text="SC" fill={p.muted} size={9} />
-      <Label x="108" y="255" text="Spring" fill={p.up} size={9} />
-      <Label x="148" y="155" text="SOS" fill={p.accent} size={9} />
-      <Label x="268" y="40" text="UT" fill={p.down} size={9} />
-      <Label x="328" y="92" text="SOW" fill={p.accent2} size={9} />
+      <Dot cx={55} cy={194} fill={p.muted} />
+      <Dot cx={115} cy={234} fill={p.up} />
+      <Dot cx={145} cy={152} fill={p.accent} />
+      <Dot cx={265} cy={36} fill={p.down} />
+      <Dot cx={325} cy={90} fill={p.accent2} />
+
+      <Label x="44" y="186" text="SC" fill={p.muted} size={10.5} anchor="end" />
       <Label
-        x="28"
-        y="268"
-        text="Cause (range) → Effect (trend) → next cause — one loop"
+        x="115"
+        y="252"
+        text={tr('弹簧 Spring', 'Spring')}
+        fill={p.up}
+        size={10.5}
+        anchor="middle"
+      />
+      <Label x="152" y="148" text="SOS" fill={p.accent} size={10.5} />
+      <Label
+        x="265"
+        y="26"
+        text={tr('上冲 UT', 'UT')}
+        fill={p.down}
+        size={10.5}
+        anchor="middle"
+      />
+      <Label x="334" y="88" text="SOW" fill={p.accent2} size={10.5} />
+      <Label
+        x="24"
+        y="280"
+        text={tr(
+          '区间建立「因」→ 趋势兑现「果」→ 进入下一轮循环',
+          'Cause (range) → Effect (trend) → next cause',
+        )}
         fill={p.muted}
-        size={10}
+        size={11}
       />
     </Frame>
   )
@@ -636,54 +888,75 @@ function WyckoffCycle() {
 
 function WyckoffAccum() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Wyckoff · accumulation" tall>
+    <Frame
+      title={tr('威科夫 · 吸筹区间', 'Wyckoff · accumulation')}
+      legend={[
+        { label: 'SC', color: p.muted },
+        { label: tr('弹簧', 'Spring'), color: p.up },
+        { label: tr('放量离开 SOS', 'SOS / markup'), color: p.accent },
+      ]}
+      tall
+    >
       <rect
-        x="90"
-        y="80"
+        x="88"
+        y="76"
         width="220"
         height="90"
         fill={p.accent}
         opacity="0.08"
       />
       <line
-        x1="90"
-        x2="310"
-        y1="80"
-        y2="80"
+        x1="88"
+        x2="308"
+        y1="76"
+        y2="76"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="4 3"
       />
       <line
-        x1="90"
-        x2="310"
-        y1="170"
-        y2="170"
+        x1="88"
+        x2="308"
+        y1="166"
+        y2="166"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="4 3"
       />
       <path
-        d="M28 50 L70 100 L95 145 L125 115 L155 150 L185 120 L215 185 L250 115 L280 125 L320 70 L360 45 L380 38"
+        d="M24 44 L68 96 L94 142 L124 110 L154 146 L184 116 L214 184 L248 112 L278 122 L318 66 L356 40 L378 32"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={95} cy={145} fill={p.muted} />
-      <Dot cx={215} cy={185} fill={p.up} />
-      <Dot cx={320} cy={70} fill={p.accent} />
-      <Label x="28" y="24" text="SC" fill={p.muted} />
-      <Label x="80" y="24" text="Spring" fill={p.up} />
-      <Label x="150" y="24" text="SOS / markup" fill={p.accent} />
-      <Label x="100" y="98" text="cause (range)" fill={p.muted} size={10} />
-      <Label x="318" y="68" text="effect" fill={p.accent} size={10} />
+      <Dot cx={94} cy={142} fill={p.muted} />
+      <Dot cx={214} cy={184} fill={p.up} />
+      <Dot cx={318} cy={66} fill={p.accent} />
       <Label
-        x="28"
-        y="220"
-        text="Hypothesis until break + retest confirm"
+        x="98"
+        y="96"
+        text={tr('吸筹之因（区间）', 'cause (range)')}
         fill={p.muted}
-        size={10}
+        size={11}
+      />
+      <Label
+        x="322"
+        y="84"
+        text={tr('拉升之果', 'effect')}
+        fill={p.accent}
+        size={11}
+      />
+      <Label
+        x="24"
+        y="224"
+        text={tr(
+          '突破回踩确认前，区间只是「假设」',
+          'Hypothesis until break + retest confirm',
+        )}
+        fill={p.muted}
+        size={11}
       />
     </Frame>
   )
@@ -691,87 +964,122 @@ function WyckoffAccum() {
 
 function WyckoffDistrib() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Wyckoff · distribution">
+    <Frame
+      title={tr('威科夫 · 派发区间', 'Wyckoff · distribution')}
+      legend={[
+        { label: tr('上冲回落 UT', 'UT'), color: p.down },
+        { label: tr('跌破派发', 'Markdown'), color: p.accent },
+      ]}
+    >
       <rect
-        x="100"
-        y="45"
-        width="200"
-        height="75"
+        x="98"
+        y="46"
+        width="202"
+        height="76"
         fill={p.down}
         opacity="0.08"
       />
       <line
-        x1="100"
+        x1="98"
         x2="300"
-        y1="45"
-        y2="45"
+        y1="46"
+        y2="46"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="4 3"
       />
       <line
-        x1="100"
+        x1="98"
         x2="300"
-        y1="120"
-        y2="120"
+        y1="122"
+        y2="122"
         stroke={p.muted}
         strokeWidth="1"
         strokeDasharray="4 3"
       />
       <path
-        d="M28 150 L70 100 L105 70 L140 90 L175 55 L210 85 L245 35 L280 90 L310 110 L350 160 L372 175"
+        d="M24 156 L68 102 L104 72 L138 92 L174 56 L208 86 L244 30 L278 90 L308 112 L348 162 L374 178"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={245} cy={35} fill={p.down} />
-      <Dot cx={310} cy={110} fill={p.accent} />
-      <Label x="28" y="24" text="PSY / UT" fill={p.down} />
-      <Label x="120" y="24" text="LPSY" fill={p.muted} />
-      <Label x="200" y="24" text="Markdown" fill={p.accent} />
-      <Label x="252" y="32" text="upthrust" fill={p.muted} size={10} />
+      <Dot cx={244} cy={30} fill={p.down} />
+      <Dot cx={308} cy={112} fill={p.accent} />
+      <Label
+        x="252"
+        y="28"
+        text={tr('上冲假突破 UT', 'upthrust')}
+        fill={p.down}
+        size={11}
+      />
+      <Label
+        x="314"
+        y="112"
+        text={tr('跌破区间', 'SOW')}
+        fill={p.accent}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function WyckoffSpring() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Wyckoff · spring detail">
+    <Frame
+      title={tr('威科夫 · 弹簧细节', 'Wyckoff · spring detail')}
+      legend={[
+        { label: tr('下沿支撑', 'Support'), color: p.accent, dashed: true },
+        { label: tr('扫损放量', 'Shakeout'), color: p.down },
+        { label: tr('收回承接', 'Reclaim'), color: p.up },
+      ]}
+    >
       <line
-        x1="28"
-        x2="380"
-        y1="120"
-        y2="120"
+        x1="24"
+        x2="376"
+        y1="104"
+        y2="104"
         stroke={p.accent}
-        strokeWidth="1.2"
+        strokeWidth="1.3"
         strokeDasharray="4 3"
       />
       <path
-        d="M40 90 L80 100 L120 85 L160 105 L200 95 L240 165 L280 100 L320 80 L360 70"
+        d="M36 74 L76 86 L116 70 L156 90 L196 80 L236 136 L276 82 L316 58 L364 42"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      {/* Volume bars under spring */}
-      {[12, 14, 11, 13, 15, 40, 18, 14, 22, 28].map((h, i) => (
+      <Dot cx={236} cy={136} fill={p.up} />
+      <line
+        x1="20"
+        x2="380"
+        y1="146"
+        y2="146"
+        stroke={p.grid}
+        strokeWidth="1.2"
+      />
+      {[12, 14, 10, 12, 14, 34, 20, 14, 22, 26].map((h, i) => (
         <rect
           key={i}
-          x={50 + i * 30}
-          y={190 - h}
+          x={44 + i * 31}
+          y={188 - h}
           width="18"
           height={h}
-          rx="1"
+          rx="1.5"
           fill={i === 5 ? p.down : i === 6 ? p.up : p.muted}
-          opacity="0.65"
+          opacity="0.68"
         />
       ))}
-      <Dot cx={240} cy={165} fill={p.up} />
-      <Label x="28" y="24" text="Support" fill={p.accent} />
-      <Label x="100" y="24" text="Shakeout" fill={p.down} />
-      <Label x="180" y="24" text="Reclaim + demand" fill={p.up} />
-      <Label x="248" y="162" text="spring" fill={p.muted} size={10} />
+      <Label
+        x="246"
+        y="134"
+        text={tr('弹簧扫损收回', 'spring reclaim')}
+        fill={p.up}
+        size={11}
+      />
     </Frame>
   )
 }
@@ -780,21 +1088,30 @@ function WyckoffSpring() {
 
 function StructureTrend() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Structure · HH / HL">
+    <Frame
+      title={tr('市场结构 · HH / HL', 'Structure · HH / HL')}
+      legend={[
+        {
+          label: tr('上升结构（回踩 HL 偏多）', 'Bullish sequence'),
+          color: p.up,
+        },
+      ]}
+    >
       <path
-        d="M36 160 L85 105 L120 130 L175 75 L215 105 L275 50 L315 80 L370 40"
+        d="M32 166 L82 108 L118 134 L174 74 L214 106 L274 48 L314 80 L372 34"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
       {[
-        { x: 85, y: 105, t: 'HH' },
-        { x: 120, y: 130, t: 'HL' },
-        { x: 175, y: 75, t: 'HH' },
-        { x: 215, y: 105, t: 'HL' },
-        { x: 275, y: 50, t: 'HH' },
-        { x: 315, y: 80, t: 'HL' },
+        { x: 82, y: 108, t: 'HH' },
+        { x: 118, y: 134, t: 'HL' },
+        { x: 174, y: 74, t: 'HH' },
+        { x: 214, y: 106, t: 'HL' },
+        { x: 274, y: 48, t: 'HH' },
+        { x: 314, y: 80, t: 'HL' },
       ].map((pt) => (
         <g key={`${pt.t}-${pt.x}`}>
           <Dot cx={pt.x} cy={pt.y} fill={p.up} />
@@ -803,97 +1120,111 @@ function StructureTrend() {
             y={pt.y + (pt.t === 'HL' ? 16 : -8)}
             text={pt.t}
             fill={p.up}
-            size={10}
+            size={11}
           />
         </g>
       ))}
-      <Label
-        x="28"
-        y="24"
-        text="Bullish structure — bias long on HL retests"
-        fill={p.muted}
-      />
     </Frame>
   )
 }
 
 function StructureChoch() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Structure · BoS / ChoCH">
+    <Frame
+      title={tr('市场结构 · BoS / ChoCH', 'Structure · BoS / ChoCH')}
+      legend={[
+        { label: tr('顺势延续 BoS', 'BoS'), color: p.up },
+        { label: tr('破位预警 ChoCH', 'ChoCH'), color: p.down },
+      ]}
+    >
       <path
-        d="M36 140 L80 100 L110 120 L165 70 L200 100 L250 55 L285 115 L340 90 L372 130"
+        d="M32 146 L78 102 L110 124 L164 68 L200 102 L250 50 L286 122 L338 92 L374 140"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={165} cy={70} fill={p.up} />
-      <Dot cx={250} cy={55} fill={p.up} />
-      <Dot cx={285} cy={115} fill={p.down} />
+      <Dot cx={164} cy={68} fill={p.up} />
+      <Dot cx={250} cy={50} fill={p.up} />
+      <Dot cx={286} cy={122} fill={p.down} />
       <line
         x1="200"
-        x2="300"
-        y1="100"
-        y2="100"
+        x2="310"
+        y1="102"
+        y2="102"
         stroke={p.down}
-        strokeWidth="1.2"
-        strokeDasharray="3 3"
+        strokeWidth="1.3"
+        strokeDasharray="4 3"
       />
-      <Label x="28" y="24" text="BoS" fill={p.up} />
-      <Label x="80" y="24" text="ChoCH" fill={p.down} />
-      <Label x="170" y="24" text="wait new sequence" fill={p.muted} />
-      <Label x="255" y="48" text="last HH" fill={p.muted} size={10} />
-      <Label x="292" y="128" text="breaks HL" fill={p.down} size={10} />
+      <Label
+        x="256"
+        y="42"
+        text={tr('最后 HH', 'last HH')}
+        fill={p.muted}
+        size={11}
+      />
+      <Label
+        x="294"
+        y="138"
+        text={tr('实体破 HL (ChoCH)', 'breaks HL')}
+        fill={p.down}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function StructureValue() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Structure · premium / discount">
+    <Frame
+      title={tr('市场结构 · 溢价 / 折价区', 'Structure · premium / discount')}
+      legend={[
+        { label: tr('溢价区', 'Premium'), color: p.down },
+        { label: tr('均衡 EQ', 'EQ'), color: p.muted, dashed: true },
+        { label: tr('折价区', 'Discount'), color: p.up },
+      ]}
+    >
       <path
-        d="M50 160 L120 50 L200 140 L280 60 L360 130"
+        d="M44 166 L116 42 L198 144 L280 54 L362 132"
         fill="none"
         stroke={p.price}
         strokeWidth="2"
-        opacity="0.35"
-      />
-      {/* Equilibrium */}
-      <line
-        x1="120"
-        x2="280"
-        y1="105"
-        y2="105"
-        stroke={p.muted}
-        strokeWidth="1.5"
-        strokeDasharray="4 3"
+        opacity="0.3"
       />
       <rect
-        x="120"
-        y="50"
-        width="160"
-        height="55"
+        x="116"
+        y="42"
+        width="164"
+        height="62"
         fill={p.down}
         opacity="0.1"
       />
-      <rect x="120" y="105" width="160" height="55" fill={p.up} opacity="0.1" />
+      <rect x="116" y="104" width="164" height="62" fill={p.up} opacity="0.1" />
+      <line
+        x1="116"
+        x2="280"
+        y1="104"
+        y2="104"
+        stroke={p.muted}
+        strokeWidth="1.4"
+        strokeDasharray="4 3"
+      />
       <path
-        d="M120 50 L200 140 L280 60"
+        d="M116 42 L198 144 L280 54"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={200} cy={140} fill={p.up} />
-      <Label x="28" y="24" text="Premium" fill={p.down} />
-      <Label x="110" y="24" text="EQ" fill={p.muted} />
-      <Label x="160" y="24" text="Discount" fill={p.up} />
+      <Dot cx={198} cy={144} fill={p.up} />
       <Label
-        x="208"
-        y="155"
-        text="buy zone (uptrend)"
-        fill={p.muted}
-        size={10}
+        x="206"
+        y="158"
+        text={tr('顺势折价买区', 'discount buy zone')}
+        fill={p.up}
+        size={11}
       />
     </Frame>
   )
@@ -912,7 +1243,7 @@ type Candle = {
 
 function drawCandle(c: Candle, up: string, down: string) {
   const top = Math.min(c.o, c.c)
-  const body = Math.max(Math.abs(c.c - c.o), 2)
+  const body = Math.max(Math.abs(c.c - c.o), 2.5)
   const color = c.up ? up : down
   return (
     <g key={c.x}>
@@ -922,16 +1253,16 @@ function drawCandle(c: Candle, up: string, down: string) {
         y1={c.h}
         y2={c.l}
         stroke={color}
-        strokeWidth="1.5"
+        strokeWidth="1.6"
       />
       <rect
         x={c.x}
         y={top}
         width="18"
         height={body}
-        rx="1"
+        rx="1.5"
         fill={color}
-        opacity="0.88"
+        opacity="0.9"
       />
     </g>
   )
@@ -939,100 +1270,144 @@ function drawCandle(c: Candle, up: string, down: string) {
 
 function CandleReversal() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const candles: Candle[] = [
-    { x: 40, o: 90, c: 70, h: 62, l: 98, up: true },
-    { x: 75, o: 75, c: 95, h: 65, l: 105, up: false },
-    // Hammer at support
-    { x: 120, o: 130, c: 118, h: 110, l: 165, up: true },
-    // Bullish engulfing
-    { x: 175, o: 125, c: 140, h: 118, l: 148, up: false },
-    { x: 210, o: 142, c: 95, h: 88, l: 150, up: true },
-    // Shooting star
-    { x: 280, o: 70, c: 85, h: 40, l: 95, up: false },
-    { x: 320, o: 88, c: 110, h: 80, l: 118, up: false },
+    { x: 36, o: 88, c: 68, h: 60, l: 96, up: true },
+    { x: 72, o: 72, c: 94, h: 64, l: 104, up: false },
+    { x: 118, o: 128, c: 114, h: 106, l: 162, up: true },
+    { x: 174, o: 122, c: 138, h: 116, l: 146, up: false },
+    { x: 210, o: 140, c: 90, h: 82, l: 148, up: true },
+    { x: 282, o: 68, c: 84, h: 34, l: 94, up: false },
+    { x: 322, o: 86, c: 112, h: 78, l: 120, up: false },
   ]
   return (
-    <Frame title="Candles · reversal family">
+    <Frame
+      title={tr('K 线 · 反转形态家族', 'Candles · reversal family')}
+      legend={[
+        { label: tr('锤子线', 'Hammer'), color: p.up },
+        { label: tr('吞没', 'Engulfing'), color: p.accent },
+        { label: tr('射击之星', 'Shooting star'), color: p.down },
+      ]}
+    >
       <line
-        x1="28"
-        x2="250"
+        x1="24"
+        x2="246"
         y1="150"
         y2="150"
         stroke={p.accent}
-        strokeWidth="1"
+        strokeWidth="1.2"
         strokeDasharray="4 3"
-        opacity="0.6"
+        opacity="0.7"
       />
       {candles.map((c) => drawCandle(c, p.up, p.down))}
-      <Label x="28" y="24" text="Hammer" fill={p.up} />
-      <Label x="100" y="24" text="Engulfing" fill={p.accent} />
-      <Label x="200" y="24" text="Shooting star" fill={p.down} />
-      <Label x="118" y="178" text="at support" fill={p.muted} size={10} />
+      <Label
+        x="116"
+        y="180"
+        text={tr('落在支撑位才有效', 'valid at support')}
+        fill={p.muted}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function CandleContinuation() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const candles: Candle[] = [
-    { x: 50, o: 140, c: 110, h: 100, l: 148, up: true },
-    { x: 95, o: 115, c: 90, h: 82, l: 122, up: true },
-    // Rising three — small counter bars
-    { x: 140, o: 95, c: 105, h: 88, l: 112, up: false },
-    { x: 175, o: 108, c: 118, h: 100, l: 125, up: false },
-    { x: 210, o: 120, c: 128, h: 112, l: 135, up: false },
-    { x: 255, o: 125, c: 75, h: 68, l: 132, up: true },
-    { x: 310, o: 80, c: 55, h: 48, l: 88, up: true },
+    { x: 46, o: 142, c: 108, h: 98, l: 150, up: true },
+    { x: 92, o: 112, c: 84, h: 76, l: 120, up: true },
+    { x: 138, o: 90, c: 102, h: 82, l: 110, up: false },
+    { x: 174, o: 104, c: 116, h: 96, l: 124, up: false },
+    { x: 210, o: 118, c: 126, h: 110, l: 134, up: false },
+    { x: 256, o: 124, c: 70, h: 62, l: 132, up: true },
+    { x: 312, o: 74, c: 44, h: 36, l: 82, up: true },
   ]
   return (
-    <Frame title="Candles · continuation (rising three)">
+    <Frame
+      title={tr(
+        'K 线 · 延续形态（上升三法）',
+        'Candles · continuation (rising three)',
+      )}
+      legend={[
+        { label: tr('推进 / 再启', 'Impulse / resume'), color: p.up },
+        { label: tr('短暂喘息', 'Quiet pause'), color: p.down },
+      ]}
+    >
       {candles.map((c) => drawCandle(c, p.up, p.down))}
-      <Label x="28" y="24" text="Impulse" fill={p.up} />
-      <Label x="120" y="24" text="Quiet pause" fill={p.muted} />
-      <Label x="220" y="24" text="Resume" fill={p.up} />
-      <Label x="150" y="155" text="not a reversal" fill={p.muted} size={10} />
+      <Label
+        x="184"
+        y="160"
+        text={tr('中继整理，不是反转', 'pause — not a reversal')}
+        fill={p.muted}
+        anchor="middle"
+        size={11}
+      />
     </Frame>
   )
 }
 
 function CandleLocation() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const left: Candle[] = [
-    { x: 50, o: 100, c: 85, h: 78, l: 108, up: true },
-    { x: 90, o: 90, c: 110, h: 82, l: 118, up: false },
-    { x: 130, o: 115, c: 70, h: 62, l: 122, up: true },
+    { x: 48, o: 98, c: 82, h: 74, l: 106, up: true },
+    { x: 88, o: 88, c: 112, h: 80, l: 120, up: false },
+    { x: 128, o: 116, c: 68, h: 60, l: 124, up: true },
   ]
   const right: Candle[] = [
-    { x: 240, o: 90, c: 75, h: 68, l: 98, up: true },
-    { x: 280, o: 80, c: 100, h: 72, l: 108, up: false },
-    { x: 320, o: 105, c: 60, h: 52, l: 112, up: true },
+    { x: 238, o: 88, c: 72, h: 64, l: 96, up: true },
+    { x: 278, o: 78, c: 102, h: 70, l: 110, up: false },
+    { x: 318, o: 106, c: 58, h: 50, l: 114, up: true },
   ]
   return (
-    <Frame title="Candles · same pattern, different place">
+    <Frame
+      title={tr(
+        'K 线 · 位置决定价值',
+        'Candles · same pattern, different place',
+      )}
+      legend={[
+        { label: tr('支撑位 → 有效', 'At support → valid'), color: p.up },
+        { label: tr('半空 → 忽略', 'Empty air → ignore'), color: p.down },
+      ]}
+    >
       <line
-        x1="40"
-        x2="180"
+        x1="36"
+        x2="176"
         y1="130"
         y2="130"
         stroke={p.up}
-        strokeWidth="1.2"
+        strokeWidth="1.3"
         strokeDasharray="4 3"
       />
       <line
-        x1="230"
-        x2="370"
-        y1="55"
-        y2="55"
+        x1="226"
+        x2="366"
+        y1="160"
+        y2="160"
         stroke={p.down}
-        strokeWidth="1.2"
-        strokeDasharray="4 3"
+        strokeWidth="1"
+        strokeDasharray="2 4"
+        opacity="0.45"
       />
       {left.map((c) => drawCandle(c, p.up, p.down))}
       {right.map((c) => drawCandle(c, p.up, p.down))}
-      <Label x="28" y="24" text="At support → valid" fill={p.up} />
-      <Label x="200" y="24" text="In empty air → ignore" fill={p.down} />
-      <Label x="55" y="155" text="level" fill={p.muted} size={10} />
-      <Label x="250" y="48" text="no level" fill={p.muted} size={10} />
+      <Label
+        x="106"
+        y="152"
+        text={tr('关键支撑位', 'key support')}
+        fill={p.up}
+        anchor="middle"
+        size={11}
+      />
+      <Label
+        x="296"
+        y="152"
+        text={tr('无结构半空', 'no level nearby')}
+        fill={p.down}
+        anchor="middle"
+        size={11}
+      />
     </Frame>
   )
 }
@@ -1041,46 +1416,56 @@ function CandleLocation() {
 
 function OrderflowLiquidity() {
   const p = useDiagramPalette()
+  const tr = useTr()
   return (
-    <Frame title="Liquidity · stop pool & sweep">
-      {/* Resting stop pool below equal lows */}
+    <Frame
+      title={tr('流动性 · 止损池与扫荡收回', 'Liquidity · stop pool & sweep')}
+      legend={[
+        { label: tr('等低点', 'Equal lows'), color: p.accent, dashed: true },
+        { label: tr('扫损', 'Sweep'), color: p.down },
+        { label: tr('收回启动', 'Reclaim'), color: p.up },
+      ]}
+    >
       <rect
-        x="48"
-        y="134"
-        width="212"
-        height="30"
+        x="44"
+        y="130"
+        width="220"
+        height="34"
         fill={p.down}
         opacity="0.1"
       />
       <line
-        x1="40"
-        x2="310"
-        y1="134"
-        y2="134"
+        x1="36"
+        x2="316"
+        y1="130"
+        y2="130"
         stroke={p.accent}
         strokeWidth="1.4"
         strokeDasharray="4 3"
       />
-      {/* Price forming equal lows, sweeping stops, reclaiming */}
       <path
-        d="M36 74 L84 134 L126 92 L168 134 L204 102 L234 158 L266 112 L318 82 L368 54"
+        d="M32 66 L82 130 L124 86 L166 130 L204 96 L234 158 L268 106 L320 74 L372 42"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={84} cy={134} fill={p.accent} />
-      <Dot cx={168} cy={134} fill={p.accent} />
+      <Dot cx={82} cy={130} fill={p.accent} />
+      <Dot cx={166} cy={130} fill={p.accent} />
       <Dot cx={234} cy={158} fill={p.down} />
-      <Dot cx={266} cy={112} fill={p.up} />
-      <Label x="28" y="24" text="Equal lows" fill={p.accent} />
-      <Label x="112" y="24" text="Sweep stops" fill={p.down} />
-      <Label x="212" y="24" text="Reclaim → move" fill={p.up} />
+      <Dot cx={268} cy={106} fill={p.up} />
       <Label
-        x="60"
-        y="153"
-        text="resting stops / liquidity"
+        x="52"
+        y="151"
+        text={tr('止损单 / 强平密集池', 'resting stops / liquidity')}
         fill={p.muted}
-        size={10}
+        size={11}
+      />
+      <Label
+        x="278"
+        y="108"
+        text={tr('收回', 'reclaim')}
+        fill={p.up}
+        size={11}
       />
     </Frame>
   )
@@ -1088,113 +1473,156 @@ function OrderflowLiquidity() {
 
 function OrderflowAbsorption() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const bars = [
-    { x: 56, h: 16, up: true },
-    { x: 88, h: 20, up: true },
-    { x: 120, h: 28, up: true },
-    { x: 152, h: 42, up: true },
-    { x: 184, h: 46, up: true },
-    { x: 216, h: 40, up: true },
-    { x: 256, h: 32, up: false },
-    { x: 296, h: 36, up: false },
-    { x: 336, h: 26, up: false },
+    { x: 48, h: 14, up: true },
+    { x: 82, h: 18, up: true },
+    { x: 116, h: 24, up: true },
+    { x: 150, h: 38, up: true },
+    { x: 184, h: 42, up: true },
+    { x: 218, h: 36, up: true },
+    { x: 258, h: 28, up: false },
+    { x: 298, h: 34, up: false },
+    { x: 338, h: 24, up: false },
   ]
   return (
-    <Frame title="Order flow · passive absorption">
-      {/* Passive limit ask wall */}
+    <Frame
+      title={tr('订单流 · 被动限价吸收', 'Order flow · passive absorption')}
+      legend={[
+        { label: tr('限价卖墙', 'Limit ask wall'), color: p.down },
+        { label: tr('主动买冲击', 'Taker buys'), color: p.up },
+      ]}
+    >
+      {/* Upper price + passive ask wall (y: 22..118) */}
       <rect
         x="126"
-        y="46"
-        width="124"
-        height="16"
-        rx="2"
+        y="28"
+        width="126"
+        height="18"
+        rx="3"
         fill={p.down}
         opacity="0.16"
       />
       <line
         x1="126"
-        x2="250"
-        y1="62"
-        y2="62"
+        x2="252"
+        y1="46"
+        y2="46"
         stroke={p.down}
         strokeWidth="1.5"
       />
-      {/* Price pushing into wall, stalling with tight wicks, then breaking down */}
       <path
-        d="M36 112 L88 94 L148 64 L166 76 L192 60 L214 74 L232 63 L268 96 L318 118 L368 134"
+        d="M32 98 L84 80 L146 48 L166 62 L192 44 L214 60 L232 48 L270 84 L318 102 L368 114"
         fill="none"
         stroke={p.price}
-        strokeWidth="2.2"
+        strokeWidth="2.3"
       />
-      <Dot cx={192} cy={60} fill={p.down} />
-      {/* Lower taker buy/sell delta bars */}
+      <Dot cx={192} cy={44} fill={p.down} />
+      <Label
+        x="189"
+        y="40"
+        text={tr('被动卖墙吸收', 'passive ask wall')}
+        fill={p.down}
+        anchor="middle"
+        size={10.5}
+      />
+
+      {/* Clean pane separator between price and taker delta */}
+      <line
+        x1="20"
+        x2="380"
+        y1="124"
+        y2="124"
+        stroke={p.grid}
+        strokeWidth="1.4"
+      />
+
+      {/* Lower taker delta bars strictly within y: 138..184 */}
       {bars.map((b) => (
         <rect
           key={b.x}
           x={b.x}
           y={184 - b.h}
-          width="14"
+          width="16"
           height={b.h}
           rx="1.5"
           fill={b.up ? p.up : p.down}
-          opacity="0.7"
+          opacity="0.72"
         />
       ))}
-      <Label x="28" y="24" text="Limit ask wall" fill={p.down} />
-      <Label x="128" y="24" text="Heavy taker buys absorbed" fill={p.up} />
-      <Label x="150" y="57" text="passive limit wall" fill={p.down} size={10} />
+      <Label
+        x="24"
+        y="140"
+        text={tr('主动买猛攻但推不动', 'heavy taker buys stalled')}
+        fill={p.muted}
+        size={11}
+      />
     </Frame>
   )
 }
 
 function OrderflowImbalance() {
   const p = useDiagramPalette()
+  const tr = useTr()
   const candles: Candle[] = [
-    { x: 46, o: 146, c: 132, h: 124, l: 154, up: true },
-    // Fast displacement candle
-    { x: 88, o: 132, c: 72, h: 66, l: 136, up: true },
-    { x: 130, o: 72, c: 56, h: 48, l: 84, up: true },
-    // Retrace into imbalance gap
-    { x: 184, o: 58, c: 78, h: 52, l: 88, up: false },
-    { x: 224, o: 78, c: 102, h: 74, l: 112, up: false },
-    // Reaction & continuation
-    { x: 268, o: 104, c: 74, h: 68, l: 110, up: true },
-    { x: 312, o: 74, c: 50, h: 44, l: 80, up: true },
+    { x: 44, o: 150, c: 136, h: 128, l: 158, up: true },
+    { x: 86, o: 136, c: 70, h: 64, l: 140, up: true },
+    { x: 128, o: 70, c: 52, h: 44, l: 82, up: true },
+    { x: 184, o: 54, c: 78, h: 48, l: 88, up: false },
+    { x: 224, o: 78, c: 106, h: 72, l: 116, up: false },
+    { x: 270, o: 108, c: 74, h: 66, l: 114, up: true },
+    { x: 314, o: 74, c: 46, h: 38, l: 80, up: true },
   ]
   return (
-    <Frame title="Order flow · imbalance (FVG) retest">
-      {/* Unfilled imbalance band between candle 1 high (124) and candle 3 low (84) */}
+    <Frame
+      title={tr(
+        '订单流 · 失衡区（FVG）回测',
+        'Order flow · imbalance (FVG) retest',
+      )}
+      legend={[
+        {
+          label: tr('失衡真空带', 'Imbalance / FVG'),
+          color: p.accent,
+          dashed: true,
+        },
+        { label: tr('回测再启', 'Retest & resume'), color: p.up },
+      ]}
+    >
       <rect
-        x="64"
-        y="84"
-        width="290"
-        height="40"
+        x="62"
+        y="82"
+        width="298"
+        height="46"
         fill={p.accent}
         opacity="0.11"
       />
       <line
-        x1="64"
-        x2="354"
-        y1="84"
-        y2="84"
+        x1="62"
+        x2="360"
+        y1="82"
+        y2="82"
         stroke={p.accent}
-        strokeWidth="1"
+        strokeWidth="1.1"
         strokeDasharray="4 3"
       />
       <line
-        x1="64"
-        x2="354"
-        y1="124"
-        y2="124"
+        x1="62"
+        x2="360"
+        y1="128"
+        y2="128"
         stroke={p.accent}
-        strokeWidth="1"
+        strokeWidth="1.1"
         strokeDasharray="4 3"
       />
       {candles.map((c) => drawCandle(c, p.up, p.down))}
-      <Label x="28" y="24" text="Displacement" fill={p.up} />
-      <Label x="128" y="24" text="Imbalance band" fill={p.accent} />
-      <Label x="242" y="24" text="Retest & resume" fill={p.up} />
-      <Label x="296" y="108" text="FVG / LVN" fill={p.accent} size={10} />
+      <Label
+        x="352"
+        y="110"
+        text="FVG / LVN"
+        fill={p.accent}
+        anchor="end"
+        size={11}
+      />
     </Frame>
   )
 }
