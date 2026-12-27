@@ -158,7 +158,7 @@ export const theoriesEn: TheoriesContent = {
         {
           title: 'Confirmation and volume',
           body: [
-            'Classic Dow wanted industrials and transports to confirm. In crypto: related leaders, sector breadth, spot vs perp, and price vs volume (or OBV) should broadly agree. A single contract at a new extreme while volume and peers peel off is failed confirmation — trim and tighten first, do not fade on that alone.',
+            'Classic Dow wanted industrials and transports to confirm. In crypto: related leaders, market breadth (such as the board’s advancer/decliner breadth readout), spot vs perp, and price vs volume (or OBV) should broadly agree. A single contract at a new extreme while volume and peers peel off is failed confirmation — trim and tighten first, do not fade on that alone.',
             'Volume’s rule is equally plain: expansion with the primary trend and contraction against it looks healthy; the opposite is a warning. A warning is not an instant reverse — it demotes “add with the trend” in priority.',
           ],
           points: [
@@ -505,7 +505,7 @@ export const theoriesEn: TheoriesContent = {
           title: 'Change of character: what to do after ChoCH',
           body: [
             'When price breaks a key swing against the prior trend (for example, under the last HL in a bull structure), that is ChoCH — a change-of-character warning. Bias may flip, but a new sequence is often incomplete.',
-            'The usual response in transition: cut size, tighten or exit, wait for a new HH/HL or LH/LL — do not full-size reverse on the first break bar. A liquidity sweep (spike beyond then reclaim) should be tagged as a sweep, not a formal ChoCH.',
+            'The usual response in transition: cut size, tighten or exit, wait for a new HH/HL or LH/LL — do not full-size reverse on the first break bar. The clean dividing line is the candle close: a wick spiking past the swing and snapping back inside is a liquidity sweep (closer to a Wyckoff spring than a reversal); only a body closing beyond the level counts as a formal ChoCH.',
           ],
           diagram: 'structure-choch',
           caption:

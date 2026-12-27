@@ -39,7 +39,7 @@ export const disciplineEn: DisciplineContent = {
             },
             {
               title: 'Wait for agreement',
-              body: 'At least two independent kinds of evidence pointing the same way: a structural break plus volume, or a pullback to the moving average with RSI leaving oversold and the MACD histogram turning. One indicator lighting up is not enough.',
+              body: 'At least two independent kinds of evidence pointing the same way: a structural break plus volume, or a pullback to the moving average with RSI turning up near its midline (40–50) and the MACD histogram turning. One indicator lighting up is not enough.',
             },
           ],
         },
@@ -167,9 +167,14 @@ export const disciplineEn: DisciplineContent = {
               'A risk switch, and the trigger for the squeeze recipe. Never trend confirmation',
             ],
             [
-              'Taker direction',
-              'Who is crossing the spread to get filled',
-              'One of the firmer pieces of directional evidence. Extreme readings cluster at the end of a move',
+              'Taker direction / CVD',
+              'Who is crossing the spread to get filled, and the cumulative net taker delta',
+              'One of the firmer pieces of directional evidence. Watch for price extremes unconfirmed by CVD (absorption/divergence); extreme spikes cluster near the end of a move',
+            ],
+            [
+              'Order book depth walls',
+              'Bid/ask book imbalance and concentrated resting limit liquidity near key levels',
+              'Useful for resistance/support friction and slippage awareness; resting size can be pulled at any time (spoofing), so never treat a wall as a guaranteed turn',
             ],
             [
               'Spread',
@@ -674,7 +679,7 @@ export const disciplineEn: DisciplineContent = {
             ],
             [
               'Session',
-              'Asia tends to grind inside a range, Europe opens a direction, and the US session brings both the widest move of the day and the most fakes. The same recipe does not perform the same across them — break the review down by session, which tells you more than breaking it down by symbol.',
+              'Asia tends to grind inside a range, Europe opens a direction, and the US session brings both the widest move of the day and the most fakes. The same recipe does not perform the same across them — break the review down by session (you can cross-check this directly in the Signal Lab tab), which tells you more than breaking it down by symbol.',
             ],
             [
               'Listings, maintenance, on-chain trouble',
@@ -748,102 +753,102 @@ export const disciplineEn: DisciplineContent = {
           headers: ['Rule', 'How to apply it'],
           rows: [
             [
-              'Two families before a new position',
-              'A price reading and a flow or positioning reading both firing is what puts a symbol on the shortlist. A single 3σ is something to watch.',
+              'HIGH vs standard tier',
+              'Two signal families firing puts a symbol on the shortlist; HIGH marks empirically proven regimes or 3-day daily-coil confluence, while standard stays watch-first with a higher bar. A single 3σ reading is never an entry.',
             ],
             [
-              'A ring is not a market order',
-              'After the ring you still wait for the level and the invalidation. Find the pullback on a lower timeframe rather than chasing the last candle.',
+              'Read the regime before the candle',
+              'A ring is never a market order. In particular, squeeze-cascade regimes point contrarian (watch snapback/bounce) rather than chasing liquidations; every regime still waits for structure and an invalidation level.',
             ],
             [
-              'Compression on its own',
-              'Records that a symbol is coiling; it is not a reason to enter. Judge the move that breaks the coil.',
+              'Macro bursts',
+              'When multiple symbols fire together in the same direction, Vigil tags a macro burst — that is market-wide flow rather than idiosyncratic alpha. Check BTC structure first and count correlated positions as one risk instead of opening four copies of the same bet.',
             ],
             [
-              'Liquidations and extreme funding',
-              'Filters or contrarian clues, never trend confirmation. With funding extreme, cut size or shorten the hold.',
+              'Detail microstructure + 30m cooldown',
+              'Open the detail drawer to check three layers before acting: order book depth walls (avoid buying straight into a wall or trusting a spoof), taker flow / CVD agreement, and medium-term backdrop (3d coil, 100d OI percentile, weekly carry). Each symbol enforces a hard 30m cooldown so alerts do not bait overtrading.',
             ],
             [
-              'Watchlist breadth',
-              'Strength only computes with 8 or more symbols on the board; below that relative strength is distorted, so do not size up on it.',
+              'Standalone coil, breadth & Signal Lab review',
+              'Compression alone only marks a watchlist candidate; strength requires 8+ watched symbols; review continuation rates and MFE/MAE by regime, tier, and session in the in-app Signal Lab.',
             ],
           ],
         },
         {
           kind: 'paragraph',
-          text: 'What each reading is for. The names on the left are the ones in signals.md; on the right is where the reading belongs in a trade. This table is about what a ring should make you do; how the readings themselves are interpreted, the perpetual ones especially, is the perpetual data section above. Most of them are filters or timing — very few can be read as direction.',
+          text: 'What each reading is for. On the left is the signal shown on cards and in Signal Lab; on the right is where the reading belongs in a trade. This table is about what a ring should make you do; how the readings themselves are interpreted, the perpetual ones especially, is the perpetual data section above. Most of them are filters or timing — very few can be read as direction.',
         },
         {
           kind: 'table',
           headers: ['Reading', 'Use it as', 'Do not use it as'],
           rows: [
             [
-              'momentum',
+              '5m Momentum (momentum)',
               'A nudge: this symbol just moved, worth pulling up the chart',
               'An entry — five minutes of deviation says nothing about how long it lasts',
             ],
             [
-              'volatility',
+              'Bar Volatility (volatility)',
               'An input to stop width: wider ranges mean smaller size',
               'Trend confirmation. It reports expansion, not direction',
             ],
             [
-              'compression',
+              'Compression (compression)',
               'A watchlist: coils often precede a run, so mark the levels now',
               'A reason to enter. A coil can hold for a long time',
             ],
             [
-              'breakout / range-break',
-              'Structural evidence, and the trigger for the breakout recipe when volume agrees',
+              '24h / Multi-day Break (breakout / range-break)',
+              'Structural evidence, and the trigger for the breakout recipe when volume or a 3d coil agrees',
               'Something to chase without volume — treat it as a fake first',
             ],
             [
-              'rejection',
-              'Evidence for an invalidation level: the rejected end can anchor the stop',
+              'Wick Rejection (rejection)',
+              'Evidence for an invalidation level: the rejected end can anchor the stop, especially with opposing flow',
               'A reversal on its own. One candle is not a turn',
             ],
             [
-              'strength',
+              'Relative Strength (strength)',
               'Symbol selection: when long either way, take the one still strong net of the board',
               'Anything, with fewer than 8 symbols on the watchlist',
             ],
             [
-              'volume',
+              'Volume Surge (volume)',
               'The confirming layer. Breakouts and reversals both need it to sign off',
               'A direction. Volume alone says only that it changed hands',
             ],
             [
-              'taker',
-              'One of the harder pieces of directional evidence: who is crossing the spread',
+              'Taker Imbalance (taker)',
+              'One of the harder pieces of directional evidence: who is crossing the spread, paired with detail CVD for absorption',
               'A reason to chase into a spike, where extreme readings cluster',
             ],
             [
-              'open-interest',
+              'OI Surge (open-interest)',
               'Telling new money from closing: price up with open interest up is what a trend looks like',
               'A trend start when price is up and open interest is down — that is shorts covering',
             ],
             [
-              'liquidation',
-              'A risk switch: cut leverage and widen expected slippage during a cascade',
+              'Liquidation (liquidation)',
+              'A risk switch and contrarian squeeze clue: cut leverage, expect slippage, wait for the cascade to stop before looking for a reclaim',
               'Trend confirmation, ever. Cascades end fast',
             ],
             [
-              'ratio / divergence',
-              'Crowding: raise the bar for confirmation, or look the other way, when one side is packed',
+              'L/S Ratio & Divergence (ratio / divergence)',
+              'Crowding: raise the bar for confirmation, or look the other way, when one side is packed or top traders split from the crowd',
               'Timing. Crowding can persist for weeks',
             ],
             [
-              'funding / funding-shift',
+              'Funding & Shift (funding / funding-shift)',
               'Cost of carry and crowding: price it into the payoff before holding through settlement',
               'A direction signal',
             ],
             [
-              'basis',
+              'Spot-Perp Basis (basis)',
               'Spot and perpetual disagreeing — at the extremes, one-sided sentiment in the contract',
               'A trade on its own. Basis converges on no schedule',
             ],
             [
-              'spread',
+              'Spread Widening (spread)',
               'The cost light: a wider spread means getting in and out costs more right now',
               'A moment to open anything new',
             ],
@@ -987,7 +992,7 @@ export const disciplineEn: DisciplineContent = {
             {
               id: 'board',
               label: 'Board check',
-              text: 'On Vigil: two signal families, or one reading of noise?',
+              text: 'On Vigil: HIGH or standard tier? Two families without a crowded macro burst? Do detail depth walls and CVD agree?',
             },
             {
               id: 'mind',

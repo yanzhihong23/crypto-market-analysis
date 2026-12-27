@@ -534,7 +534,7 @@ export const indicatorsEn: IndicatorsContent = {
             'Break checklist: structural leave + closing confirmation + relative expansion; missing one downgrades to watch-only.',
             'OBV making highs while price has not yet often flags accumulation — price still has to break; no early champagne.',
             'Never compare absolute volume across venues or contract multipliers; pin one data source per symbol.',
-            'Taker buy/sell is a harder microstructure layer than raw volume; this page stays on the general participation frame.',
+            'On perpetuals, CVD (Cumulative Volume Delta) is a sharper upgrade over OBV: OBV assigns an entire candle’s volume by close direction alone, whereas CVD accumulates aggressive taker buys minus sells to expose absorption and divergence (available directly in Vigil’s detail drawer).',
           ],
           pitfalls: [
             'Calling a quiet break valid because the candle “looks good”.',
