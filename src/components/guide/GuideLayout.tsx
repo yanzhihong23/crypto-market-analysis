@@ -220,7 +220,7 @@ function TableOfContents({
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={{ px: 1, mb: 0.5, display: 'block', fontWeight: 600 }}
+        sx={{ pl: 1.75, pr: 1.25, mb: 0.75, display: 'block', fontWeight: 600 }}
       >
         {label}
       </Typography>
@@ -233,19 +233,40 @@ function TableOfContents({
               onClick={() => scrollToGuideId(item.id)}
               aria-current={active ? 'true' : undefined}
               sx={{
+                position: 'relative',
                 display: 'block',
+                width: '100%',
                 textAlign: 'left',
-                px: 1,
+                pl: 1.75,
+                pr: 1.25,
                 py: 0.75,
-                borderRadius: 1,
+                // Explicit px rather than shorthand `1`, because the theme's
+                // 16px base radius would turn a single-line item into a full
+                // pill and bend any left border into a curved crescent.
+                borderRadius: '8px',
                 color: active ? 'primary.main' : 'text.secondary',
                 bgcolor: active ? 'surface.subtle' : 'transparent',
                 fontWeight: active ? 600 : 400,
                 fontSize: 13,
                 lineHeight: 1.35,
-                borderLeft: '2px solid',
-                borderColor: active ? 'primary.main' : 'transparent',
-                '&:hover': { bgcolor: 'surface.subtle', color: 'text.primary' },
+                transition: 'background-color 140ms ease, color 140ms ease',
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  left: 6,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  width: 2.5,
+                  height: active ? 14 : 0,
+                  borderRadius: '999px',
+                  bgcolor: 'primary.main',
+                  opacity: active ? 1 : 0,
+                  transition: 'height 140ms ease, opacity 140ms ease',
+                },
+                '&:hover': {
+                  bgcolor: 'surface.subtle',
+                  color: active ? 'primary.main' : 'text.primary',
+                },
               }}
             >
               {item.label}
