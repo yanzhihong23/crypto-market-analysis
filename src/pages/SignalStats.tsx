@@ -2,15 +2,27 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  IconButton,
+  InputAdornment,
   Paper,
   Stack,
+  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined'
 import DeleteForeverOutlinedIcon from '@mui/icons-material/DeleteForeverOutlined'
+import FilterAltOffOutlinedIcon from '@mui/icons-material/FilterAltOffOutlined'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
+import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 import {
   useCallback,
@@ -42,20 +54,22 @@ import {
 import { openOkxDetail } from '../store/useOkxDetailStore'
 import {
   buildAnalyticsReport,
+  filterSignalSamples,
   samplesToCsv,
+  sortBreakdownRows,
+  type BreakdownDimension,
   type BreakdownRow,
+  type BreakdownSortKey,
   type OutcomeHorizon,
+  type SignalDirectionFilter,
+  type SignalDrilldown,
+  type SignalMacroFilter,
   type SignalSample,
+  type SignalSourceFilter,
+  type SignalTierFilter,
+  type SignalWindowFilter,
+  type SortOrder,
 } from '../utils/signalAnalytics'
-
-type WindowFilter = 'all' | '24h' | '7d' | '30d'
-type SourceFilter = 'all' | 'live' | 'backtest'
-
-const WINDOW_MS: Record<Exclude<WindowFilter, 'all'>, number> = {
-  '24h': 24 * 60 * 60 * 1000,
-  '7d': 7 * 24 * 60 * 60 * 1000,
-  '30d': 30 * 24 * 60 * 60 * 1000,
-}
 
 function downloadText(filename: string, content: string, mime: string) {
   const blob = new Blob([content], { type: mime })
@@ -85,11 +99,20 @@ export default function SignalStats() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [allSamples, setAllSamples] = useState<SignalSample[]>([])
-  const [windowFilter, setWindowFilter] = useState<WindowFilter>('30d')
+  const [windowFilter, setWindowFilter] = useState<SignalWindowFilter>('30d')
   const [horizon, setHorizon] = useState<OutcomeHorizon>('m15')
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
+  const [sourceFilter, setSourceFilter] = useState<SignalSourceFilter>('all')
+  const [tierFilter, setTierFilter] = useState<SignalTierFilter>('all')
+  const [macroFilter, setMacroFilter] = useState<SignalMacroFilter>('all')
+  const [directionFilter, setDirectionFilter] =
+    useState<SignalDirectionFilter>('all')
+  const [symbolQuery, setSymbolQuery] = useState('')
+  const [drilldown, setDrilldown] = useState<SignalDrilldown | null>(null)
   const [tab, setTab] = useState<BreakdownTab>('regime')
+  const [sortKey, setSortKey] = useState<BreakdownSortKey>('total')
+  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [backfilling, setBackfilling] = useState(false)
+  const [clearDialogOpen, setClearDialogOpen] = useState(false)
   const [notice, setNotice] = useState<{
     severity: 'info' | 'success' | 'error'
     text: string
@@ -107,20 +130,62 @@ export default function SignalStats() {
     })
   }, [reload])
 
-  const filteredSamples = useMemo(() => {
-    const cutoff =
-      windowFilter === 'all' ? 0 : Date.now() - WINDOW_MS[windowFilter]
-    return allSamples.filter((sample) => {
-      if (sample.at < cutoff) return false
-      if (sourceFilter !== 'all' && sample.source !== sourceFilter) return false
-      return true
-    })
-  }, [allSamples, windowFilter, sourceFilter])
-
-  const report = useMemo(
-    () => buildAnalyticsReport(filteredSamples, horizon),
-    [filteredSamples, horizon],
+  const baseSamples = useMemo(
+    () =>
+      filterSignalSamples(allSamples, {
+        window: windowFilter,
+        source: sourceFilter,
+        tier: tierFilter,
+        macro: macroFilter,
+        direction: directionFilter,
+        symbolQuery,
+      }),
+    [
+      allSamples,
+      windowFilter,
+      sourceFilter,
+      tierFilter,
+      macroFilter,
+      directionFilter,
+      symbolQuery,
+    ],
   )
+
+  const activeSamples = useMemo(
+    () =>
+      drilldown ? filterSignalSamples(baseSamples, { drilldown }) : baseSamples,
+    [baseSamples, drilldown],
+  )
+
+  const baseReport = useMemo(
+    () => buildAnalyticsReport(baseSamples, horizon),
+    [baseSamples, horizon],
+  )
+
+  const activeReport = useMemo(
+    () =>
+      drilldown ? buildAnalyticsReport(activeSamples, horizon) : baseReport,
+    [drilldown, activeSamples, horizon, baseReport],
+  )
+
+  const hasActiveFilters =
+    windowFilter !== '30d' ||
+    sourceFilter !== 'all' ||
+    tierFilter !== 'all' ||
+    macroFilter !== 'all' ||
+    directionFilter !== 'all' ||
+    symbolQuery.trim().length > 0 ||
+    drilldown !== null
+
+  const handleResetFilters = useCallback(() => {
+    setWindowFilter('all')
+    setSourceFilter('all')
+    setTierFilter('all')
+    setMacroFilter('all')
+    setDirectionFilter('all')
+    setSymbolQuery('')
+    setDrilldown(null)
+  }, [])
 
   const handleBackfill = useCallback(async () => {
     setBackfilling(true)
@@ -182,25 +247,44 @@ export default function SignalStats() {
   const handleExportCsv = useCallback(() => {
     downloadText(
       `signal-samples-${horizon}.csv`,
-      samplesToCsv(filteredSamples),
+      samplesToCsv(activeSamples),
       'text/csv;charset=utf-8',
     )
-  }, [filteredSamples, horizon])
+  }, [activeSamples, horizon])
 
   const handleExportJson = useCallback(() => {
     downloadText(
       `signal-report-${horizon}.json`,
       JSON.stringify(
-        { generatedAt: Date.now(), horizon, report, samples: filteredSamples },
+        {
+          generatedAt: Date.now(),
+          horizon,
+          report: activeReport,
+          samples: activeSamples,
+        },
         null,
         2,
       ),
       'application/json',
     )
-  }, [filteredSamples, horizon, report])
+  }, [activeSamples, horizon, activeReport])
 
-  const handleClear = useCallback(async () => {
+  const clearTargetCount = useMemo(() => {
+    if (sourceFilter === 'all') return allSamples.length
+    return allSamples.filter((sample) => sample.source === sourceFilter).length
+  }, [allSamples, sourceFilter])
+
+  const clearScopeLabel =
+    sourceFilter === 'live'
+      ? t.signalLab.sourceLive
+      : sourceFilter === 'backtest'
+        ? t.signalLab.sourceBacktest
+        : t.signalLab.sourceAll
+
+  const handleConfirmClear = useCallback(async () => {
+    setClearDialogOpen(false)
     await clearJournal(sourceFilter === 'all' ? undefined : sourceFilter)
+    setDrilldown(null)
     setNotice(null)
   }, [sourceFilter])
 
@@ -218,6 +302,18 @@ export default function SignalStats() {
     [t],
   )
 
+  const kindLabel = useCallback(
+    (key: string) =>
+      t.signalLab.kinds[key as keyof typeof t.signalLab.kinds] ?? key,
+    [t],
+  )
+
+  const backdropLabel = useCallback(
+    (key: string) =>
+      t.signalLab.backdrops[key as keyof typeof t.signalLab.backdrops] ?? key,
+    [t],
+  )
+
   const sessionLabel = useCallback(
     (key: string) => {
       if (key === 'asia') return t.signalLab.sessionAsia
@@ -228,46 +324,122 @@ export default function SignalStats() {
     [t.signalLab],
   )
 
+  const dimensionTitle = useCallback(
+    (dimension: BreakdownDimension) => {
+      switch (dimension) {
+        case 'regime':
+          return t.signalLab.tabRegime
+        case 'kind':
+          return t.signalLab.tabKind
+        case 'backdrop':
+          return t.signalLab.tabBackdrop
+        case 'session':
+          return t.signalLab.tabSession
+        case 'symbol':
+          return t.signalLab.tabSymbol
+      }
+    },
+    [t.signalLab],
+  )
+
+  const formatDrilldownValue = useCallback(
+    (d: SignalDrilldown) => {
+      switch (d.dimension) {
+        case 'regime':
+          return regimeLabel(d.key)
+        case 'kind':
+          return kindLabel(d.key)
+        case 'backdrop':
+          return backdropLabel(d.key)
+        case 'session':
+          return sessionLabel(d.key)
+        case 'symbol':
+          return d.key.split('-')[0]
+      }
+    },
+    [backdropLabel, kindLabel, regimeLabel, sessionLabel],
+  )
+
+  const handleToggleDrilldown = useCallback(
+    (dimension: BreakdownDimension, key: string) => {
+      setDrilldown((prev) =>
+        prev && prev.dimension === dimension && prev.key === key
+          ? null
+          : { dimension, key },
+      )
+    },
+    [],
+  )
+
+  const handleSortChange = useCallback((nextKey: BreakdownSortKey) => {
+    setSortKey((prevKey) => {
+      if (prevKey === nextKey) {
+        setSortOrder((prevOrder) => (prevOrder === 'desc' ? 'asc' : 'desc'))
+        return prevKey
+      }
+      setSortOrder('desc')
+      return nextKey
+    })
+  }, [])
+
+  // Keep sibling rows visible on the active drilldown dimension so the user can
+  // switch or clear selections in place; cross-tabulate on all other tabs.
+  const breakdownSourceReport =
+    drilldown && drilldown.dimension === tab ? baseReport : activeReport
+
   const breakdownRows: Array<{ label: string; row: BreakdownRow }> =
     useMemo(() => {
+      let raw: Array<{ label: string; row: BreakdownRow }>
       if (tab === 'regime') {
-        return report.byRegime.map((row) => ({
+        raw = breakdownSourceReport.byRegime.map((row) => ({
           label: regimeLabel(row.key),
           row,
         }))
-      }
-      if (tab === 'kind') {
-        return report.byKind.map((row) => ({ label: row.key, row }))
-      }
-      if (tab === 'backdrop') {
-        return report.byBackdrop.map((row) => ({
-          label: row.key === 'none' ? t.signalLab.backdropNone : row.key,
+      } else if (tab === 'kind') {
+        raw = breakdownSourceReport.byKind.map((row) => ({
+          label: kindLabel(row.key),
           row,
         }))
-      }
-      if (tab === 'session') {
-        return report.bySession.map((row) => ({
+      } else if (tab === 'backdrop') {
+        raw = breakdownSourceReport.byBackdrop.map((row) => ({
+          label: backdropLabel(row.key),
+          row,
+        }))
+      } else if (tab === 'session') {
+        raw = breakdownSourceReport.bySession.map((row) => ({
           label: sessionLabel(row.key),
           row,
         }))
+      } else {
+        raw = breakdownSourceReport.bySymbol.map((row) => ({
+          label: row.key.split('-')[0],
+          row,
+        }))
       }
-      return report.bySymbol.map((row) => ({
-        label: row.key.split('-')[0],
-        row,
-      }))
-    }, [tab, report, regimeLabel, sessionLabel, t.signalLab.backdropNone])
+      return sortBreakdownRows(raw, sortKey, sortOrder)
+    }, [
+      tab,
+      breakdownSourceReport,
+      regimeLabel,
+      kindLabel,
+      backdropLabel,
+      sessionLabel,
+      sortKey,
+      sortOrder,
+    ])
 
   const regimeChartData = useMemo(
     () =>
-      report.byRegime
+      activeReport.byRegime
         .filter((r) => r.stats.continuationRate !== null)
         .map((r) => ({
+          key: r.key,
           name: regimeLabel(r.key),
           continuation: r.stats.continuationRate ?? 0,
           avgDir: r.stats.avgDirectionalRet ?? 0,
           count: r.stats.directionalCount,
         })),
-    [report.byRegime, regimeLabel],
+    [activeReport.byRegime, regimeLabel],
   )
 
   return (
@@ -321,7 +493,7 @@ export default function SignalStats() {
           <Button
             size="small"
             variant="outlined"
-            disabled={!filteredSamples.length}
+            disabled={!activeSamples.length}
             startIcon={<CloudDownloadOutlinedIcon sx={{ fontSize: 16 }} />}
             onClick={handleExportCsv}
           >
@@ -330,17 +502,17 @@ export default function SignalStats() {
           <Button
             size="small"
             variant="outlined"
-            disabled={!filteredSamples.length}
+            disabled={!activeSamples.length}
             onClick={handleExportJson}
           >
             {t.signalLab.exportJson}
           </Button>
-          {allSamples.length > 0 && (
+          {clearTargetCount > 0 && (
             <Button
               size="small"
               color="inherit"
               startIcon={<DeleteForeverOutlinedIcon sx={{ fontSize: 16 }} />}
-              onClick={() => void handleClear()}
+              onClick={() => setClearDialogOpen(true)}
               sx={{ color: 'text.secondary' }}
             >
               {t.signalLab.clear}
@@ -350,52 +522,158 @@ export default function SignalStats() {
       </Stack>
 
       {/* Filter bar */}
-      <Stack
-        direction="row"
-        sx={{ flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}
-      >
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={windowFilter}
-          onChange={(_, next: WindowFilter | null) => {
-            if (next) setWindowFilter(next)
-          }}
+      <Stack sx={{ gap: 1.25 }}>
+        <Stack
+          direction="row"
+          sx={{ flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}
         >
-          <ToggleButton value="24h">{t.signalLab.window24h}</ToggleButton>
-          <ToggleButton value="7d">{t.signalLab.window7d}</ToggleButton>
-          <ToggleButton value="30d">{t.signalLab.window30d}</ToggleButton>
-          <ToggleButton value="all">{t.signalLab.windowAll}</ToggleButton>
-        </ToggleButtonGroup>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={windowFilter}
+            onChange={(_, next: SignalWindowFilter | null) => {
+              if (next) setWindowFilter(next)
+            }}
+          >
+            <ToggleButton value="24h">{t.signalLab.window24h}</ToggleButton>
+            <ToggleButton value="7d">{t.signalLab.window7d}</ToggleButton>
+            <ToggleButton value="30d">{t.signalLab.window30d}</ToggleButton>
+            <ToggleButton value="all">{t.signalLab.windowAll}</ToggleButton>
+          </ToggleButtonGroup>
 
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={horizon}
-          onChange={(_, next: OutcomeHorizon | null) => {
-            if (next) setHorizon(next)
-          }}
-        >
-          <ToggleButton value="m5">5m</ToggleButton>
-          <ToggleButton value="m15">15m</ToggleButton>
-          <ToggleButton value="h1">1h</ToggleButton>
-          <ToggleButton value="h4">4h</ToggleButton>
-        </ToggleButtonGroup>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={horizon}
+            onChange={(_, next: OutcomeHorizon | null) => {
+              if (next) setHorizon(next)
+            }}
+          >
+            <ToggleButton value="m5">5m</ToggleButton>
+            <ToggleButton value="m15">15m</ToggleButton>
+            <ToggleButton value="h1">1h</ToggleButton>
+            <ToggleButton value="h4">4h</ToggleButton>
+          </ToggleButtonGroup>
 
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={sourceFilter}
-          onChange={(_, next: SourceFilter | null) => {
-            if (next) setSourceFilter(next)
-          }}
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={sourceFilter}
+            onChange={(_, next: SignalSourceFilter | null) => {
+              if (next) setSourceFilter(next)
+            }}
+          >
+            <ToggleButton value="all">{t.signalLab.sourceAll}</ToggleButton>
+            <ToggleButton value="live">{t.signalLab.sourceLive}</ToggleButton>
+            <ToggleButton value="backtest">
+              {t.signalLab.sourceBacktest}
+            </ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+
+        <Stack
+          direction="row"
+          sx={{ flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}
         >
-          <ToggleButton value="all">{t.signalLab.sourceAll}</ToggleButton>
-          <ToggleButton value="live">{t.signalLab.sourceLive}</ToggleButton>
-          <ToggleButton value="backtest">
-            {t.signalLab.sourceBacktest}
-          </ToggleButton>
-        </ToggleButtonGroup>
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={tierFilter}
+            onChange={(_, next: SignalTierFilter | null) => {
+              if (next) setTierFilter(next)
+            }}
+          >
+            <ToggleButton value="all">{t.signalLab.tierAll}</ToggleButton>
+            <ToggleButton value="high">{t.signalLab.tierHigh}</ToggleButton>
+            <ToggleButton value="standard">
+              {t.signalLab.tierStandard}
+            </ToggleButton>
+          </ToggleButtonGroup>
+
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={macroFilter}
+            onChange={(_, next: SignalMacroFilter | null) => {
+              if (next) setMacroFilter(next)
+            }}
+          >
+            <ToggleButton value="all">{t.signalLab.macroAll}</ToggleButton>
+            <ToggleButton value="exclude">
+              {t.signalLab.macroExclude}
+            </ToggleButton>
+            <ToggleButton value="only">{t.signalLab.macroOnly}</ToggleButton>
+          </ToggleButtonGroup>
+
+          <ToggleButtonGroup
+            size="small"
+            exclusive
+            value={directionFilter}
+            onChange={(_, next: SignalDirectionFilter | null) => {
+              if (next) setDirectionFilter(next)
+            }}
+          >
+            <ToggleButton value="all">{t.signalLab.dirAll}</ToggleButton>
+            <ToggleButton value="up">{t.signalLab.dirUp}</ToggleButton>
+            <ToggleButton value="down">{t.signalLab.dirDown}</ToggleButton>
+          </ToggleButtonGroup>
+
+          <TextField
+            size="small"
+            value={symbolQuery}
+            onChange={(event) => setSymbolQuery(event.target.value)}
+            placeholder={t.signalLab.symbolPlaceholder}
+            sx={{ width: { xs: '100%', sm: 168 } }}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRoundedIcon
+                      sx={{ fontSize: 16, color: 'text.secondary' }}
+                    />
+                  </InputAdornment>
+                ),
+                endAdornment: symbolQuery ? (
+                  <InputAdornment position="end">
+                    <IconButton
+                      size="small"
+                      edge="end"
+                      onClick={() => setSymbolQuery('')}
+                    >
+                      <CloseRoundedIcon sx={{ fontSize: 14 }} />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+                sx: { height: 34, fontSize: 13 },
+              },
+            }}
+          />
+
+          {drilldown && (
+            <Chip
+              size="small"
+              color="primary"
+              variant="outlined"
+              label={t.signalLab.drilldownActive(
+                dimensionTitle(drilldown.dimension),
+                formatDrilldownValue(drilldown),
+              )}
+              onDelete={() => setDrilldown(null)}
+            />
+          )}
+
+          {hasActiveFilters && (
+            <Button
+              size="small"
+              color="inherit"
+              startIcon={<FilterAltOffOutlinedIcon sx={{ fontSize: 15 }} />}
+              onClick={handleResetFilters}
+              sx={{ color: 'text.secondary' }}
+            >
+              {t.signalLab.resetFilters}
+            </Button>
+          )}
+        </Stack>
       </Stack>
 
       {notice && (
@@ -408,7 +686,7 @@ export default function SignalStats() {
         </Alert>
       )}
 
-      {filteredSamples.length === 0 ? (
+      {allSamples.length === 0 ? (
         <Paper sx={{ ...signalStatsCardSx, p: 4, textAlign: 'center' }}>
           <Typography sx={{ fontSize: 16, fontWeight: 600 }}>
             {t.signalLab.emptyTitle}
@@ -443,25 +721,92 @@ export default function SignalStats() {
             pnpm backtest --days 7 --out backtest-reports/report.json
           </Box>
         </Paper>
+      ) : activeSamples.length === 0 ? (
+        <Paper sx={{ ...signalStatsCardSx, p: 4, textAlign: 'center' }}>
+          <Typography sx={{ fontSize: 16, fontWeight: 600 }}>
+            {t.signalLab.filteredEmptyTitle}
+          </Typography>
+          <Typography
+            sx={{
+              fontSize: 13,
+              color: 'text.secondary',
+              mt: 1,
+              maxWidth: 560,
+              mx: 'auto',
+            }}
+          >
+            {t.signalLab.filteredEmptyBody(allSamples.length)}
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FilterAltOffOutlinedIcon sx={{ fontSize: 16 }} />}
+            onClick={handleResetFilters}
+            sx={{ mt: 2 }}
+          >
+            {t.signalLab.resetFilters}
+          </Button>
+        </Paper>
       ) : (
         <>
-          <SignalStatsKpis report={report} horizon={horizon} />
+          <SignalStatsKpis report={activeReport} horizon={horizon} />
           <SignalStatsCharts
             regimeChartData={regimeChartData}
-            distribution={report.distribution}
+            distribution={activeReport.distribution}
+            dailyTrend={activeReport.dailyTrend}
             horizon={horizon}
           />
           <SignalStatsBreakdownTable
             tab={tab}
             onTabChange={setTab}
             rows={breakdownRows}
+            activeDrilldown={drilldown}
+            onSelectRow={handleToggleDrilldown}
+            sortKey={sortKey}
+            sortOrder={sortOrder}
+            onSortChange={handleSortChange}
           />
           <SignalStatsRecentSamplesTable
-            samples={filteredSamples}
+            samples={activeSamples}
             onSelectSymbol={openSymbolDetail}
+            kindLabel={kindLabel}
+            backdropLabel={backdropLabel}
           />
         </>
       )}
+
+      <Dialog
+        open={clearDialogOpen}
+        onClose={() => setClearDialogOpen(false)}
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>
+          {t.signalLab.clearDialogTitle}
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText sx={{ fontSize: 13 }}>
+            {t.signalLab.clearDialogBody(clearTargetCount, clearScopeLabel)}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button
+            size="small"
+            color="inherit"
+            onClick={() => setClearDialogOpen(false)}
+          >
+            {t.signalLab.clearCancel}
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            color="error"
+            onClick={() => void handleConfirmClear()}
+          >
+            {t.signalLab.clearConfirm}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   )
 }

@@ -1,9 +1,11 @@
-import { Box, Paper, Typography, useTheme } from '@mui/material'
+import { Box, Paper, Stack, Typography, useTheme } from '@mui/material'
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
+  Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
@@ -14,26 +16,32 @@ import {
 import { useMessages } from '../../i18n'
 import type {
   AnalyticsReport,
+  DailyTrendPoint,
   OutcomeHorizon,
 } from '../../utils/signalAnalytics'
-import ChartTooltipCard from '../ChartTooltip'
+import ChartTooltipCard, { type ChartTooltipItem } from '../ChartTooltip'
 
-import { signalStatsCardSx } from './shared'
+import { fmtPct, signalStatsCardSx } from './shared'
 
 export interface RegimeChartDatum {
+  key: string
   name: string
   continuation: number
   avgDir: number
   count: number
 }
 
+const LOW_CONFIDENCE_SAMPLES = 5
+
 export default function SignalStatsCharts({
   regimeChartData,
   distribution,
+  dailyTrend,
   horizon,
 }: {
   regimeChartData: RegimeChartDatum[]
   distribution: AnalyticsReport['distribution']
+  dailyTrend: DailyTrendPoint[]
   horizon: OutcomeHorizon
 }) {
   const t = useMessages()
@@ -42,167 +50,347 @@ export default function SignalStatsCharts({
   const upColor = theme.vars.palette.market.up
   const downColor = theme.vars.palette.market.down
   const signalColor = theme.vars.palette.signal.main
+  const primaryColor = theme.vars.palette.primary.main
   const gridColor = theme.vars.palette.surface.border
   const axisColor = theme.vars.palette.text.secondary
 
-  return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: {
-          xs: '1fr',
-          lg: 'repeat(2, minmax(0, 1fr))',
-        },
-        gap: 2,
-      }}
-    >
-      <Paper sx={signalStatsCardSx}>
-        <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
-          {t.signalLab.chartRegimeTitle} ({horizon})
-        </Typography>
-        <Box sx={{ height: 240 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={regimeChartData}
-              margin={{ top: 8, right: 16, left: -12, bottom: 8 }}
-            >
-              <CartesianGrid
-                stroke={gridColor}
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="name"
-                tick={{ fill: axisColor, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                domain={[0, 100]}
-                tick={{ fill: axisColor, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-                unit="%"
-              />
-              <ReferenceLine y={50} stroke={axisColor} strokeDasharray="4 4" />
-              <RechartsTooltip
-                isAnimationActive={false}
-                cursor={{
-                  fill: theme.vars.palette.surface.subtle,
-                  fillOpacity: 0.6,
-                }}
-                wrapperStyle={{ outline: 'none' }}
-                content={({ active, payload, label }) => {
-                  if (!active || !payload?.length) return null
-                  const val = Number(payload[0]?.value)
-                  return (
-                    <ChartTooltipCard
-                      title={label !== undefined ? String(label) : undefined}
-                      items={[
-                        {
-                          key: 'continuation',
-                          label: t.signalLab.colCont,
-                          value: `${val.toFixed(1)}%`,
-                          color: val >= 50 ? upColor : downColor,
-                          shape: 'bar',
-                        },
-                      ]}
-                    />
-                  )
-                }}
-              />
-              <Bar dataKey="continuation" radius={[6, 6, 0, 0]} maxBarSize={38}>
-                {regimeChartData.map((entry) => (
-                  <Cell
-                    key={entry.name}
-                    fill={entry.continuation >= 50 ? upColor : downColor}
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </Box>
-      </Paper>
+  const hasDistData = distribution.some((bucket) => bucket.count > 0)
+  const regimeHeight = Math.max(220, regimeChartData.length * 42 + 32)
 
-      <Paper sx={signalStatsCardSx}>
-        <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
-          {t.signalLab.chartDistTitle} ({horizon})
-        </Typography>
-        <Box sx={{ height: 240 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={distribution}
-              margin={{ top: 8, right: 16, left: -16, bottom: 8 }}
+  return (
+    <Stack sx={{ gap: 2 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: '1fr',
+            lg: 'repeat(2, minmax(0, 1fr))',
+          },
+          gap: 2,
+        }}
+      >
+        <Paper sx={signalStatsCardSx}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
+            {t.signalLab.chartRegimeTitle} ({horizon})
+          </Typography>
+          {regimeChartData.length === 0 ? (
+            <Box
+              sx={{
+                height: 220,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
-              <CartesianGrid
-                stroke={gridColor}
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="label"
-                tick={{ fill: axisColor, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                allowDecimals={false}
-                tick={{ fill: axisColor, fontSize: 11 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <RechartsTooltip
-                isAnimationActive={false}
-                cursor={{
-                  fill: theme.vars.palette.surface.subtle,
-                  fillOpacity: 0.6,
-                }}
-                wrapperStyle={{ outline: 'none' }}
-                content={({ active, payload, label }) => {
-                  if (!active || !payload?.length) return null
-                  const entry = payload[0]
-                  const bucket = entry?.payload as
-                    { min: number; max: number } | undefined
-                  const barColor =
-                    bucket && bucket.min >= 0
-                      ? upColor
-                      : bucket && bucket.max <= 0
-                        ? downColor
-                        : signalColor
-                  return (
-                    <ChartTooltipCard
-                      title={label !== undefined ? String(label) : undefined}
-                      items={[
-                        {
-                          key: 'count',
-                          label: t.signalLab.chartSamples,
-                          value: String(Number(entry?.value)),
-                          color: barColor,
-                          shape: 'bar',
-                        },
-                      ]}
-                    />
-                  )
-                }}
-              />
-              <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38}>
-                {distribution.map((bucket) => (
-                  <Cell
-                    key={bucket.label}
-                    fill={
-                      bucket.min >= 0
-                        ? upColor
-                        : bucket.max <= 0
-                          ? downColor
-                          : signalColor
-                    }
+              <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                {t.signalLab.chartNoData}
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ height: regimeHeight }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  layout="vertical"
+                  data={regimeChartData}
+                  margin={{ top: 4, right: 20, left: 8, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    stroke={gridColor}
+                    strokeDasharray="3 3"
+                    horizontal={false}
                   />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </Box>
-      </Paper>
-    </Box>
+                  <XAxis
+                    type="number"
+                    domain={[0, 100]}
+                    tick={{ fill: axisColor, fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    unit="%"
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={126}
+                    tick={{ fill: axisColor, fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <ReferenceLine
+                    x={50}
+                    stroke={axisColor}
+                    strokeDasharray="4 4"
+                  />
+                  <RechartsTooltip
+                    isAnimationActive={false}
+                    cursor={{
+                      fill: theme.vars.palette.surface.subtle,
+                      fillOpacity: 0.6,
+                    }}
+                    wrapperStyle={{ outline: 'none' }}
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null
+                      const datum = payload[0]?.payload as
+                        RegimeChartDatum | undefined
+                      if (!datum) return null
+                      return (
+                        <ChartTooltipCard
+                          title={`${datum.name} (${t.signalLab.chartSamplesCount(datum.count)})`}
+                          items={[
+                            {
+                              key: 'continuation',
+                              label: t.signalLab.colCont,
+                              value: `${datum.continuation.toFixed(1)}%`,
+                              color:
+                                datum.continuation >= 50 ? upColor : downColor,
+                              shape: 'bar',
+                            },
+                            {
+                              key: 'avgDir',
+                              label: t.signalLab.colAvgDir,
+                              value: fmtPct(datum.avgDir, true),
+                              color: datum.avgDir >= 0 ? upColor : downColor,
+                              shape: 'dot',
+                            },
+                            {
+                              key: 'samples',
+                              label: t.signalLab.chartSamples,
+                              value: String(datum.count),
+                              secondary: true,
+                            },
+                          ]}
+                        />
+                      )
+                    }}
+                  />
+                  <Bar
+                    dataKey="continuation"
+                    radius={[0, 6, 6, 0]}
+                    maxBarSize={24}
+                  >
+                    {regimeChartData.map((entry) => (
+                      <Cell
+                        key={entry.key}
+                        fill={entry.continuation >= 50 ? upColor : downColor}
+                        fillOpacity={
+                          entry.count < LOW_CONFIDENCE_SAMPLES ? 0.55 : 1
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </Box>
+          )}
+        </Paper>
+
+        <Paper sx={signalStatsCardSx}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
+            {t.signalLab.chartDistTitle} ({horizon})
+          </Typography>
+          {!hasDistData ? (
+            <Box
+              sx={{
+                height: 220,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                {t.signalLab.chartNoData}
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ height: Math.max(220, regimeHeight) }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={distribution}
+                  margin={{ top: 8, right: 16, left: -16, bottom: 8 }}
+                >
+                  <CartesianGrid
+                    stroke={gridColor}
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fill: axisColor, fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fill: axisColor, fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <RechartsTooltip
+                    isAnimationActive={false}
+                    cursor={{
+                      fill: theme.vars.palette.surface.subtle,
+                      fillOpacity: 0.6,
+                    }}
+                    wrapperStyle={{ outline: 'none' }}
+                    content={({ active, payload, label }) => {
+                      if (!active || !payload?.length) return null
+                      const entry = payload[0]
+                      const bucket = entry?.payload as
+                        { min: number; max: number } | undefined
+                      const barColor =
+                        bucket && bucket.min >= 0
+                          ? upColor
+                          : bucket && bucket.max <= 0
+                            ? downColor
+                            : signalColor
+                      return (
+                        <ChartTooltipCard
+                          title={
+                            label !== undefined ? String(label) : undefined
+                          }
+                          items={[
+                            {
+                              key: 'count',
+                              label: t.signalLab.chartSamples,
+                              value: String(Number(entry?.value)),
+                              color: barColor,
+                              shape: 'bar',
+                            },
+                          ]}
+                        />
+                      )
+                    }}
+                  />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38}>
+                    {distribution.map((bucket) => (
+                      <Cell
+                        key={bucket.label}
+                        fill={
+                          bucket.min >= 0
+                            ? upColor
+                            : bucket.max <= 0
+                              ? downColor
+                              : signalColor
+                        }
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </Box>
+          )}
+        </Paper>
+      </Box>
+
+      {dailyTrend.length >= 2 && (
+        <Paper sx={signalStatsCardSx}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
+            {t.signalLab.chartTrendTitle} ({horizon})
+          </Typography>
+          <Box sx={{ height: 220 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={dailyTrend}
+                margin={{ top: 8, right: 8, left: -12, bottom: 4 }}
+              >
+                <CartesianGrid
+                  stroke={gridColor}
+                  strokeDasharray="3 3"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: axisColor, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="rate"
+                  domain={[0, 100]}
+                  unit="%"
+                  tick={{ fill: axisColor, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  yAxisId="count"
+                  orientation="right"
+                  allowDecimals={false}
+                  tick={{ fill: axisColor, fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <ReferenceLine
+                  yAxisId="rate"
+                  y={50}
+                  stroke={axisColor}
+                  strokeDasharray="4 4"
+                />
+                <RechartsTooltip
+                  isAnimationActive={false}
+                  cursor={{
+                    fill: theme.vars.palette.surface.subtle,
+                    fillOpacity: 0.5,
+                  }}
+                  wrapperStyle={{ outline: 'none' }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null
+                    const day = payload[0]?.payload as
+                      DailyTrendPoint | undefined
+                    if (!day) return null
+                    const items: ChartTooltipItem[] = [
+                      {
+                        key: 'triggers',
+                        label: t.signalLab.chartTriggers,
+                        value: `${day.total} (${t.signalLab.colEval} ${day.evaluated})`,
+                        color: primaryColor,
+                        shape: 'bar',
+                        secondary: true,
+                      },
+                    ]
+                    if (day.continuationRate !== null) {
+                      items.unshift({
+                        key: 'continuation',
+                        label: t.signalLab.colCont,
+                        value: `${day.continuationRate.toFixed(1)}%`,
+                        color: day.continuationRate >= 50 ? upColor : downColor,
+                        shape: 'dot',
+                      })
+                    }
+                    if (day.avgDirectionalRet !== null) {
+                      items.push({
+                        key: 'avgDir',
+                        label: t.signalLab.colAvgDir,
+                        value: fmtPct(day.avgDirectionalRet, true),
+                        color: day.avgDirectionalRet >= 0 ? upColor : downColor,
+                        shape: 'dot',
+                      })
+                    }
+                    return <ChartTooltipCard title={day.date} items={items} />
+                  }}
+                />
+                <Bar
+                  yAxisId="count"
+                  dataKey="total"
+                  fill={primaryColor}
+                  fillOpacity={0.28}
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={26}
+                />
+                <Line
+                  yAxisId="rate"
+                  type="monotone"
+                  dataKey="continuationRate"
+                  stroke={signalColor}
+                  strokeWidth={2}
+                  connectNulls
+                  dot={{ r: 3, strokeWidth: 0, fill: signalColor }}
+                  activeDot={{ r: 4.5, strokeWidth: 0, fill: signalColor }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </Box>
+        </Paper>
+      )}
+    </Stack>
   )
 }

@@ -278,6 +278,128 @@ export function aggregateSamples(
 
 export type TradingSession = 'asia' | 'europe' | 'us'
 
+export type SignalWindowFilter = 'all' | '24h' | '7d' | '30d'
+
+export type SignalSourceFilter = 'all' | 'live' | 'backtest'
+
+export type SignalTierFilter = 'all' | 'high' | 'standard'
+
+export type SignalMacroFilter = 'all' | 'exclude' | 'only'
+
+export type SignalDirectionFilter = 'all' | 'up' | 'down'
+
+export type BreakdownDimension =
+  'regime' | 'kind' | 'backdrop' | 'session' | 'symbol'
+
+export interface SignalDrilldown {
+  dimension: BreakdownDimension
+  key: string
+}
+
+export interface SignalFilterCriteria {
+  window?: SignalWindowFilter
+  source?: SignalSourceFilter
+  tier?: SignalTierFilter
+  macro?: SignalMacroFilter
+  direction?: SignalDirectionFilter
+  symbolQuery?: string
+  drilldown?: SignalDrilldown | null
+}
+
+export const SIGNAL_WINDOW_MS: Record<
+  Exclude<SignalWindowFilter, 'all'>,
+  number
+> = {
+  '24h': 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000,
+  '30d': 30 * 24 * 60 * 60 * 1000,
+}
+
+export function matchesDrilldown(
+  sample: SignalSample,
+  drilldown: SignalDrilldown,
+): boolean {
+  switch (drilldown.dimension) {
+    case 'regime':
+      return (sample.regime ?? 'other') === drilldown.key
+    case 'kind':
+      return sample.kinds.includes(drilldown.key as SignalKind)
+    case 'backdrop':
+      return drilldown.key === 'none'
+        ? sample.backdropKinds.length === 0
+        : sample.backdropKinds.includes(drilldown.key as BackdropKind)
+    case 'session':
+      return sessionOfTimestamp(sample.at) === drilldown.key
+    case 'symbol':
+      return sample.instId === drilldown.key
+  }
+}
+
+export function filterSignalSamples(
+  samples: SignalSample[],
+  criteria: SignalFilterCriteria,
+  now = Date.now(),
+): SignalSample[] {
+  const windowFilter = criteria.window ?? 'all'
+  const cutoff =
+    windowFilter === 'all' ? 0 : now - SIGNAL_WINDOW_MS[windowFilter]
+  const sourceFilter = criteria.source ?? 'all'
+  const tierFilter = criteria.tier ?? 'all'
+  const macroFilter = criteria.macro ?? 'all'
+  const directionFilter = criteria.direction ?? 'all'
+  const query = criteria.symbolQuery?.trim().toUpperCase() ?? ''
+  const drilldown = criteria.drilldown ?? null
+
+  return samples.filter((sample) => {
+    if (sample.at < cutoff) return false
+    if (sourceFilter !== 'all' && sample.source !== sourceFilter) return false
+    if (tierFilter !== 'all' && sample.tier !== tierFilter) return false
+    if (macroFilter === 'exclude' && sample.macroBurst) return false
+    if (macroFilter === 'only' && !sample.macroBurst) return false
+    if (directionFilter !== 'all' && sample.direction !== directionFilter) {
+      return false
+    }
+    if (query) {
+      const base = sample.instId.split('-')[0].toUpperCase()
+      if (!sample.instId.toUpperCase().includes(query) && !base.includes(query))
+        return false
+    }
+    if (drilldown && !matchesDrilldown(sample, drilldown)) return false
+    return true
+  })
+}
+
+export type BreakdownSortKey =
+  | 'total'
+  | 'evaluated'
+  | 'continuationRate'
+  | 'avgDirectionalRet'
+  | 'medianDirectionalRet'
+  | 'avgMfe'
+  | 'avgMae'
+  | 'mfeMaeRatio'
+
+export type SortOrder = 'asc' | 'desc'
+
+export function sortBreakdownRows<T extends { row: BreakdownRow }>(
+  items: readonly T[],
+  sortKey: BreakdownSortKey,
+  order: SortOrder,
+): T[] {
+  const factor = order === 'asc' ? 1 : -1
+  return [...items].sort((a, b) => {
+    const va = a.row.stats[sortKey]
+    const vb = b.row.stats[sortKey]
+    if (va === null && vb === null) {
+      return b.row.stats.total - a.row.stats.total
+    }
+    if (va === null) return 1
+    if (vb === null) return -1
+    if (va !== vb) return (va - vb) * factor
+    return b.row.stats.total - a.row.stats.total
+  })
+}
+
 /** Classifies a UTC timestamp into the three primary global liquidity sessions. */
 export function sessionOfTimestamp(ts: number): TradingSession {
   const hour = new Date(ts).getUTCHours()
@@ -298,6 +420,18 @@ export interface ReturnBucket {
   count: number
 }
 
+export interface DailyTrendPoint {
+  /** UTC calendar date key (`YYYY-MM-DD`), matching OKX UTC+0 daily candles. */
+  date: string
+  /** Short axis label (`MM-DD`). */
+  label: string
+  total: number
+  evaluated: number
+  directionalCount: number
+  continuationRate: number | null
+  avgDirectionalRet: number | null
+}
+
 export interface AnalyticsReport {
   horizon: OutcomeHorizon
   spanDays: number
@@ -313,6 +447,7 @@ export interface AnalyticsReport {
   bySession: BreakdownRow<TradingSession>[]
   bySymbol: BreakdownRow<string>[]
   distribution: ReturnBucket[]
+  dailyTrend: DailyTrendPoint[]
 }
 
 const BUCKET_BOUNDS = [
@@ -364,6 +499,34 @@ function groupAndAggregate<K extends string>(
     .sort((a, b) => b.stats.total - a.stats.total)
 }
 
+function buildDailyTrend(
+  samples: SignalSample[],
+  horizon: OutcomeHorizon,
+): DailyTrendPoint[] {
+  const byDay = new Map<string, SignalSample[]>()
+  for (const sample of samples) {
+    const date = new Date(sample.at).toISOString().slice(0, 10)
+    const bucket = byDay.get(date)
+    if (bucket) bucket.push(sample)
+    else byDay.set(date, [sample])
+  }
+
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, items]) => {
+      const stats = aggregateSamples(items, horizon)
+      return {
+        date,
+        label: date.slice(5),
+        total: stats.total,
+        evaluated: stats.evaluated,
+        directionalCount: stats.directionalCount,
+        continuationRate: stats.continuationRate,
+        avgDirectionalRet: stats.avgDirectionalRet,
+      }
+    })
+}
+
 export function buildAnalyticsReport(
   samples: SignalSample[],
   horizon: OutcomeHorizon,
@@ -408,6 +571,7 @@ export function buildAnalyticsReport(
     ]),
     bySymbol: groupAndAggregate(samples, horizon, (sample) => [sample.instId]),
     distribution: buildBuckets(samples, horizon),
+    dailyTrend: buildDailyTrend(samples, horizon),
   }
 }
 

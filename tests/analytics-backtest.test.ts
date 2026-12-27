@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { en } from '../src/i18n/en'
+import { zh } from '../src/i18n/zh'
 import type { OkxKline } from '../src/types/okx'
 import {
   buildAnalyticsReport,
   computeOutcomesFromKlines,
+  filterSignalSamples,
   samplesToCsv,
+  sortBreakdownRows,
   type SignalSample,
 } from '../src/utils/signalAnalytics'
 import { runBacktest } from '../src/utils/signalBacktest'
@@ -125,6 +128,183 @@ describe('signalAnalytics MFE/MAE and multi-dimensional report', () => {
     assert.ok(csv.startsWith('id,time_utc,instId,'))
     assert.ok(csv.includes('BTC-USDT-SWAP'))
     assert.ok(csv.includes('daily-coil'))
+
+    // Daily trend sorted chronologically by UTC date
+    assert.equal(report.dailyTrend.length, 2)
+    assert.equal(report.dailyTrend[0].date, '2026-01-10')
+    assert.equal(report.dailyTrend[0].label, '01-10')
+    assert.equal(report.dailyTrend[0].total, 1)
+    assert.equal(report.dailyTrend[0].continuationRate, 100)
+    assert.equal(report.dailyTrend[1].date, '2026-01-11')
+    assert.equal(report.dailyTrend[1].continuationRate, 0)
+  })
+
+  it('filters by tier, macro burst, direction, symbol, and drilldown dimensions', () => {
+    const now = Date.UTC(2026, 0, 12, 12, 0)
+    const samples: SignalSample[] = [
+      {
+        id: 'a',
+        instId: 'BTC-USDT-SWAP',
+        at: now - 2 * 60 * 60 * 1000,
+        headline: 'Breakout',
+        tier: 'high',
+        regime: 'confirmed-breakout',
+        direction: 'up',
+        families: ['price', 'flow'],
+        kinds: ['range-break', 'volume'],
+        backdropKinds: ['daily-coil'],
+        reasons: [],
+        triggerPrice: 100,
+        source: 'live',
+        macroBurst: false,
+        outcomes: { m15: { ret: 2, mfe: 3, mae: 0.5 } },
+      },
+      {
+        id: 'b',
+        instId: 'ETH-USDT-SWAP',
+        at: now - 3 * 24 * 60 * 60 * 1000,
+        headline: 'Burst dump',
+        tier: 'standard',
+        regime: null,
+        direction: 'down',
+        families: ['price', 'flow'],
+        kinds: ['momentum', 'liquidation'],
+        backdropKinds: [],
+        reasons: [],
+        triggerPrice: 200,
+        source: 'backtest',
+        macroBurst: true,
+        outcomes: { m15: { ret: -1.5, mfe: 2, mae: 0.2 } },
+      },
+    ]
+
+    assert.deepEqual(
+      filterSignalSamples(samples, { tier: 'high' }, now).map((s) => s.id),
+      ['a'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(samples, { macro: 'exclude' }, now).map((s) => s.id),
+      ['a'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(samples, { macro: 'only' }, now).map((s) => s.id),
+      ['b'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(samples, { direction: 'down' }, now).map((s) => s.id),
+      ['b'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(samples, { symbolQuery: 'eth' }, now).map(
+        (s) => s.id,
+      ),
+      ['b'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(samples, { window: '24h' }, now).map((s) => s.id),
+      ['a'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(
+        samples,
+        { drilldown: { dimension: 'regime', key: 'other' } },
+        now,
+      ).map((s) => s.id),
+      ['b'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(
+        samples,
+        { drilldown: { dimension: 'backdrop', key: 'none' } },
+        now,
+      ).map((s) => s.id),
+      ['b'],
+    )
+    assert.deepEqual(
+      filterSignalSamples(
+        samples,
+        { drilldown: { dimension: 'kind', key: 'volume' } },
+        now,
+      ).map((s) => s.id),
+      ['a'],
+    )
+  })
+
+  it('sorts breakdown rows with null metrics always last and has complete i18n labels', () => {
+    const samples: SignalSample[] = [
+      {
+        id: 's1',
+        instId: 'BTC-USDT-SWAP',
+        at: 1_700_000_000_000,
+        headline: 'A',
+        tier: 'high',
+        regime: 'confirmed-breakout',
+        direction: 'up',
+        families: ['price', 'flow'],
+        kinds: ['volume'],
+        backdropKinds: [],
+        reasons: [],
+        triggerPrice: 100,
+        source: 'live',
+        outcomes: { m15: { ret: 2, mfe: 3, mae: 1 } },
+      },
+      {
+        id: 's2',
+        instId: 'ETH-USDT-SWAP',
+        at: 1_700_000_000_000,
+        headline: 'B',
+        tier: 'standard',
+        regime: 'trend-thrust',
+        direction: 'up',
+        families: ['price', 'flow'],
+        kinds: ['momentum'],
+        backdropKinds: [],
+        reasons: [],
+        triggerPrice: 100,
+        source: 'live',
+        outcomes: { m15: { ret: -1, mfe: 0.5, mae: 2 } },
+      },
+      {
+        id: 's3',
+        instId: 'SOL-USDT-SWAP',
+        at: 1_700_000_000_000,
+        headline: 'C',
+        tier: 'standard',
+        regime: 'crowded-squeeze',
+        direction: 'up',
+        families: ['price', 'positioning'],
+        kinds: ['funding'],
+        backdropKinds: [],
+        reasons: [],
+        triggerPrice: 100,
+        source: 'live',
+      },
+    ]
+
+    const report = buildAnalyticsReport(samples, 'm15')
+    const wrapped = report.byRegime.map((row) => ({ label: row.key, row }))
+
+    const desc = sortBreakdownRows(wrapped, 'continuationRate', 'desc')
+    assert.deepEqual(
+      desc.map((x) => x.label),
+      ['confirmed-breakout', 'trend-thrust', 'crowded-squeeze'],
+    )
+
+    const asc = sortBreakdownRows(wrapped, 'continuationRate', 'asc')
+    assert.deepEqual(
+      asc.map((x) => x.label),
+      ['trend-thrust', 'confirmed-breakout', 'crowded-squeeze'],
+    )
+
+    // Ensure en and zh have matching kind & backdrop label maps
+    assert.deepEqual(
+      Object.keys(en.signalLab.kinds).sort(),
+      Object.keys(zh.signalLab.kinds).sort(),
+    )
+    assert.deepEqual(
+      Object.keys(en.signalLab.backdrops).sort(),
+      Object.keys(zh.signalLab.backdrops).sort(),
+    )
   })
 })
 

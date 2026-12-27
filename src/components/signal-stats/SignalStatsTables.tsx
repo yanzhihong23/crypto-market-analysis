@@ -2,7 +2,9 @@ import {
   Box,
   Button,
   Chip,
+  IconButton,
   Paper,
+  Stack,
   Tab,
   Table,
   TableBody,
@@ -10,26 +12,86 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Tabs,
   Tooltip,
   Typography,
 } from '@mui/material'
+import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
+import KeyboardArrowRightRoundedIcon from '@mui/icons-material/KeyboardArrowRightRounded'
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
+import { Fragment, useEffect, useState } from 'react'
 
 import { numericFont } from '../../fonts'
 import { useMessages } from '../../i18n'
 import { formatNumber } from '../../utils'
 import { formatDateTime } from '../../utils/dateFormat'
-import type {
-  BreakdownRow,
-  HorizonMetric,
-  SignalSample,
+import {
+  directionalReturnOf,
+  type BreakdownDimension,
+  type BreakdownRow,
+  type BreakdownSortKey,
+  type HorizonMetric,
+  type SignalDrilldown,
+  type SignalSample,
+  type SortOrder,
 } from '../../utils/signalAnalytics'
+import type { SignalDirection } from '../../utils/signals'
 
 import { fmtPct, fmtRatio, signalStatsCardSx } from './shared'
 
-export type BreakdownTab = 'regime' | 'kind' | 'backdrop' | 'session' | 'symbol'
+export type BreakdownTab = BreakdownDimension
 
-function OutcomeCell({ metric }: { metric?: HorizonMetric }) {
+const PAGE_SIZE = 50
+
+function DirectionBadge({ direction }: { direction: SignalDirection }) {
+  const t = useMessages()
+  const label =
+    direction === 'up'
+      ? `↑ ${t.signalLab.dirUpShort}`
+      : direction === 'down'
+        ? `↓ ${t.signalLab.dirDownShort}`
+        : `· ${t.signalLab.dirNeutralShort}`
+
+  const color =
+    direction === 'up'
+      ? 'market.up'
+      : direction === 'down'
+        ? 'market.down'
+        : 'text.secondary'
+
+  const bg =
+    direction === 'up'
+      ? 'market.upSurface'
+      : direction === 'down'
+        ? 'market.downSurface'
+        : 'surface.subtle'
+
+  return (
+    <Chip
+      size="small"
+      label={label}
+      sx={{
+        ml: 0.5,
+        height: 18,
+        fontSize: 10,
+        fontWeight: 600,
+        color,
+        backgroundColor: bg,
+        '& .MuiChip-label': { px: 0.75 },
+      }}
+    />
+  )
+}
+
+function OutcomeCell({
+  metric,
+  direction,
+}: {
+  metric?: HorizonMetric
+  direction: SignalDirection
+}) {
+  const t = useMessages()
   if (!metric) {
     return (
       <Typography
@@ -40,17 +102,24 @@ function OutcomeCell({ metric }: { metric?: HorizonMetric }) {
       </Typography>
     )
   }
+
+  // Color reflects whether price moved WITH the signal's direction, while the
+  // displayed number stays the signed price return so Entry + move stays clear.
+  const dirRet =
+    direction === 'neutral'
+      ? metric.ret
+      : directionalReturnOf(metric, direction)
+
   const color =
-    metric.ret > 0
-      ? 'market.up'
-      : metric.ret < 0
-        ? 'market.down'
-        : 'text.secondary'
+    dirRet > 0 ? 'market.up' : dirRet < 0 ? 'market.down' : 'text.secondary'
+
+  const tooltip =
+    direction === 'neutral'
+      ? `${t.signalLab.tooltipRawRet} ${fmtPct(metric.ret, true)} · MFE +${metric.mfe.toFixed(2)}% · MAE -${metric.mae.toFixed(2)}%`
+      : `${t.signalLab.tooltipDirRet} ${fmtPct(dirRet, true)} · ${t.signalLab.tooltipRawRet} ${fmtPct(metric.ret, true)} · MFE +${metric.mfe.toFixed(2)}% · MAE -${metric.mae.toFixed(2)}%`
+
   return (
-    <Tooltip
-      arrow
-      title={`MFE +${metric.mfe.toFixed(2)}% · MAE -${metric.mae.toFixed(2)}%`}
-    >
+    <Tooltip arrow title={tooltip}>
       <Typography
         component="span"
         sx={{ fontSize: 12, fontWeight: 600, color, ...numericFont }}
@@ -61,23 +130,59 @@ function OutcomeCell({ metric }: { metric?: HorizonMetric }) {
   )
 }
 
+const SORTABLE_COLUMNS: Array<{
+  key: BreakdownSortKey
+  labelKey:
+    | 'colTotal'
+    | 'colEval'
+    | 'colCont'
+    | 'colAvgDir'
+    | 'colMedDir'
+    | 'colMfe'
+    | 'colMae'
+    | 'colRatio'
+}> = [
+  { key: 'total', labelKey: 'colTotal' },
+  { key: 'evaluated', labelKey: 'colEval' },
+  { key: 'continuationRate', labelKey: 'colCont' },
+  { key: 'avgDirectionalRet', labelKey: 'colAvgDir' },
+  { key: 'medianDirectionalRet', labelKey: 'colMedDir' },
+  { key: 'avgMfe', labelKey: 'colMfe' },
+  { key: 'avgMae', labelKey: 'colMae' },
+  { key: 'mfeMaeRatio', labelKey: 'colRatio' },
+]
+
 export function SignalStatsBreakdownTable({
   tab,
   onTabChange,
   rows,
+  activeDrilldown,
+  onSelectRow,
+  sortKey,
+  sortOrder,
+  onSortChange,
 }: {
   tab: BreakdownTab
   onTabChange: (tab: BreakdownTab) => void
   rows: Array<{ label: string; row: BreakdownRow }>
+  activeDrilldown: SignalDrilldown | null
+  onSelectRow: (dimension: BreakdownDimension, key: string) => void
+  sortKey: BreakdownSortKey
+  sortOrder: SortOrder
+  onSortChange: (key: BreakdownSortKey) => void
 }) {
   const t = useMessages()
 
   return (
     <Paper sx={{ ...signalStatsCardSx, p: 0, overflow: 'hidden' }}>
-      <Box
+      <Stack
+        direction="row"
         sx={{
           px: 2,
           pt: 1,
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1.5,
           borderBottom: '1px solid',
           borderColor: 'divider',
         }}
@@ -87,6 +192,7 @@ export function SignalStatsBreakdownTable({
           onChange={(_, next: BreakdownTab) => onTabChange(next)}
           variant="scrollable"
           scrollButtons="auto"
+          sx={{ minWidth: 0 }}
         >
           <Tab value="regime" label={t.signalLab.tabRegime} />
           <Tab value="kind" label={t.signalLab.tabKind} />
@@ -94,84 +200,129 @@ export function SignalStatsBreakdownTable({
           <Tab value="session" label={t.signalLab.tabSession} />
           <Tab value="symbol" label={t.signalLab.tabSymbol} />
         </Tabs>
-      </Box>
+        <Typography
+          sx={{
+            fontSize: 11,
+            color: 'text.secondary',
+            whiteSpace: 'nowrap',
+            display: { xs: 'none', sm: 'block' },
+            pb: 1,
+          }}
+        >
+          {t.signalLab.drilldownHint}
+        </Typography>
+      </Stack>
       <TableContainer>
         <Table size="small">
           <TableHead>
             <TableRow>
               <TableCell>{t.signalLab.colGroup}</TableCell>
-              <TableCell align="right">{t.signalLab.colTotal}</TableCell>
-              <TableCell align="right">{t.signalLab.colEval}</TableCell>
-              <TableCell align="right">{t.signalLab.colCont}</TableCell>
-              <TableCell align="right">{t.signalLab.colAvgDir}</TableCell>
-              <TableCell align="right">{t.signalLab.colMedDir}</TableCell>
-              <TableCell align="right">{t.signalLab.colMfe}</TableCell>
-              <TableCell align="right">{t.signalLab.colMae}</TableCell>
-              <TableCell align="right">{t.signalLab.colRatio}</TableCell>
+              {SORTABLE_COLUMNS.map((col) => (
+                <TableCell
+                  key={col.key}
+                  align="right"
+                  sortDirection={sortKey === col.key ? sortOrder : false}
+                  sx={{ whiteSpace: 'nowrap' }}
+                >
+                  <TableSortLabel
+                    active={sortKey === col.key}
+                    direction={sortKey === col.key ? sortOrder : 'desc'}
+                    onClick={() => onSortChange(col.key)}
+                  >
+                    {t.signalLab[col.labelKey]}
+                  </TableSortLabel>
+                </TableCell>
+              ))}
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows.map(({ label, row }) => (
-              <TableRow key={row.key} hover>
-                <TableCell sx={{ fontWeight: 600 }}>{label}</TableCell>
-                <TableCell align="right" sx={numericFont}>
-                  {row.stats.total}
-                </TableCell>
-                <TableCell align="right" sx={numericFont}>
-                  {row.stats.evaluated}
-                </TableCell>
-                <TableCell
-                  align="right"
+            {rows.map(({ label, row }) => {
+              const selected =
+                activeDrilldown?.dimension === tab &&
+                activeDrilldown.key === row.key
+              return (
+                <TableRow
+                  key={row.key}
+                  hover
+                  selected={selected}
+                  onClick={() => onSelectRow(tab, row.key)}
                   sx={{
-                    ...numericFont,
-                    fontWeight: 600,
-                    color:
-                      row.stats.continuationRate === null
-                        ? 'text.secondary'
-                        : row.stats.continuationRate >= 50
-                          ? 'market.up'
-                          : 'market.down',
+                    cursor: 'pointer',
+                    ...(selected && {
+                      backgroundColor: 'surface.subtle',
+                    }),
                   }}
                 >
-                  {fmtPct(row.stats.continuationRate)}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  sx={{
-                    ...numericFont,
-                    color:
-                      row.stats.avgDirectionalRet === null
-                        ? 'text.secondary'
-                        : row.stats.avgDirectionalRet >= 0
-                          ? 'market.up'
-                          : 'market.down',
-                  }}
-                >
-                  {fmtPct(row.stats.avgDirectionalRet, true)}
-                </TableCell>
-                <TableCell align="right" sx={numericFont}>
-                  {fmtPct(row.stats.medianDirectionalRet, true)}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  sx={{ ...numericFont, color: 'market.up' }}
-                >
-                  {fmtPct(row.stats.avgMfe)}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  sx={{ ...numericFont, color: 'market.down' }}
-                >
-                  {fmtPct(row.stats.avgMae)}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  sx={{ ...numericFont, fontWeight: 600 }}
-                >
-                  {fmtRatio(row.stats.mfeMaeRatio)}
-                </TableCell>
-              </TableRow>
-            ))}
+                  <TableCell
+                    sx={{
+                      fontWeight: 600,
+                      borderLeft: '2px solid',
+                      borderLeftColor: selected
+                        ? 'primary.main'
+                        : 'transparent',
+                    }}
+                  >
+                    {label}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {row.stats.total}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {row.stats.evaluated}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{
+                      ...numericFont,
+                      fontWeight: 600,
+                      color:
+                        row.stats.continuationRate === null
+                          ? 'text.secondary'
+                          : row.stats.continuationRate >= 50
+                            ? 'market.up'
+                            : 'market.down',
+                    }}
+                  >
+                    {fmtPct(row.stats.continuationRate)}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{
+                      ...numericFont,
+                      color:
+                        row.stats.avgDirectionalRet === null
+                          ? 'text.secondary'
+                          : row.stats.avgDirectionalRet >= 0
+                            ? 'market.up'
+                            : 'market.down',
+                    }}
+                  >
+                    {fmtPct(row.stats.avgDirectionalRet, true)}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {fmtPct(row.stats.medianDirectionalRet, true)}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{ ...numericFont, color: 'market.up' }}
+                  >
+                    {fmtPct(row.stats.avgMfe)}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{ ...numericFont, color: 'market.down' }}
+                  >
+                    {fmtPct(row.stats.avgMae)}
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{ ...numericFont, fontWeight: 600 }}
+                  >
+                    {fmtRatio(row.stats.mfeMaeRatio)}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
           </TableBody>
         </Table>
       </TableContainer>
@@ -182,11 +333,33 @@ export function SignalStatsBreakdownTable({
 export function SignalStatsRecentSamplesTable({
   samples,
   onSelectSymbol,
+  kindLabel,
+  backdropLabel,
 }: {
   samples: SignalSample[]
   onSelectSymbol: (instId: string) => void
+  kindLabel: (key: string) => string
+  backdropLabel: (key: string) => string
 }) {
   const t = useMessages()
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [samples])
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const visibleSamples = samples.slice(0, visibleCount)
+  const remaining = Math.max(0, samples.length - visibleSamples.length)
 
   return (
     <Paper sx={{ ...signalStatsCardSx, p: 0, overflow: 'hidden' }}>
@@ -199,14 +372,14 @@ export function SignalStatsRecentSamplesTable({
         }}
       >
         <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
-          {t.signalLab.recentTitle} ({Math.min(50, samples.length)}/
-          {samples.length})
+          {t.signalLab.recentTitle} ({visibleSamples.length}/{samples.length})
         </Typography>
       </Box>
-      <TableContainer sx={{ maxHeight: 440 }}>
+      <TableContainer sx={{ maxHeight: 540 }}>
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
+              <TableCell sx={{ width: 32, px: 0.75 }} />
               <TableCell>{t.signalLab.colTime}</TableCell>
               <TableCell>{t.signalLab.colSymbol}</TableCell>
               <TableCell>{t.signalLab.colSource}</TableCell>
@@ -219,103 +392,357 @@ export function SignalStatsRecentSamplesTable({
             </TableRow>
           </TableHead>
           <TableBody>
-            {samples.slice(0, 50).map((sample) => (
-              <TableRow key={sample.id} hover>
-                <TableCell
-                  sx={{
-                    ...numericFont,
-                    fontSize: 12,
-                    color: 'text.secondary',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {formatDateTime(sample.at, 'MM-dd HH:mm')}
-                </TableCell>
-                <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                  <Button
-                    size="small"
-                    variant="text"
-                    onClick={() => onSelectSymbol(sample.instId)}
-                    sx={{
-                      minWidth: 0,
-                      px: 0.5,
-                      height: 'auto',
-                      fontWeight: 600,
-                      fontSize: 13,
-                    }}
+            {visibleSamples.map((sample) => {
+              const expanded = expandedIds.has(sample.id)
+              const hasDetails =
+                sample.reasons.length > 0 ||
+                (sample.context?.length ?? 0) > 0 ||
+                sample.backdropKinds.length > 0
+
+              return (
+                <Fragment key={sample.id}>
+                  <TableRow
+                    hover
+                    onClick={() => toggleExpand(sample.id)}
+                    sx={{ cursor: 'pointer' }}
                   >
-                    {sample.instId.split('-')[0]}
-                  </Button>
-                  {sample.tier === 'high' && (
-                    <Chip
-                      size="small"
-                      label={t.alerts.highPriorityTag}
+                    <TableCell sx={{ px: 0.75 }}>
+                      <IconButton
+                        size="small"
+                        aria-label={t.signalLab.expandRow}
+                        aria-expanded={expanded}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          toggleExpand(sample.id)
+                        }}
+                        sx={{ p: 0.25, color: 'text.secondary' }}
+                      >
+                        {expanded ? (
+                          <KeyboardArrowDownRoundedIcon sx={{ fontSize: 16 }} />
+                        ) : (
+                          <KeyboardArrowRightRoundedIcon
+                            sx={{ fontSize: 16 }}
+                          />
+                        )}
+                      </IconButton>
+                    </TableCell>
+                    <TableCell
                       sx={{
-                        ml: 0.5,
-                        height: 18,
-                        fontSize: 10,
-                        color: 'signal.main',
-                        backgroundColor: 'signal.surface',
-                      }}
-                    />
-                  )}
-                  {sample.macroBurst && (
-                    <Chip
-                      size="small"
-                      label={t.alerts.macroBurstTag}
-                      sx={{
-                        ml: 0.5,
-                        height: 18,
-                        fontSize: 10,
+                        ...numericFont,
+                        fontSize: 12,
                         color: 'text.secondary',
-                        backgroundColor: 'surface.subtle',
+                        whiteSpace: 'nowrap',
                       }}
-                    />
+                    >
+                      {formatDateTime(sample.at, 'MM-dd HH:mm')}
+                    </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onSelectSymbol(sample.instId)
+                        }}
+                        sx={{
+                          minWidth: 0,
+                          px: 0.5,
+                          height: 'auto',
+                          fontWeight: 600,
+                          fontSize: 13,
+                        }}
+                      >
+                        {sample.instId.split('-')[0]}
+                      </Button>
+                      <DirectionBadge direction={sample.direction} />
+                      {sample.tier === 'high' && (
+                        <Chip
+                          size="small"
+                          label={t.alerts.highPriorityTag}
+                          sx={{
+                            ml: 0.5,
+                            height: 18,
+                            fontSize: 10,
+                            color: 'signal.main',
+                            backgroundColor: 'signal.surface',
+                            '& .MuiChip-label': { px: 0.75 },
+                          }}
+                        />
+                      )}
+                      {sample.macroBurst && (
+                        <Chip
+                          size="small"
+                          label={t.alerts.macroBurstTag}
+                          sx={{
+                            ml: 0.5,
+                            height: 18,
+                            fontSize: 10,
+                            color: 'text.secondary',
+                            backgroundColor: 'surface.subtle',
+                            '& .MuiChip-label': { px: 0.75 },
+                          }}
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={
+                          sample.source === 'live'
+                            ? t.signalLab.badgeLive
+                            : t.signalLab.badgeBacktest
+                        }
+                        sx={{
+                          height: 18,
+                          fontSize: 10,
+                          backgroundColor: 'surface.subtle',
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Typography sx={{ fontSize: 12, fontWeight: 500 }}>
+                        {sample.headline}
+                      </Typography>
+                      <Typography
+                        sx={{ fontSize: 11, color: 'text.secondary' }}
+                      >
+                        {sample.kinds.map(kindLabel).join(' · ')}
+                      </Typography>
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{ ...numericFont, fontSize: 12 }}
+                    >
+                      {formatNumber(sample.triggerPrice, 6)}
+                    </TableCell>
+                    <TableCell align="right">
+                      <OutcomeCell
+                        metric={sample.outcomes?.m5}
+                        direction={sample.direction}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <OutcomeCell
+                        metric={sample.outcomes?.m15}
+                        direction={sample.direction}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <OutcomeCell
+                        metric={sample.outcomes?.h1}
+                        direction={sample.direction}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <OutcomeCell
+                        metric={sample.outcomes?.h4}
+                        direction={sample.direction}
+                      />
+                    </TableCell>
+                  </TableRow>
+
+                  {expanded && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={10}
+                        sx={{
+                          py: 1.5,
+                          px: 2.5,
+                          backgroundColor: 'surface.subtle',
+                        }}
+                      >
+                        <Stack
+                          direction={{ xs: 'column', sm: 'row' }}
+                          sx={{
+                            gap: 2,
+                            alignItems: { xs: 'stretch', sm: 'flex-start' },
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          <Stack sx={{ gap: 1.25, flex: 1, minWidth: 0 }}>
+                            {!hasDetails ? (
+                              <Typography
+                                sx={{ fontSize: 12, color: 'text.secondary' }}
+                              >
+                                {t.signalLab.noDetails}
+                              </Typography>
+                            ) : (
+                              <>
+                                {sample.reasons.length > 0 && (
+                                  <Stack sx={{ gap: 0.75 }}>
+                                    <Typography
+                                      sx={{
+                                        fontSize: 11,
+                                        fontWeight: 600,
+                                        color: 'text.secondary',
+                                      }}
+                                    >
+                                      {t.signalLab.reasonsLabel}
+                                    </Typography>
+                                    <Stack sx={{ gap: 0.5 }}>
+                                      {sample.reasons.map((reason, idx) => (
+                                        <Stack
+                                          key={`${reason.kind}-${idx}`}
+                                          direction="row"
+                                          sx={{
+                                            alignItems: 'center',
+                                            gap: 1,
+                                            flexWrap: 'wrap',
+                                          }}
+                                        >
+                                          <Chip
+                                            size="small"
+                                            label={kindLabel(reason.kind)}
+                                            sx={{
+                                              height: 20,
+                                              fontSize: 11,
+                                              fontWeight: 500,
+                                              backgroundColor:
+                                                'background.paper',
+                                              border: '1px solid',
+                                              borderColor: 'surface.border',
+                                            }}
+                                          />
+                                          <Typography
+                                            sx={{
+                                              fontSize: 12,
+                                              fontWeight: 500,
+                                            }}
+                                          >
+                                            {reason.label}
+                                          </Typography>
+                                          {reason.detail &&
+                                            reason.detail !== reason.label && (
+                                              <Typography
+                                                sx={{
+                                                  fontSize: 12,
+                                                  color: 'text.secondary',
+                                                }}
+                                              >
+                                                — {reason.detail}
+                                              </Typography>
+                                            )}
+                                        </Stack>
+                                      ))}
+                                    </Stack>
+                                  </Stack>
+                                )}
+
+                                {((sample.context?.length ?? 0) > 0 ||
+                                  sample.backdropKinds.length > 0) && (
+                                  <Stack sx={{ gap: 0.75 }}>
+                                    <Typography
+                                      sx={{
+                                        fontSize: 11,
+                                        fontWeight: 600,
+                                        color: 'text.secondary',
+                                      }}
+                                    >
+                                      {t.signalLab.contextLabel}
+                                    </Typography>
+                                    {sample.context?.length ? (
+                                      <Stack sx={{ gap: 0.5 }}>
+                                        {sample.context.map((ctx, idx) => (
+                                          <Stack
+                                            key={`${ctx.kind}-${idx}`}
+                                            direction="row"
+                                            sx={{
+                                              alignItems: 'center',
+                                              gap: 1,
+                                              flexWrap: 'wrap',
+                                            }}
+                                          >
+                                            <Chip
+                                              size="small"
+                                              label={backdropLabel(ctx.kind)}
+                                              sx={{
+                                                height: 20,
+                                                fontSize: 11,
+                                                backgroundColor:
+                                                  'background.paper',
+                                                border: '1px solid',
+                                                borderColor: 'surface.border',
+                                              }}
+                                            />
+                                            <Typography
+                                              sx={{
+                                                fontSize: 12,
+                                                color: 'text.secondary',
+                                              }}
+                                            >
+                                              {ctx.detail || ctx.label}
+                                            </Typography>
+                                          </Stack>
+                                        ))}
+                                      </Stack>
+                                    ) : (
+                                      <Stack
+                                        direction="row"
+                                        sx={{ gap: 0.75, flexWrap: 'wrap' }}
+                                      >
+                                        {sample.backdropKinds.map((kind) => (
+                                          <Chip
+                                            key={kind}
+                                            size="small"
+                                            label={backdropLabel(kind)}
+                                            sx={{
+                                              height: 20,
+                                              fontSize: 11,
+                                              backgroundColor:
+                                                'background.paper',
+                                              border: '1px solid',
+                                              borderColor: 'surface.border',
+                                            }}
+                                          />
+                                        ))}
+                                      </Stack>
+                                    )}
+                                  </Stack>
+                                )}
+                              </>
+                            )}
+                          </Stack>
+
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            endIcon={
+                              <OpenInNewRoundedIcon sx={{ fontSize: 14 }} />
+                            }
+                            onClick={() => onSelectSymbol(sample.instId)}
+                            sx={{ flexShrink: 0, alignSelf: 'flex-start' }}
+                          >
+                            {t.signalLab.openChart}
+                          </Button>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
                   )}
-                </TableCell>
-                <TableCell>
-                  <Chip
-                    size="small"
-                    label={
-                      sample.source === 'live'
-                        ? t.signalLab.badgeLive
-                        : t.signalLab.badgeBacktest
-                    }
-                    sx={{
-                      height: 18,
-                      fontSize: 10,
-                      backgroundColor: 'surface.subtle',
-                    }}
-                  />
-                </TableCell>
-                <TableCell>
-                  <Typography sx={{ fontSize: 12, fontWeight: 500 }}>
-                    {sample.headline}
-                  </Typography>
-                  <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
-                    {sample.kinds.join(' · ')}
-                  </Typography>
-                </TableCell>
-                <TableCell align="right" sx={{ ...numericFont, fontSize: 12 }}>
-                  {formatNumber(sample.triggerPrice, 6)}
-                </TableCell>
-                <TableCell align="right">
-                  <OutcomeCell metric={sample.outcomes?.m5} />
-                </TableCell>
-                <TableCell align="right">
-                  <OutcomeCell metric={sample.outcomes?.m15} />
-                </TableCell>
-                <TableCell align="right">
-                  <OutcomeCell metric={sample.outcomes?.h1} />
-                </TableCell>
-                <TableCell align="right">
-                  <OutcomeCell metric={sample.outcomes?.h4} />
-                </TableCell>
-              </TableRow>
-            ))}
+                </Fragment>
+              )
+            })}
           </TableBody>
         </Table>
       </TableContainer>
+
+      {remaining > 0 && (
+        <Box
+          sx={{
+            p: 1.5,
+            textAlign: 'center',
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
+        >
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+          >
+            {t.signalLab.loadMore(remaining)}
+          </Button>
+        </Box>
+      )}
     </Paper>
   )
 }
