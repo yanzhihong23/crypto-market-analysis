@@ -1627,6 +1627,92 @@ function OrderflowImbalance() {
   )
 }
 
+function OrderflowCascade() {
+  const p = useDiagramPalette()
+  const tr = useTr()
+  const liqBars = [6, 8, 12, 24, 42, 48, 22, 10, 8]
+  return (
+    <Frame
+      title={tr(
+        '订单流 · 强平瀑布与耗尽反抽',
+        'Order flow · liquidation cascade & exhaustion',
+      )}
+      legend={[
+        { label: tr('价格', 'Price'), color: p.price },
+        {
+          label: tr('持仓量 OI', 'Open interest'),
+          color: p.accent,
+          dashed: true,
+        },
+        { label: tr('强平脉冲', 'Liquidations'), color: p.down },
+      ]}
+    >
+      {/* Price cascades vertically, then snaps back once liquidations dry up */}
+      <path
+        d="M28 42 L74 48 L112 58 L148 92 L182 114 L212 104 L256 76 L312 64 L368 56"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.3"
+      />
+      {/* Open interest drops sharply as positions get flushed */}
+      <path
+        d="M28 54 L74 52 L112 56 L148 76 L182 106 L224 110 L292 108 L368 104"
+        fill="none"
+        stroke={p.accent}
+        strokeWidth="1.9"
+        strokeDasharray="4 3"
+      />
+      <Dot cx={182} cy={114} fill={p.down} />
+      <Dot cx={256} cy={76} fill={p.up} />
+      <Label
+        x="190"
+        y="118"
+        text={tr('强平高潮 / OI 骤降', 'cascade climax · OI flush')}
+        fill={p.down}
+        size={10.5}
+      />
+      <Label
+        x="264"
+        y="68"
+        text={tr('清算停后收回', 'reclaim after flush')}
+        fill={p.up}
+        size={10.5}
+      />
+
+      {/* Pane separator */}
+      <line
+        x1="20"
+        x2="380"
+        y1="126"
+        y2="126"
+        stroke={p.grid}
+        strokeWidth="1.4"
+      />
+
+      {/* Liquidation bars */}
+      {liqBars.map((h, i) => (
+        <rect
+          key={i}
+          x={40 + i * 36}
+          y={186 - h}
+          width="18"
+          height={h}
+          rx="1.5"
+          fill={i === 4 || i === 5 ? p.down : p.muted}
+          opacity={i === 4 || i === 5 ? 0.85 : 0.45}
+        />
+      ))}
+      <Label
+        x="24"
+        y="142"
+        text={tr('强平量骤增 → 迅速衰减', 'liq spike → dries up')}
+        fill={p.muted}
+        size={11}
+      />
+    </Frame>
+  )
+}
+
 const DIAGRAMS: Record<TheoryDiagramId, () => ReactNode> = {
   'dow-degrees': DowDegrees,
   'dow-phases': DowPhases,
@@ -1650,6 +1736,7 @@ const DIAGRAMS: Record<TheoryDiagramId, () => ReactNode> = {
   'orderflow-liquidity': OrderflowLiquidity,
   'orderflow-absorption': OrderflowAbsorption,
   'orderflow-imbalance': OrderflowImbalance,
+  'orderflow-cascade': OrderflowCascade,
 }
 
 export default function TheoryDiagram({ id }: { id: TheoryDiagramId }) {

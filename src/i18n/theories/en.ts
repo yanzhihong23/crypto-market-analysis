@@ -8,7 +8,7 @@ export const theoriesEn: TheoriesContent = {
 
   stats: [
     { value: '7 schools', label: 'Core set' },
-    { value: '22 figures', label: 'Schematics' },
+    { value: '23 figures', label: 'Schematics' },
     { value: 'Structure first', label: 'Reading order' },
     { value: 'One narrative', label: 'Selection rule' },
   ],
@@ -226,7 +226,21 @@ export const theoriesEn: TheoriesContent = {
           title: 'Four quadrants: a shared vocabulary',
           body: [
             'Split price and volume into up/down and you get four basic reads. They are not automatic trade signals — they tag the bar or swing with a flow label, then location interprets it.',
-            'Rise on rising volume: common demand-dominant picture, what you want on trend legs and real breaks. Rise on falling volume: thin fuel or reluctant sellers; near a long trend’s end or at resistance, false-break weight rises. Fall on rising volume: supply released, often with downside breaks — separate one-off panic from ongoing distribution. Fall on falling volume: selling pressure fading, common on healthy pullbacks; a long quiet grind can also mean no bid.',
+            'Layer Wyckoff’s “Effort vs Result” on top: volume is effort, candle body travel is result. Extreme effort (heavy volume) yielding a tiny body or long wick means matching passive size is absorbing the push on the other side.',
+          ],
+          points: [
+            {
+              label: 'Price up/down on rising volume',
+              text: 'Participation confirms direction on trend legs and valid breaks; at the end of a vertical stretch with a long wick, it flips into climax exhaustion.',
+            },
+            {
+              label: 'Price up/down on falling volume',
+              text: 'Thin volume on a breakout raises false-break risk; thin volume on a with-trend pullback is healthy because sellers are not rushing out.',
+            },
+            {
+              label: 'Effort without result (huge vol, tiny body)',
+              text: 'Relative volume ≥2.5× producing a narrow body or heavy wick flags aggressive flow hitting passive absorption — tighten risk first.',
+            },
           ],
           diagram: 'vp-quadrants',
           caption:
@@ -257,10 +271,24 @@ export const theoriesEn: TheoriesContent = {
             'Expansion on the break, contraction on the retest: volume and structure confirm together, not a line touch alone.',
         },
         {
-          title: 'Divergence: a warning, not a reverse order',
+          title: 'Divergence & climax volume: warnings, not reverse orders',
           body: [
-            'Price at a higher high while volume or OBV cannot follow is a bearish-style warning; price at a lower low with shrinking volume may be exhaustion — or a liquidity drought. Always read with structural location.',
-            'The safest use of divergence is: trim, tighten, stop pyramiding — not a full reverse while the trend structure is still intact. Trends can run a long way after divergence prints.',
+            'Price at a higher high while volume or OBV cannot follow is a bearish warning; its late-trend twin is Buying/Selling Climax — an extreme 3×+ volume bar with a long wick after an extended run, marking forced closes or emotional exhaustion.',
+            'For both divergence and climax bars, the safest first response is to trim, tighten stops, and stop pyramiding — only trade the reverse once price structure actually breaks.',
+          ],
+          points: [
+            {
+              label: 'Bearish divergence (thin new high)',
+              text: 'Two consecutive highs on shrinking volume → fading follow-through; stop chasing.',
+            },
+            {
+              label: 'Climax volume',
+              text: '3×+ volume spike with a long rejection wick at a stretch extreme → blow-off exhaustion that often shifts into balance or snapback.',
+            },
+            {
+              label: 'Exhaustion vs no-bid drift',
+              text: 'Shrinking volume at lows only signals exhaustion at key support with a reclaim; drifting lower on thin volume in mid-air simply means no buyers.',
+            },
           ],
           diagram: 'vp-divergence',
           caption:
@@ -332,10 +360,24 @@ export const theoriesEn: TheoriesContent = {
             'Satisfy “2 holds above 0, 4 stays clear of 1” before arguing about a pretty five.',
         },
         {
-          title: 'Corrections A–B–C: same letters, different shapes',
+          title: 'Corrections A–B–C: shapes & alternation',
           body: [
-            'Corrections run against the primary trend; the basic form is three waves A–B–C. Zigzags are steeper and feel like a “real” fix; flats let B approach or exceed A’s origin and travel more sideways; complex combinations string simples together and invite over-labelling.',
-            'The point of recognising a correction is to avoid calling a consolidation wave 1 of a new impulse and loading size the wrong way.',
+            'Corrections run against the primary trend; the basic form is three waves A–B–C. Zigzags are steep and fast; flats let wave B probe or exceed A’s start and grind sideways (trapping breakout chasers); triangles commonly appear in wave 4 or B before one final thrust.',
+            'One of Elliott’s most practical rules is Alternation: if wave 2 is a sharp, deep zigzag, wave 4 tends to be a slow sideways flat or triangle (and vice versa). Knowing this stops you from bleeding fees chopping through wave 4.',
+          ],
+          points: [
+            {
+              label: 'Zigzag (5-3-5)',
+              text: 'Deep, swift pullback typical of wave 2; commonly lands in the 0.5–0.618 retrace band.',
+            },
+            {
+              label: 'Flat (3-3-5)',
+              text: 'Time-consuming sideways range where wave B often sweeps prior highs before wave C finishes.',
+            },
+            {
+              label: 'Wave selection',
+              text: 'Focus capital on wave 3 impulses and clean wave C legs; deliberately skip messy wave 4 and wave B chop.',
+            },
           ],
           diagram: 'elliott-correction',
           caption:
@@ -344,8 +386,22 @@ export const theoriesEn: TheoriesContent = {
         {
           title: 'Fibonacci: zones, not bullseyes',
           body: [
-            'Waves 2 and 4 often react in the 38.2%–61.8% retracement band; waves 5 and C often use equality or a 1.618 extension as a target zone. Treat these as places where a reaction is more likely; on arrival, ask whether structure and volume are exhausting — do not hang a must-fill limit.',
+            'Paired with wave counts, Fibonacci frames high-probability reaction bands and tests whether a setup has room for at least 1.5R. On arrival, read structure and volume rather than hanging blind must-fill limits.',
             'Waves supply the narrative; Fibonacci grids supply location — the same ruler as on the indicators page, hung here on a degree hypothesis.',
+          ],
+          points: [
+            {
+              label: 'Wave 2 retrace',
+              text: 'Commonly 0.5–0.618 (up to 0.786); breaching wave 1’s origin immediately voids the impulse count.',
+            },
+            {
+              label: 'Wave 3 extension',
+              text: 'Frequently reaches 1.618× wave 1 (up to 2.618× in strong crypto trends) with peak volume and momentum.',
+            },
+            {
+              label: 'Wave 4 / Wave 5 guides',
+              text: 'Wave 4 often retraces a shallow 0.236–0.382 of wave 3; wave 5 often equals wave 1 with momentum divergence — scale out into strength.',
+            },
           ],
           diagram: 'elliott-fib',
           caption:
@@ -419,8 +475,22 @@ export const theoriesEn: TheoriesContent = {
         {
           title: 'Accumulation: from cause to effect',
           body: [
-            'A sideways range after a decline may be accumulation. Teaching charts often show stopping action (SC), automatic rally, secondary test, a spring (false breakdown) then a sign of strength (SOS) that leaves the range into markup. Longer, better-turned ranges often precede larger trend “effects” — probabilistic, not guaranteed.',
-            'Discipline: until a break and retest confirm, the range is only an accumulation hypothesis. Do not stamp every pause with a full five-phase textbook map.',
+            'A sideways range after a decline may be accumulation. Longer, better-turned ranges often precede larger trend “effects” — probabilistic, not guaranteed.',
+            'Discipline: until a break and retest confirm, the range is only an accumulation hypothesis. Rather than memorising textbook codes, track these three tape behaviours.',
+          ],
+          points: [
+            {
+              label: 'SC (Selling Climax) + AR (Auto Rally)',
+              text: 'Heavy-volume stopping flush followed by a sharp bounce, setting the initial range floor and ceiling.',
+            },
+            {
+              label: 'ST (Secondary Test)',
+              text: 'Price retests the range floor on noticeably lighter volume and smaller spread, signalling selling exhaustion.',
+            },
+            {
+              label: 'SOS (Sign of Strength) + LPS',
+              text: 'Expanding break above the range ceiling followed by a quiet higher-low retest — promoting the hypothesis into markup.',
+            },
           ],
           diagram: 'wyckoff-accum',
           caption:
@@ -429,8 +499,22 @@ export const theoriesEn: TheoriesContent = {
         {
           title: 'Distribution: the mirror',
           body: [
-            'High sideways after a primary advance may be distribution. Clues include preliminary supply, upthrusts (false breaks to new highs that fail), secondary supply tests, then a break into markdown. It mirrors accumulation with supply and demand swapped.',
-            'Forcing “distribution” onto a with-trend flag is a common abuse — check whether the higher-timeframe trend is still intact first.',
+            'High sideways after a primary advance may be distribution — the exact mirror of accumulation, where large holders unload into euphoric breakout buyers.',
+            'Forcing “distribution” onto a with-trend flag is a common abuse — check higher-timeframe trend health first, then watch for these three signs of supply.',
+          ],
+          points: [
+            {
+              label: 'BC (Buying Climax) + AR (Auto Reaction)',
+              text: 'Euphoric heavy-volume surge that stalls and drops back, framing the upper balance box.',
+            },
+            {
+              label: 'UT / UTAD (Upthrust)',
+              text: 'False breakout above the range ceiling that absorbs late breakout longs and short stops before snapping back inside — the top mirror of a spring.',
+            },
+            {
+              label: 'SOW (Sign of Weakness) + LPSY',
+              text: 'Expanding breakdown below range support followed by a weak, low-volume bounce into markdown.',
+            },
           ],
           diagram: 'wyckoff-distrib',
           caption:
@@ -498,20 +582,48 @@ export const theoriesEn: TheoriesContent = {
       lede: 'State is the sequence of swing highs and lows: bullish (HH+HL), bearish (LH+LL), and transitions (BoS / ChoCH). It is the lowest common language of chart reading — other schools eventually ask whether structure changed.',
       sections: [
         {
-          title: 'Trend structure: HH/HL and LH/LL',
+          title: 'Trend structure: HH/HL and valid swings',
           body: [
-            'Bullish structure needs higher highs and higher lows; bearish structure mirrors that. Swing points must filter noise: timeframe decides what counts as a meaningful turn. Marking every wick on a tiny chart flips bias hourly.',
-            'A with-trend breach of a prior high/low is often called BoS (break of structure) and confirms continuation; entries more often sit on the following HL/LH retest than on the tip of the break bar.',
+            'Bullish structure requires higher highs (HH) and higher lows (HL); bearish structure mirrors that. The usual trap is marking every minor wiggle as a swing and flipping bias three times an hour.',
+            'Use the valid-swing rule: a pullback low only becomes a protected HL after price prints a new higher high (BoS). Any bounce before a new high is internal noise, not structural invalidation.',
+          ],
+          points: [
+            {
+              label: 'Protected HL / LH',
+              text: 'Only the swing low that actually drove a new HH counts as the protected HL — and the formal invalidation level of the uptrend.',
+            },
+            {
+              label: 'BoS (Break of Structure)',
+              text: 'A candle body closing beyond the prior swing high/low confirms continuation; best entries sit on the pullback after BoS, not the breakout tip.',
+            },
+            {
+              label: 'Internal vs external structure',
+              text: 'Lower-timeframe swings inside a higher-timeframe leg are internal — they time entries without changing external direction.',
+            },
           ],
           diagram: 'structure-trend',
           caption:
             'Clear HH/HL: bullish bias — hunt long triggers on HL retests.',
         },
         {
-          title: 'Change of character: what to do after ChoCH',
+          title: 'Change of character: ChoCH, sweeps & multi-TF nesting',
           body: [
-            'When price breaks a key swing against the prior trend (for example, under the last HL in a bull structure), that is ChoCH — a change-of-character warning. Bias may flip, but a new sequence is often incomplete.',
-            'The usual response in transition: cut size, tighten or exit, wait for a new HH/HL or LH/LL — do not full-size reverse on the first break bar. The clean dividing line is the candle close: a wick spiking past the swing and snapping back inside is a liquidity sweep (closer to a Wyckoff spring than a reversal); only a body closing beyond the level counts as a formal ChoCH.',
+            'Breaking the last protected HL against the prior trend is ChoCH (Change of Character). Yet most structure traders trip on one classic mistake: treating a lower-timeframe ChoCH as a higher-timeframe reversal.',
+            'Separate two rules cleanly: first, check the close — a wick spiking past and snapping back is a liquidity sweep, whereas only a body closing beyond counts as ChoCH; second, respect nesting — inside a 4H uptrend, a 15m bearish ChoCH is usually just the 4H HL pullback, and the subsequent 15m bullish ChoCH at 4H support is a prime with-trend entry.',
+          ],
+          points: [
+            {
+              label: 'Body close vs wick sweep',
+              text: 'Wick below HL then reclaim = liquidity sweep (like a Wyckoff spring); body closing below = formal ChoCH.',
+            },
+            {
+              label: 'Multi-TF nesting (HTF + LTF)',
+              text: 'Higher timeframe owns direction and key zones; lower-timeframe ChoCH signals when the pullback ends and realigns with HTF.',
+            },
+            {
+              label: 'Transition response',
+              text: 'After a same-timeframe ChoCH, trim or exit and wait for a lower high (LH) before building full reverse size.',
+            },
           ],
           diagram: 'structure-choch',
           caption:
@@ -520,8 +632,22 @@ export const theoriesEn: TheoriesContent = {
         {
           title: 'Premium and discount: pick a half of the swing',
           body: [
-            'Take a valid swing (low to high); equilibrium splits premium above from discount below. In an uptrend, pullbacks into discount fit “with the larger, against the smaller”; chasing in premium worsens payoff. Downtrends mirror that.',
-            'This often overlaps Fibonacci’s midpoint, but the logic is structural balance, not mysticism. It turns entries from “click the green” into “only click in the favourable half”.',
+            'Take a valid swing (protected HL to new HH); the 50% equilibrium (EQ) splits premium above from discount below. Buying pullbacks in discount naturally yields tighter stops and better R; chasing in premium gets stopped out by routine noise. Downtrends mirror that.',
+            'This overlaps Fibonacci’s midpoint, grounded in structural balance rather than mysticism. It turns entries from “click the green” into “only act in the favourable half”.',
+          ],
+          points: [
+            {
+              label: 'Uptrend → hunt longs in discount',
+              text: 'Retraces below 50% overlapping prior support, HVN, or an imbalance band offer clean R back to the prior high.',
+            },
+            {
+              label: 'Downtrend → hunt shorts in premium',
+              text: 'Wait for bounces above 50% into resistance rather than shorting right at range lows.',
+            },
+            {
+              label: 'Strong-trend exception',
+              text: 'Runaway trends sometimes only pull back to EQ (50%) or 0.382 — never fade the trend just because it did not reach deep discount.',
+            },
           ],
           diagram: 'structure-value',
           caption:
@@ -565,24 +691,52 @@ export const theoriesEn: TheoriesContent = {
       lede: 'Single bars and short combinations describe a brief auction: long wicks, engulfing, continuation pauses. They almost never form a system alone — only at support/resistance, structural turns or volume key levels do they act as entry, add or invalidation triggers.',
       sections: [
         {
-          title: 'Reversal family: wicks and engulfing',
+          title: 'Reversal family: Pin Bars and engulfing',
           body: [
-            'Hammers and shooting stars emphasise long wicks — rejection below or above. Bullish/bearish engulfing emphasises a body that eats the prior bar’s body, a short-term hand-off of control. Strength is body size, wick length and whether volume agrees.',
-            'A reversal pattern without location is noise. Draw the level or structural point first, then wait for the pattern — never the other way round.',
+            'Hammers and shooting stars (Pin Bars) signal sharp wick rejection; engulfing bars signal a full-body hand-off of control. Set hard geometric hurdles so “close enough” never turns every bar into a trigger.',
+            'Always wait for the candle to close — crypto candles routinely look like textbook hammers for ten minutes and close as full-body breakdowns.',
+          ],
+          points: [
+            {
+              label: 'Pin Bar hurdle',
+              text: 'Rejection wick at least 2× the body size, closing back inside the strong outer third of the bar, ideally on expanded volume.',
+            },
+            {
+              label: 'Valid engulfing hurdle',
+              text: 'The second candle’s body must completely cover the prior body (wick sweeps alone do not count), backed by relative volume.',
+            },
+            {
+              label: 'Two-bar reclaim (SFP)',
+              text: 'One bar sweeps a key level and the immediate next bar closes firmly back inside — often cleaner than a single Pin Bar on 15m/1H perps.',
+            },
           ],
           diagram: 'candle-reversal',
           caption:
             'Hammer and engulfing earn the lesson at support; a shooting star needs resistance to be the mirror.',
         },
         {
-          title: 'Continuation family: a pause inside the trend',
+          title: 'Continuation family: Inside Bars and trend pauses',
           body: [
-            'Patterns such as the rising three methods describe a brief counter-trend cluster of small bodies inside a strong trend, then a directional bar that resumes. Reading them as reversals is a common misread.',
-            'Their value is rhythm for adds or re-entries inside an existing structural trend — not a claim that the trend is over.',
+            'On crypto perpetuals, textbook “rising three methods” are rare; the workhorse continuation patterns are Inside Bars and tight bull/bear flags — 1–3 small candles staying strictly inside a strong mother bar, digesting gains rather than reversing.',
+            'Their job is providing tight stop anchors and add-on rhythm inside an established trend; mistaking a quiet high-level pause for exhaustion is one of the costliest trend-day traps.',
+          ],
+          points: [
+            {
+              label: 'Inside Bar coil break',
+              text: 'Child bar stays completely within the mother bar’s high/low; enter on a with-trend close beyond the mother bar, stop behind the opposite side.',
+            },
+            {
+              label: 'Healthy pause hallmarks',
+              text: 'Small counter-bodies holding above the mother bar’s 50% midpoint on shrinking volume → tight supply.',
+            },
+            {
+              label: 'Continuation void',
+              text: 'An expanding counter-bar wiping out the mother bar’s origin signals exhaustion rather than a pause — stand down.',
+            },
           ],
           diagram: 'candle-continuation',
           caption:
-            'The three small counter bars are a pause, not a reversal; the resume bar confirms continuation.',
+            'Small counter bars inside an impulse are a pause, not a reversal; an expanding resume bar confirms continuation.',
         },
         {
           title: 'Location decides everything',
@@ -699,9 +853,48 @@ export const theoriesEn: TheoriesContent = {
             'A violent liquidation cascade or news candle leaves thin two-way trade behind — appearing as a three-bar Fair Value Gap (FVG) on candles and a Low Volume Node (LVN) on Volume Profile.',
             'Once the initial rush cools, price frequently revisits that imbalance band to reprice before deciding whether to continue. Keeping this in mind cures chasing the tip of a vertical bar — better payoff sits on the retest.',
           ],
+          points: [
+            {
+              label: 'Valid retest',
+              text: 'Quiet pullback into the band’s 50% midpoint printing a rejection wick or lower-TF ChoCH in the original impulse direction.',
+            },
+            {
+              label: 'Invalidated imbalance (inversion)',
+              text: 'An expanding full-body close straight through the entire gap shows opposing control — the band can flip into reverse S/R.',
+            },
+            {
+              label: 'Confluence upgrade',
+              text: 'Imbalances overlapping discount/premium, prior break levels, or VAH/POC hold far better than isolated mid-air gaps.',
+            },
+          ],
           diagram: 'orderflow-imbalance',
           caption:
             'Fast displacement leaves an unfilled imbalance band (FVG/LVN); waiting for the retest improves R.',
+        },
+        {
+          title:
+            'Liquidation cascades & spoofing: how waterfalls start and stop',
+          body: [
+            'Perpetuals have a unique runaway loop — the liquidation cascade: hitting one cluster of leveraged longs forces the matching engine to dump market sells, which pushes price into the next liquidation tier. That selloff is forced inventory clearing rather than fresh conviction, marked by surging liquidations alongside collapsing Open Interest (OI).',
+            'On the passive side sits book spoofing: oversized limit walls placed a few ticks away to herd retail flow, then pulled right before getting filled. The only wall you trust is one that actually takes hits and leaves executed absorption in volume and CVD.',
+          ],
+          points: [
+            {
+              label: 'Never chase mid-cascade',
+              text: 'Liquidation fuel burns out fast while slippage explodes; when Vigil fires a squeeze-cascade regime, cut leverage and do not chase the waterfall.',
+            },
+            {
+              label: 'Exhaustion turn',
+              text: 'Liquidation bars dry up, OI stops collapsing, and price reclaims the swept level → often sparks a sharp snapback.',
+            },
+            {
+              label: 'Separating real walls from spoofs',
+              text: 'Resting depth alone is not enough — cross-check Vigil’s detail taker flow / CVD: executed fills stalling price count as real absorption; disappearing size is bait.',
+            },
+          ],
+          diagram: 'orderflow-cascade',
+          caption:
+            'Liquidation spikes + falling OI mean forced clearing; wait for the flush to stop and reclaim rather than chasing the steepest bar.',
         },
       ],
       playbook: {

@@ -37,6 +37,7 @@ export type TheoryDiagramId =
   | 'orderflow-liquidity'
   | 'orderflow-absorption'
   | 'orderflow-imbalance'
+  | 'orderflow-cascade'
 
 export type Line = { label: string; text: string }
 
