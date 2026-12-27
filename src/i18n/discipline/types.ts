@@ -83,15 +83,23 @@ export type DisciplineContent = {
   sizer: {
     title: string
     intro: string
+    quickJumpChecklist: string
+    quickJumpSizer: string
+    fillFromWatchlist: string
     equity: string
     risk: string
     entry: string
     stop: string
+    target: string
+    sideLong: string
+    sideShort: string
     riskAmount: string
     stopDistance: string
     size: string
     notional: string
     leverage: string
+    rTargetsLabel: string
+    plannedRewardLabel: string
     /** Shown instead of the numbers when the inputs cannot produce any. */
     incomplete: string
     /** Printed into the markdown, where there is nothing to type into. */

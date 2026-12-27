@@ -54,14 +54,15 @@ export default function MobileNavMenu() {
           },
         }}
       >
-        {/* Matches the toolbar's height and padding so the close button lands
-            on the button that opened it and the rule continues the app bar's. */}
+        {/* Matches the toolbar's height and safe-area inset so the close button
+            lands on the button that opened it and the rule continues the app bar's. */}
         <Stack
           direction="row"
           sx={{
             alignItems: 'center',
             justifyContent: 'flex-end',
-            height: 64,
+            pt: 'env(safe-area-inset-top, 0px)',
+            minHeight: 'calc(64px + env(safe-area-inset-top, 0px))',
             px: 2,
             borderBottom: `1px solid ${theme.vars.palette.divider}`,
           }}

@@ -2,33 +2,69 @@ import {
   Alert,
   Box,
   Button,
-  ButtonBase,
   Checkbox,
   Chip,
   Divider,
   FormControlLabel,
+  MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link as RouterLink } from 'react-router'
+import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined'
+import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
+import { useCallback, useMemo, useState } from 'react'
 
+import GuideLayout, {
+  GuideBullets,
+  GuideRelatedCard,
+  GuideSimpleTable,
+  GuideStatCard,
+} from '../components/guide/GuideLayout'
+import {
+  GUIDE_SCROLL_MARGIN,
+  scrollToGuideId,
+} from '../components/guide/shared'
+import { numericFont } from '../fonts'
 import {
   useDisciplineContent,
   type Block,
   type DisciplineContent,
   type Section,
 } from '../i18n/discipline'
+import { getOkxTickerSnapshot } from '../store/okxRealtimeTicker'
+import { useWatchlistStore } from '../store/useWatchlistStore'
+import { calculatePositionSize } from '../utils/positionSizer'
+
+const SIZER_DEFAULTS_KEY = 'discipline-sizer-defaults'
+
+interface SizerDefaults {
+  equity: string
+  risk: string
+}
+
+function readSizerDefaults(): SizerDefaults {
+  try {
+    const raw = window.localStorage.getItem(SIZER_DEFAULTS_KEY)
+    if (!raw) return { equity: '', risk: '1' }
+    const parsed = JSON.parse(raw) as Partial<SizerDefaults>
+    return {
+      equity: typeof parsed.equity === 'string' ? parsed.equity : '',
+      risk: typeof parsed.risk === 'string' && parsed.risk ? parsed.risk : '1',
+    }
+  } catch {
+    return { equity: '', risk: '1' }
+  }
+}
+
+function writeSizerDefaults(defaults: SizerDefaults) {
+  try {
+    window.localStorage.setItem(SIZER_DEFAULTS_KEY, JSON.stringify(defaults))
+  } catch {
+    // Ignore storage quota/privacy-mode errors.
+  }
+}
 
 function usePersistedChecklist(key: string) {
   const [state, setState] = useState<Record<string, boolean>>(() => {
@@ -62,36 +98,6 @@ function usePersistedChecklist(key: string) {
   return [state, setChecked] as const
 }
 
-/**
- * The app bar is fixed at 64. Below `md` the section chips sit under it and
- * take another 44, so an anchored heading has to clear both or it arrives
- * behind them. The scroll spy reads the same number, which is what keeps the
- * highlighted entry and the heading you actually landed on in agreement.
- */
-const HEADER_OFFSET = { xs: 64 + 44 + 12, md: 64 + 24 }
-
-function scrollToId(id: string) {
-  const el = document.getElementById(id)
-  if (!el) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function StatCard({ value, label }: { value: string; label: string }) {
-  return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 2, bgcolor: 'surface.subtle', borderColor: 'surface.border' }}
-    >
-      <Typography variant="h6" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-        {value}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-        {label}
-      </Typography>
-    </Paper>
-  )
-}
-
 function Card({
   title,
   trailing,
@@ -103,12 +109,7 @@ function Card({
 }) {
   return (
     // No `height: 100%` here. A grid item already stretches to its row, so it
-    // bought nothing — and it is a percentage resolved against a row whose
-    // height is decided by this very card. Blink shrugs that off; WebKit
-    // resolved it against something further up, inflated every card to about
-    // three times its content, and left the section's own height measured
-    // from before the inflation, so the next heading drew on top of it. On an
-    // iPad the whole page came apart from this one line.
+    // bought nothing — and WebKit resolved it against a higher ancestor on iPad.
     <Paper variant="outlined" sx={{ p: 2, borderColor: 'surface.border' }}>
       <Stack
         direction="row"
@@ -153,82 +154,6 @@ function CardGrid({
     >
       {children}
     </Box>
-  )
-}
-
-function SimpleTable({
-  headers,
-  rows,
-}: {
-  headers: string[]
-  rows: string[][]
-}) {
-  return (
-    <TableContainer
-      component={Paper}
-      variant="outlined"
-      sx={{ borderColor: 'surface.border' }}
-    >
-      {/* Three and four column tables squeezed into a phone break every cell
-          down to two or three characters a line. Give them a floor and let the
-          container scroll sideways instead. The floor stays under the content
-          column on a desktop, so nothing scrolls there. */}
-      <Table
-        size="small"
-        sx={{ minWidth: headers.length >= 3 ? 160 * headers.length + 160 : 0 }}
-      >
-        <TableHead>
-          <TableRow>
-            {headers.map((h) => (
-              <TableCell
-                key={h}
-                sx={{ fontWeight: 600, bgcolor: 'surface.subtle' }}
-              >
-                {h}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row, i) => (
-            <TableRow key={i}>
-              {row.map((cell, j) => (
-                <TableCell
-                  key={j}
-                  sx={{
-                    color: j === 0 ? 'text.primary' : 'text.secondary',
-                    fontWeight: j === 0 ? 500 : 400,
-                    verticalAlign: 'top',
-                    // The cap keeps the subject column from eating the row.
-                    // The floor is what stops WebKit reading the cap as
-                    // licence to collapse the column to min-content — which,
-                    // for text that breaks between any two characters, is one
-                    // character per line. On an iPad the subject column came
-                    // out as a vertical strip.
-                    minWidth: j === 0 ? 88 : undefined,
-                    maxWidth: j === 0 ? 220 : undefined,
-                  }}
-                >
-                  {cell}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
-}
-
-function Bullets({ items }: { items: string[] }) {
-  return (
-    <Stack sx={{ gap: 1 }}>
-      {items.map((item) => (
-        <Typography key={item} variant="body2" color="text.secondary">
-          {item}
-        </Typography>
-      ))}
-    </Stack>
   )
 }
 
@@ -309,56 +234,80 @@ function Checklist({
   )
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({
+  label,
+  value,
+  color,
+}: {
+  label: string
+  value: string
+  color?: string
+}) {
   return (
     <Box>
       <Typography variant="caption" color="text.secondary">
         {label}
       </Typography>
-      <Typography sx={{ fontWeight: 600 }}>{value}</Typography>
+      <Typography
+        sx={{
+          fontWeight: 600,
+          color: color ?? 'text.primary',
+          ...numericFont,
+        }}
+      >
+        {value}
+      </Typography>
     </Box>
   )
 }
 
-/**
- * The page says four times over to size back from the stop rather than picking
- * a position and fitting a stop around it, and then gave you nowhere to do it.
- * Arithmetic only: no quote is fetched and nothing is stored.
- */
 function Sizer({ content }: { content: DisciplineContent }) {
   const t = content.sizer
-  const [equity, setEquity] = useState('')
-  const [risk, setRisk] = useState('1')
+  const instIds = useWatchlistStore((state) => state.instIds)
+  const [defaults, setDefaults] = useState<SizerDefaults>(readSizerDefaults)
   const [entry, setEntry] = useState('')
   const [stop, setStop] = useState('')
+  const [target, setTarget] = useState('')
+  const [selectedSymbol, setSelectedSymbol] = useState('')
 
-  const result = useMemo(() => {
-    const e = Number(equity)
-    const r = Number(risk)
-    const inPrice = Number(entry)
-    const stopPrice = Number(stop)
-    const distance = Math.abs(inPrice - stopPrice)
+  const setEquity = useCallback((equity: string) => {
+    setDefaults((prev) => {
+      const next = { ...prev, equity }
+      writeSizerDefaults(next)
+      return next
+    })
+  }, [])
 
-    if (!(e > 0 && r > 0 && inPrice > 0 && stopPrice > 0 && distance > 0)) {
-      return null
+  const setRisk = useCallback((risk: string) => {
+    setDefaults((prev) => {
+      const next = { ...prev, risk }
+      writeSizerDefaults(next)
+      return next
+    })
+  }, [])
+
+  const handlePickSymbol = useCallback((instId: string) => {
+    setSelectedSymbol(instId)
+    if (!instId) return
+    const snap = getOkxTickerSnapshot(instId)
+    const liveLast = snap?.last ? Number(snap.last.replace(/,/g, '')) : NaN
+    if (Number.isFinite(liveLast) && liveLast > 0) {
+      setEntry(String(liveLast))
     }
+  }, [])
 
-    const amount = (e * r) / 100
-    const size = amount / distance
-    const notional = size * inPrice
+  const result = useMemo(
+    () =>
+      calculatePositionSize({
+        equity: Number(defaults.equity),
+        riskPercent: Number(defaults.risk),
+        entry: Number(entry),
+        stop: Number(stop),
+        target: target.trim() ? Number(target) : null,
+      }),
+    [defaults.equity, defaults.risk, entry, stop, target],
+  )
 
-    return {
-      amount,
-      distance,
-      distancePercent: (distance / inPrice) * 100,
-      size,
-      notional,
-      leverage: notional / e,
-    }
-  }, [equity, risk, entry, stop])
-
-  // Four to six significant digits covers an account balance and a DOGE tick
-  // without printing either as exponential.
   const num = (value: number, digits = 2) =>
     value.toLocaleString(undefined, {
       maximumFractionDigits: digits,
@@ -381,8 +330,91 @@ function Sizer({ content }: { content: DisciplineContent }) {
   )
 
   return (
-    <Paper variant="outlined" sx={{ p: 2, borderColor: 'surface.border' }}>
-      <Typography sx={{ fontWeight: 600, mb: 0.5 }}>{t.title}</Typography>
+    <Paper
+      id="sizer"
+      variant="outlined"
+      sx={{
+        p: 2,
+        borderColor: 'surface.border',
+        scrollMarginTop: GUIDE_SCROLL_MARGIN,
+      }}
+    >
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          justifyContent: 'space-between',
+          gap: 1.25,
+          mb: 1,
+        }}
+      >
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Typography sx={{ fontWeight: 600 }}>{t.title}</Typography>
+          {result && (
+            <Chip
+              size="small"
+              label={result.side === 'long' ? t.sideLong : t.sideShort}
+              sx={{
+                height: 20,
+                fontSize: 11,
+                fontWeight: 600,
+                color: result.side === 'long' ? 'market.up' : 'market.down',
+                backgroundColor:
+                  result.side === 'long'
+                    ? 'market.upSurface'
+                    : 'market.downSurface',
+              }}
+            />
+          )}
+        </Stack>
+
+        {instIds.length > 0 && (
+          <TextField
+            select
+            size="small"
+            value={selectedSymbol}
+            onChange={(e) => handlePickSymbol(e.target.value)}
+            sx={{ minWidth: 184 }}
+            slotProps={{
+              select: { displayEmpty: true },
+              input: { sx: { height: 32, fontSize: 12 } },
+            }}
+          >
+            <MenuItem value="">
+              <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
+                {t.fillFromWatchlist}
+              </Typography>
+            </MenuItem>
+            {instIds.map((instId) => {
+              const snap = getOkxTickerSnapshot(instId)
+              const symbol = instId.split('-')[0]
+              return (
+                <MenuItem key={instId} value={instId} sx={{ fontSize: 12 }}>
+                  <Stack
+                    direction="row"
+                    sx={{
+                      width: '100%',
+                      justifyContent: 'space-between',
+                      gap: 1.5,
+                    }}
+                  >
+                    <span>{symbol}</span>
+                    {snap?.last && (
+                      <Box
+                        component="span"
+                        sx={{ color: 'text.secondary', ...numericFont }}
+                      >
+                        {snap.last}
+                      </Box>
+                    )}
+                  </Stack>
+                </MenuItem>
+              )
+            })}
+          </TextField>
+        )}
+      </Stack>
+
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {t.intro}
       </Typography>
@@ -391,13 +423,18 @@ function Sizer({ content }: { content: DisciplineContent }) {
         sx={{
           display: 'grid',
           gap: 1.5,
-          gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
+          gridTemplateColumns: {
+            xs: '1fr 1fr',
+            sm: 'repeat(3, 1fr)',
+            md: 'repeat(5, 1fr)',
+          },
         }}
       >
-        {field(t.equity, equity, setEquity)}
-        {field(t.risk, risk, setRisk)}
+        {field(t.equity, defaults.equity, setEquity)}
+        {field(t.risk, defaults.risk, setRisk)}
         {field(t.entry, entry, setEntry)}
         {field(t.stop, stop, setStop)}
+        {field(t.target, target, setTarget)}
       </Box>
 
       <Box
@@ -415,10 +452,10 @@ function Sizer({ content }: { content: DisciplineContent }) {
       >
         {result ? (
           <>
-            <Figure label={t.riskAmount} value={num(result.amount)} />
+            <Figure label={t.riskAmount} value={num(result.riskAmount)} />
             <Figure
               label={t.stopDistance}
-              value={`${num(result.distancePercent)}%`}
+              value={`${num(result.stopDistancePercent)}%`}
             />
             <Figure label={t.size} value={num(result.size, 6)} />
             <Figure label={t.notional} value={num(result.notional)} />
@@ -430,6 +467,51 @@ function Sizer({ content }: { content: DisciplineContent }) {
           </Typography>
         )}
       </Box>
+
+      {result && (result.rTargets.length > 0 || result.plannedR !== null) && (
+        <Stack
+          direction="row"
+          sx={{
+            mt: 1.5,
+            gap: 1.5,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          {result.rTargets.length > 0 && (
+            <Stack
+              direction="row"
+              sx={{ gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}
+            >
+              <Typography variant="caption" color="text.secondary">
+                {t.rTargetsLabel}
+              </Typography>
+              {result.rTargets.map((level) => (
+                <Chip
+                  key={level.multiple}
+                  size="small"
+                  label={`${level.multiple}R · ${num(level.price, 6)} (+${num(level.profit)})`}
+                  sx={{
+                    height: 22,
+                    fontSize: 11,
+                    bgcolor: 'surface.subtle',
+                    ...numericFont,
+                  }}
+                />
+              ))}
+            </Stack>
+          )}
+
+          {result.plannedR !== null && result.plannedProfit !== null && (
+            <Figure
+              label={t.plannedRewardLabel}
+              value={`${result.plannedR > 0 ? '+' : ''}${num(result.plannedR, 2)}R (${result.plannedProfit > 0 ? '+' : ''}${num(result.plannedProfit)})`}
+              color={result.plannedR >= 1.5 ? 'market.up' : 'market.down'}
+            />
+          )}
+        </Stack>
+      )}
 
       <Typography
         variant="caption"
@@ -473,7 +555,14 @@ function BlockView({
       )
 
     case 'table':
-      return <SimpleTable headers={block.headers} rows={block.rows} />
+      return (
+        <GuideSimpleTable
+          headers={block.headers}
+          rows={block.rows}
+          minWidthExtra={160}
+          subjectMaxWidth={220}
+        />
+      )
 
     case 'subTable':
       return (
@@ -481,7 +570,12 @@ function BlockView({
           <Typography sx={{ fontWeight: 600, mb: 1.25 }}>
             {block.title}
           </Typography>
-          <SimpleTable headers={block.headers} rows={block.rows} />
+          <GuideSimpleTable
+            headers={block.headers}
+            rows={block.rows}
+            minWidthExtra={160}
+            subjectMaxWidth={220}
+          />
         </Paper>
       )
 
@@ -518,7 +612,7 @@ function BlockView({
         <CardGrid columns={block.items.length >= 3 ? 3 : 2}>
           {block.items.map((item) => (
             <Card key={item.title} title={item.title}>
-              <Bullets items={item.items} />
+              <GuideBullets items={item.items} plain />
             </Card>
           ))}
         </CardGrid>
@@ -530,7 +624,7 @@ function BlockView({
           <Typography sx={{ fontWeight: 600, mb: 0.5 }}>
             {block.title}
           </Typography>
-          <Bullets items={block.items} />
+          <GuideBullets items={block.items} plain />
         </Alert>
       )
 
@@ -555,7 +649,7 @@ function SectionView({
       component="section"
       sx={{
         gap: 1.5,
-        scrollMarginTop: { xs: HEADER_OFFSET.xs, md: HEADER_OFFSET.md },
+        scrollMarginTop: GUIDE_SCROLL_MARGIN,
       }}
     >
       <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
@@ -568,115 +662,6 @@ function SectionView({
   )
 }
 
-function TableOfContents({
-  label,
-  entries,
-  activeId,
-}: {
-  label: string
-  entries: { id: string; label: string }[]
-  activeId: string
-}) {
-  return (
-    <Paper
-      component="nav"
-      aria-label={label}
-      variant="outlined"
-      sx={{
-        p: 1.5,
-        borderColor: 'surface.border',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ px: 1, mb: 0.5, display: 'block', fontWeight: 600 }}
-      >
-        {label}
-      </Typography>
-      <Stack sx={{ gap: 0.25 }}>
-        {entries.map((item) => {
-          const active = item.id === activeId
-          return (
-            <ButtonBase
-              key={item.id}
-              onClick={() => scrollToId(item.id)}
-              aria-current={active ? 'true' : undefined}
-              sx={{
-                display: 'block',
-                textAlign: 'left',
-                px: 1,
-                py: 0.75,
-                borderRadius: 1,
-                color: active ? 'primary.main' : 'text.secondary',
-                bgcolor: active ? 'surface.subtle' : 'transparent',
-                fontWeight: active ? 600 : 400,
-                fontSize: 13,
-                lineHeight: 1.35,
-                borderLeft: '2px solid',
-                borderColor: active ? 'primary.main' : 'transparent',
-                '&:hover': { bgcolor: 'surface.subtle', color: 'text.primary' },
-              }}
-            >
-              {item.label}
-            </ButtonBase>
-          )
-        })}
-      </Stack>
-    </Paper>
-  )
-}
-
-function MobileToc({
-  label,
-  entries,
-  activeId,
-}: {
-  label: string
-  entries: { id: string; label: string }[]
-  activeId: string
-}) {
-  return (
-    <Box
-      component="nav"
-      aria-label={label}
-      sx={{
-        display: { xs: 'block', md: 'none' },
-        position: 'sticky',
-        // Flush against the app bar, not 8px under its top edge, which is
-        // where the row's own padding used to disappear.
-        top: 64,
-        zIndex: 2,
-        mx: -2,
-        px: 2,
-        py: 1,
-        bgcolor: 'background.default',
-        borderBottom: '1px solid',
-        borderColor: 'surface.border',
-      }}
-    >
-      <Stack
-        direction="row"
-        sx={{ gap: 1, overflowX: 'auto', pb: 0.5, scrollbarWidth: 'thin' }}
-      >
-        {entries.map((item) => (
-          <Chip
-            key={item.id}
-            size="small"
-            label={item.label}
-            onClick={() => scrollToId(item.id)}
-            color={item.id === activeId ? 'primary' : 'default'}
-            variant={item.id === activeId ? 'filled' : 'outlined'}
-            aria-current={item.id === activeId ? 'true' : undefined}
-            sx={{ flexShrink: 0 }}
-          />
-        ))}
-      </Stack>
-    </Box>
-  )
-}
-
 /**
  * Chart-reading and risk rules as a readable board with in-page contents. The
  * words live in `i18n/discipline`, which the markdown under `docs/` is printed
@@ -684,202 +669,103 @@ function MobileToc({
  * only one copy of them.
  */
 function TradingDisciplineView({ content }: { content: DisciplineContent }) {
-  const entries = content.sections.map((s) => ({ id: s.id, label: s.label }))
-
-  const [activeId, setActiveId] = useState<string>(content.sections[0].id)
-  const theme = useTheme()
-  const mdUp = useMediaQuery(theme.breakpoints.up('md'))
-  const offset = mdUp ? HEADER_OFFSET.md : HEADER_OFFSET.xs
-
-  // An IntersectionObserver was the obvious thing here and it was wrong twice
-  // over. Its callback is handed only the sections whose visibility *changed*,
-  // so a section leaving arrives alone as `isIntersecting: false` and leaves
-  // nothing to promote — the highlight simply stopped moving partway down the
-  // page. And the sections run 200–650px against a band a quarter of the
-  // viewport tall, so most of them can never reach a ratio threshold relative
-  // to themselves anyway. Reading the positions off the scroll answers the
-  // question directly: the active section is the last one whose top has
-  // crossed under the header.
-  useEffect(() => {
-    const ids = content.sections.map((s) => s.id)
-    let frame = 0
-
-    const sync = () => {
-      frame = 0
-
-      let current = ids[0]
-      for (const id of ids) {
-        const el = document.getElementById(id)
-        if (el && el.getBoundingClientRect().top <= offset + 1) current = id
-      }
-
-      // What follows the last section is shorter than a viewport, so its top
-      // never makes it under the header and the entry for it would never light
-      // up. Reaching the bottom of the page is the signal instead.
-      const doc = document.documentElement
-      if (window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
-        current = ids[ids.length - 1]
-      }
-
-      setActiveId(current)
-    }
-
-    const onScroll = () => {
-      if (frame) return
-      frame = requestAnimationFrame(sync)
-    }
-
-    sync()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-    }
-  }, [content, offset])
+  const entries = useMemo(
+    () => content.sections.map((s) => ({ id: s.id, label: s.label })),
+    [content],
+  )
 
   return (
-    <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
-      <MobileToc
-        label={content.tocLabel}
-        entries={entries}
-        activeId={activeId}
-      />
+    <GuideLayout tocLabel={content.tocLabel} entries={entries}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{
+          alignItems: { xs: 'flex-start', sm: 'flex-end' },
+          justifyContent: 'space-between',
+          gap: 1.5,
+        }}
+      >
+        <Stack sx={{ gap: 1 }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+            {content.title}
+          </Typography>
+          <Typography color="text.secondary">{content.lede}</Typography>
+        </Stack>
+
+        <Stack direction="row" sx={{ gap: 1, flexShrink: 0, flexWrap: 'wrap' }}>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<ChecklistRoundedIcon sx={{ fontSize: 16 }} />}
+            onClick={() => scrollToGuideId('pre-trade')}
+          >
+            {content.sizer.quickJumpChecklist}
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<CalculateOutlinedIcon sx={{ fontSize: 16 }} />}
+            onClick={() => scrollToGuideId('sizer')}
+          >
+            {content.sizer.quickJumpSizer}
+          </Button>
+        </Stack>
+      </Stack>
 
       <Box
         sx={{
           display: 'grid',
-          gap: 3,
-          gridTemplateColumns: { xs: '1fr', md: '200px minmax(0, 1fr)' },
-          alignItems: 'start',
-          mt: { xs: 1.5, md: 0 },
+          gap: 1.5,
+          gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
         }}
       >
-        <Box
-          sx={{
-            display: { xs: 'none', md: 'block' },
-            position: 'sticky',
-            top: 88,
-            // Dynamic viewport units, because on a tablet `vh` is the height
-            // the page would have with the browser chrome collapsed — the
-            // contents would run past the bottom of what you can actually see
-            // and the last few entries would be unreachable.
-            maxHeight: 'calc(100dvh - 104px)',
-            overflowY: 'auto',
-          }}
-        >
-          <TableOfContents
-            label={content.tocLabel}
-            entries={entries}
-            activeId={activeId}
+        {content.stats.map((stat) => (
+          <GuideStatCard
+            key={stat.label}
+            value={stat.value}
+            label={stat.label}
           />
-        </Box>
-
-        <Stack sx={{ gap: 3, minWidth: 0 }}>
-          <Stack sx={{ gap: 1 }}>
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-              {content.title}
-            </Typography>
-            <Typography color="text.secondary">{content.lede}</Typography>
-          </Stack>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gap: 1.5,
-              gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
-            }}
-          >
-            {content.stats.map((stat) => (
-              <StatCard
-                key={stat.label}
-                value={stat.value}
-                label={stat.label}
-              />
-            ))}
-          </Box>
-
-          <Alert severity="warning" variant="outlined">
-            {content.principle}
-          </Alert>
-
-          {content.sections.map((section) => (
-            <Stack key={section.id} sx={{ gap: 3 }}>
-              {section.rule ? <Divider /> : null}
-              <SectionView section={section} content={content} />
-            </Stack>
-          ))}
-
-          <Paper
-            variant="outlined"
-            sx={{ p: 2.5, borderColor: 'surface.border' }}
-          >
-            <Typography
-              variant="subtitle2"
-              color="text.secondary"
-              sx={{ mb: 1 }}
-            >
-              {content.closing.label}
-            </Typography>
-            <Typography
-              variant="h6"
-              sx={{ fontWeight: 600, color: 'primary.main', mb: 1.5 }}
-            >
-              {content.closing.oneLiner}
-            </Typography>
-            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
-              {content.closing.chips.map((label) => (
-                <Chip
-                  key={label}
-                  size="small"
-                  label={label}
-                  sx={{ bgcolor: 'surface.subtle' }}
-                />
-              ))}
-            </Stack>
-          </Paper>
-
-          {content.related ? (
-            <Paper
-              variant="outlined"
-              sx={{
-                p: 2.5,
-                borderColor: 'surface.border',
-                bgcolor: 'surface.subtle',
-              }}
-            >
-              <Typography
-                variant="subtitle2"
-                color="text.secondary"
-                sx={{ mb: 0.75 }}
-              >
-                {content.related.label}
-              </Typography>
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mb: 1.5 }}
-              >
-                {content.related.text}
-              </Typography>
-              <Button
-                component={RouterLink}
-                to={content.related.href}
-                variant="contained"
-                size="small"
-              >
-                {content.related.cta}
-              </Button>
-            </Paper>
-          ) : null}
-
-          <Typography variant="caption" color="text.disabled">
-            {content.closing.disclaimer}
-          </Typography>
-        </Stack>
+        ))}
       </Box>
-    </Box>
+
+      <Alert severity="warning" variant="outlined">
+        {content.principle}
+      </Alert>
+
+      {content.sections.map((section) => (
+        <Stack key={section.id} sx={{ gap: 3 }}>
+          {section.rule ? <Divider /> : null}
+          <SectionView section={section} content={content} />
+        </Stack>
+      ))}
+
+      <Paper variant="outlined" sx={{ p: 2.5, borderColor: 'surface.border' }}>
+        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+          {content.closing.label}
+        </Typography>
+        <Typography
+          variant="h6"
+          sx={{ fontWeight: 600, color: 'primary.main', mb: 1.5 }}
+        >
+          {content.closing.oneLiner}
+        </Typography>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+          {content.closing.chips.map((label) => (
+            <Chip
+              key={label}
+              size="small"
+              label={label}
+              sx={{ bgcolor: 'surface.subtle' }}
+            />
+          ))}
+        </Stack>
+      </Paper>
+
+      {content.related ? <GuideRelatedCard related={content.related} /> : null}
+
+      <Typography variant="caption" color="text.disabled">
+        {content.closing.disclaimer}
+      </Typography>
+    </GuideLayout>
   )
 }
 

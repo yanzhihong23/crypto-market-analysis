@@ -1,154 +1,29 @@
 import {
   Alert,
   Box,
-  Button,
-  ButtonBase,
   Chip,
   Divider,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material'
-import { useEffect, useState } from 'react'
-import { Link as RouterLink } from 'react-router'
+import { useMemo } from 'react'
 
 import TheoryDiagram from '../components/TheoryDiagram'
+import GuideLayout, {
+  GuideBullets,
+  GuideRelatedCard,
+  GuideSignalList,
+  GuideSimpleTable,
+  GuideStatCard,
+} from '../components/guide/GuideLayout'
+import { GUIDE_SCROLL_MARGIN } from '../components/guide/shared'
 import {
   useTheoriesContent,
   type TheoriesContent,
   type Theory,
   type TheorySection,
 } from '../i18n/theories'
-
-/**
- * Matches the indicators page: the app bar is fixed at 64, and below `md` the
- * section chips sit under it (~44). Anchored headings and the scroll spy share
- * the same clearance so the highlight and the heading stay in agreement.
- */
-const HEADER_OFFSET = { xs: 64 + 44 + 12, md: 64 + 24 }
-
-function scrollToId(id: string) {
-  const el = document.getElementById(id)
-  if (!el) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function StatCard({ value, label }: { value: string; label: string }) {
-  return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 2, bgcolor: 'surface.subtle', borderColor: 'surface.border' }}
-    >
-      <Typography variant="h6" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-        {value}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-        {label}
-      </Typography>
-    </Paper>
-  )
-}
-
-function SimpleTable({
-  headers,
-  rows,
-}: {
-  headers: string[]
-  rows: string[][]
-}) {
-  return (
-    <TableContainer
-      component={Paper}
-      variant="outlined"
-      sx={{ borderColor: 'surface.border' }}
-    >
-      <Table
-        size="small"
-        sx={{ minWidth: headers.length >= 3 ? 160 * headers.length + 80 : 0 }}
-      >
-        <TableHead>
-          <TableRow>
-            {headers.map((h) => (
-              <TableCell
-                key={h}
-                sx={{ fontWeight: 600, bgcolor: 'surface.subtle' }}
-              >
-                {h}
-              </TableCell>
-            ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row, i) => (
-            <TableRow key={i}>
-              {row.map((cell, j) => (
-                <TableCell
-                  key={j}
-                  sx={{
-                    color: j === 0 ? 'text.primary' : 'text.secondary',
-                    fontWeight: j === 0 ? 500 : 400,
-                    verticalAlign: 'top',
-                    minWidth: j === 0 ? 88 : undefined,
-                    maxWidth: j === 0 ? 200 : undefined,
-                  }}
-                >
-                  {cell}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
-}
-
-function Bullets({ items }: { items: string[] }) {
-  return (
-    <Stack component="ul" sx={{ gap: 0.75, m: 0, pl: 2.25 }}>
-      {items.map((item) => (
-        <Typography
-          key={item}
-          component="li"
-          variant="body2"
-          color="text.secondary"
-        >
-          {item}
-        </Typography>
-      ))}
-    </Stack>
-  )
-}
-
-function SignalList({
-  items,
-  labelJoin,
-}: {
-  items: { label: string; text: string }[]
-  labelJoin: string
-}) {
-  return (
-    <Stack sx={{ gap: 1 }}>
-      {items.map((item) => (
-        <Typography key={item.label} variant="body2" color="text.secondary">
-          <Box component="span" sx={{ color: 'text.primary', fontWeight: 500 }}>
-            {item.label}
-            {labelJoin}
-          </Box>
-          {item.text}
-        </Typography>
-      ))}
-    </Stack>
-  )
-}
 
 function TheorySectionBlock({
   section,
@@ -170,7 +45,7 @@ function TheorySectionBlock({
         ))}
       </Stack>
       {section.points ? (
-        <SignalList items={section.points} labelJoin={labelJoin} />
+        <GuideSignalList items={section.points} labelJoin={labelJoin} />
       ) : null}
       {section.diagram ? (
         <Stack
@@ -207,7 +82,7 @@ function TheoryArticle({
       component="article"
       sx={{
         gap: 2.5,
-        scrollMarginTop: { xs: HEADER_OFFSET.xs, md: HEADER_OFFSET.md },
+        scrollMarginTop: GUIDE_SCROLL_MARGIN,
       }}
     >
       <Stack
@@ -250,7 +125,7 @@ function TheoryArticle({
         <Typography sx={{ fontWeight: 600, mb: 1.25 }}>
           {theory.playbook.title}
         </Typography>
-        <SignalList items={theory.playbook.steps} labelJoin={labelJoin} />
+        <GuideSignalList items={theory.playbook.steps} labelJoin={labelJoin} />
       </Paper>
 
       <Stack sx={{ gap: 0.75 }}>
@@ -260,7 +135,7 @@ function TheoryArticle({
         >
           {fields.pitfalls}
         </Typography>
-        <Bullets items={theory.pitfalls} />
+        <GuideBullets items={theory.pitfalls} />
       </Stack>
 
       <Alert severity="info" variant="outlined">
@@ -277,7 +152,7 @@ function PathSection({ path }: { path: TheoriesContent['path'] }) {
       component="section"
       sx={{
         gap: 1.5,
-        scrollMarginTop: { xs: HEADER_OFFSET.xs, md: HEADER_OFFSET.md },
+        scrollMarginTop: GUIDE_SCROLL_MARGIN,
       }}
     >
       <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
@@ -328,7 +203,7 @@ function PathSection({ path }: { path: TheoriesContent['path'] }) {
         <Typography sx={{ fontWeight: 600, mb: 1 }}>
           {path.toolboxTitle}
         </Typography>
-        <Bullets items={path.toolboxItems} />
+        <GuideBullets items={path.toolboxItems} />
       </Paper>
     </Stack>
   )
@@ -341,7 +216,7 @@ function CompareSection({ compare }: { compare: TheoriesContent['compare'] }) {
       component="section"
       sx={{
         gap: 2,
-        scrollMarginTop: { xs: HEADER_OFFSET.xs, md: HEADER_OFFSET.md },
+        scrollMarginTop: GUIDE_SCROLL_MARGIN,
       }}
     >
       <Stack sx={{ gap: 0.75 }}>
@@ -361,141 +236,10 @@ function CompareSection({ compare }: { compare: TheoriesContent['compare'] }) {
           <Typography sx={{ fontWeight: 600, mb: 1.25 }}>
             {table.title}
           </Typography>
-          <SimpleTable headers={table.headers} rows={table.rows} />
+          <GuideSimpleTable headers={table.headers} rows={table.rows} />
         </Paper>
       ))}
     </Stack>
-  )
-}
-
-function RelatedCard({ related }: { related: TheoriesContent['related'] }) {
-  return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 2.5, borderColor: 'surface.border', bgcolor: 'surface.subtle' }}
-    >
-      <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.75 }}>
-        {related.label}
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        {related.text}
-      </Typography>
-      <Button
-        component={RouterLink}
-        to={related.href}
-        variant="contained"
-        size="small"
-      >
-        {related.cta}
-      </Button>
-    </Paper>
-  )
-}
-
-function TableOfContents({
-  label,
-  entries,
-  activeId,
-}: {
-  label: string
-  entries: { id: string; label: string }[]
-  activeId: string
-}) {
-  return (
-    <Paper
-      component="nav"
-      aria-label={label}
-      variant="outlined"
-      sx={{
-        p: 1.5,
-        borderColor: 'surface.border',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ px: 1, mb: 0.5, display: 'block', fontWeight: 600 }}
-      >
-        {label}
-      </Typography>
-      <Stack sx={{ gap: 0.25 }}>
-        {entries.map((item) => {
-          const active = item.id === activeId
-          return (
-            <ButtonBase
-              key={item.id}
-              onClick={() => scrollToId(item.id)}
-              aria-current={active ? 'true' : undefined}
-              sx={{
-                display: 'block',
-                textAlign: 'left',
-                px: 1,
-                py: 0.75,
-                borderRadius: 1,
-                color: active ? 'primary.main' : 'text.secondary',
-                bgcolor: active ? 'surface.subtle' : 'transparent',
-                fontWeight: active ? 600 : 400,
-                fontSize: 13,
-                lineHeight: 1.35,
-                borderLeft: '2px solid',
-                borderColor: active ? 'primary.main' : 'transparent',
-                '&:hover': { bgcolor: 'surface.subtle', color: 'text.primary' },
-              }}
-            >
-              {item.label}
-            </ButtonBase>
-          )
-        })}
-      </Stack>
-    </Paper>
-  )
-}
-
-function MobileToc({
-  label,
-  entries,
-  activeId,
-}: {
-  label: string
-  entries: { id: string; label: string }[]
-  activeId: string
-}) {
-  return (
-    <Box
-      component="nav"
-      aria-label={label}
-      sx={{
-        display: { xs: 'block', md: 'none' },
-        position: 'sticky',
-        top: 64,
-        zIndex: 2,
-        mx: -2,
-        px: 2,
-        py: 1,
-        bgcolor: 'background.default',
-        borderBottom: '1px solid',
-        borderColor: 'surface.border',
-      }}
-    >
-      <Stack
-        direction="row"
-        sx={{ gap: 1, overflowX: 'auto', pb: 0.5, scrollbarWidth: 'thin' }}
-      >
-        {entries.map((item) => (
-          <Chip
-            key={item.id}
-            size="small"
-            label={item.label}
-            onClick={() => scrollToId(item.id)}
-            color={item.id === activeId ? 'primary' : 'default'}
-            variant={item.id === activeId ? 'filled' : 'outlined'}
-            aria-current={item.id === activeId ? 'true' : undefined}
-            sx={{ flexShrink: 0 }}
-          />
-        ))}
-      </Stack>
-    </Box>
   )
 }
 
@@ -505,228 +249,140 @@ function MobileToc({
  * `i18n/theories` so it stays out of the main message bundle.
  */
 function TechnicalTheoriesView({ content }: { content: TheoriesContent }) {
-  const entries = [
-    { id: content.path.id, label: content.path.label },
-    { id: content.overview.id, label: content.overview.label },
-    ...content.theories.map((t) => ({ id: t.id, label: t.name })),
-    { id: content.compare.id, label: content.compare.label },
-    { id: content.combine.id, label: content.combine.label },
-  ]
-
-  const [activeId, setActiveId] = useState(entries[0].id)
-  const theme = useTheme()
-  const mdUp = useMediaQuery(theme.breakpoints.up('md'))
-  const offset = mdUp ? HEADER_OFFSET.md : HEADER_OFFSET.xs
-
-  useEffect(() => {
-    const ids = [
-      content.path.id,
-      content.overview.id,
-      ...content.theories.map((t) => t.id),
-      content.compare.id,
-      content.combine.id,
-    ]
-    let frame = 0
-
-    const sync = () => {
-      frame = 0
-      let current = ids[0]
-      for (const id of ids) {
-        const el = document.getElementById(id)
-        if (el && el.getBoundingClientRect().top <= offset + 1) current = id
-      }
-      const doc = document.documentElement
-      if (window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
-        current = ids[ids.length - 1]
-      }
-      setActiveId(current)
-    }
-
-    const onScroll = () => {
-      if (frame) return
-      frame = requestAnimationFrame(sync)
-    }
-
-    sync()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-    }
-  }, [content, offset])
+  const entries = useMemo(
+    () => [
+      { id: content.path.id, label: content.path.label },
+      { id: content.overview.id, label: content.overview.label },
+      ...content.theories.map((t) => ({ id: t.id, label: t.name })),
+      { id: content.compare.id, label: content.compare.label },
+      { id: content.combine.id, label: content.combine.label },
+    ],
+    [content],
+  )
 
   return (
-    <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
-      <MobileToc
-        label={content.tocLabel}
-        entries={entries}
-        activeId={activeId}
-      />
+    <GuideLayout tocLabel={content.tocLabel} entries={entries}>
+      <Stack sx={{ gap: 1 }}>
+        <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
+          {content.title}
+        </Typography>
+        <Typography color="text.secondary">{content.lede}</Typography>
+      </Stack>
 
       <Box
         sx={{
           display: 'grid',
-          gap: 3,
-          gridTemplateColumns: { xs: '1fr', md: '200px minmax(0, 1fr)' },
-          alignItems: 'start',
-          mt: { xs: 1.5, md: 0 },
+          gap: 1.5,
+          gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
         }}
       >
-        <Box
-          sx={{
-            display: { xs: 'none', md: 'block' },
-            position: 'sticky',
-            top: 88,
-            maxHeight: 'calc(100dvh - 104px)',
-            overflowY: 'auto',
-          }}
-        >
-          <TableOfContents
-            label={content.tocLabel}
-            entries={entries}
-            activeId={activeId}
+        {content.stats.map((stat) => (
+          <GuideStatCard
+            key={stat.label}
+            value={stat.value}
+            label={stat.label}
           />
-        </Box>
-
-        <Stack sx={{ gap: 3, minWidth: 0 }}>
-          <Stack sx={{ gap: 1 }}>
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 700 }}>
-              {content.title}
-            </Typography>
-            <Typography color="text.secondary">{content.lede}</Typography>
-          </Stack>
-
-          <Box
-            sx={{
-              display: 'grid',
-              gap: 1.5,
-              gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, 1fr)' },
-            }}
-          >
-            {content.stats.map((stat) => (
-              <StatCard
-                key={stat.label}
-                value={stat.value}
-                label={stat.label}
-              />
-            ))}
-          </Box>
-
-          <Alert severity="warning" variant="outlined">
-            {content.principle}
-          </Alert>
-
-          <PathSection path={content.path} />
-
-          <Divider />
-
-          <Stack
-            id={content.overview.id}
-            component="section"
-            sx={{
-              gap: 1.5,
-              scrollMarginTop: {
-                xs: HEADER_OFFSET.xs,
-                md: HEADER_OFFSET.md,
-              },
-            }}
-          >
-            <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-              {content.overview.title}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {content.overview.intro}
-            </Typography>
-            <SimpleTable
-              headers={content.overview.headers}
-              rows={content.overview.rows}
-            />
-          </Stack>
-
-          {content.theories.map((theory) => (
-            <Stack key={theory.id} sx={{ gap: 3 }}>
-              <Divider />
-              <TheoryArticle
-                theory={theory}
-                fields={content.fields}
-                labelJoin={content.labelJoin}
-              />
-            </Stack>
-          ))}
-
-          <Divider />
-          <CompareSection compare={content.compare} />
-
-          <Divider />
-
-          <Stack
-            id={content.combine.id}
-            component="section"
-            sx={{
-              gap: 1.5,
-              scrollMarginTop: {
-                xs: HEADER_OFFSET.xs,
-                md: HEADER_OFFSET.md,
-              },
-            }}
-          >
-            <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-              {content.combine.title}
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {content.combine.intro}
-            </Typography>
-            <SimpleTable
-              headers={content.combine.headers}
-              rows={content.combine.rows}
-            />
-            <Alert severity="info" variant="outlined">
-              <Typography sx={{ fontWeight: 600, mb: 0.5 }}>
-                {content.combine.noteTitle}
-              </Typography>
-              <Bullets items={content.combine.noteItems} />
-            </Alert>
-          </Stack>
-
-          <RelatedCard related={content.related} />
-
-          <Paper
-            variant="outlined"
-            sx={{ p: 2.5, borderColor: 'surface.border' }}
-          >
-            <Typography
-              variant="subtitle2"
-              color="text.secondary"
-              sx={{ mb: 1 }}
-            >
-              {content.closing.label}
-            </Typography>
-            <Typography
-              variant="h6"
-              sx={{ fontWeight: 600, color: 'primary.main', mb: 1.5 }}
-            >
-              {content.closing.oneLiner}
-            </Typography>
-            <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
-              {content.closing.chips.map((label) => (
-                <Chip
-                  key={label}
-                  size="small"
-                  label={label}
-                  sx={{ bgcolor: 'surface.subtle' }}
-                />
-              ))}
-            </Stack>
-          </Paper>
-
-          <Typography variant="caption" color="text.disabled">
-            {content.closing.disclaimer}
-          </Typography>
-        </Stack>
+        ))}
       </Box>
-    </Box>
+
+      <Alert severity="warning" variant="outlined">
+        {content.principle}
+      </Alert>
+
+      <PathSection path={content.path} />
+
+      <Divider />
+
+      <Stack
+        id={content.overview.id}
+        component="section"
+        sx={{
+          gap: 1.5,
+          scrollMarginTop: GUIDE_SCROLL_MARGIN,
+        }}
+      >
+        <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
+          {content.overview.title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {content.overview.intro}
+        </Typography>
+        <GuideSimpleTable
+          headers={content.overview.headers}
+          rows={content.overview.rows}
+        />
+      </Stack>
+
+      {content.theories.map((theory) => (
+        <Stack key={theory.id} sx={{ gap: 3 }}>
+          <Divider />
+          <TheoryArticle
+            theory={theory}
+            fields={content.fields}
+            labelJoin={content.labelJoin}
+          />
+        </Stack>
+      ))}
+
+      <Divider />
+      <CompareSection compare={content.compare} />
+
+      <Divider />
+
+      <Stack
+        id={content.combine.id}
+        component="section"
+        sx={{
+          gap: 1.5,
+          scrollMarginTop: GUIDE_SCROLL_MARGIN,
+        }}
+      >
+        <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
+          {content.combine.title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {content.combine.intro}
+        </Typography>
+        <GuideSimpleTable
+          headers={content.combine.headers}
+          rows={content.combine.rows}
+        />
+        <Alert severity="info" variant="outlined">
+          <Typography sx={{ fontWeight: 600, mb: 0.5 }}>
+            {content.combine.noteTitle}
+          </Typography>
+          <GuideBullets items={content.combine.noteItems} />
+        </Alert>
+      </Stack>
+
+      <GuideRelatedCard related={content.related} />
+
+      <Paper variant="outlined" sx={{ p: 2.5, borderColor: 'surface.border' }}>
+        <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
+          {content.closing.label}
+        </Typography>
+        <Typography
+          variant="h6"
+          sx={{ fontWeight: 600, color: 'primary.main', mb: 1.5 }}
+        >
+          {content.closing.oneLiner}
+        </Typography>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+          {content.closing.chips.map((label) => (
+            <Chip
+              key={label}
+              size="small"
+              label={label}
+              sx={{ bgcolor: 'surface.subtle' }}
+            />
+          ))}
+        </Stack>
+      </Paper>
+
+      <Typography variant="caption" color="text.disabled">
+        {content.closing.disclaimer}
+      </Typography>
+    </GuideLayout>
   )
 }
 

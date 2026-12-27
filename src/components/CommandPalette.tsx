@@ -17,6 +17,7 @@ import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
 import KeyboardReturnRoundedIcon from '@mui/icons-material/KeyboardReturnRounded'
 import LanguageRoundedIcon from '@mui/icons-material/LanguageRounded'
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined'
 import NavigationOutlinedIcon from '@mui/icons-material/NavigationOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import TrackChangesRoundedIcon from '@mui/icons-material/TrackChangesRounded'
@@ -45,13 +46,14 @@ import {
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { filterAndRankCommands } from '../utils/commandSearch'
+import { GUIDE_ANCHORS } from '../utils/guideAnchors'
 
 import { NAV_ITEMS } from './navItems'
 import SymbolAvatar from './SymbolAvatar'
 
 interface PaletteItem {
   id: string
-  section: 'watched' | 'actions' | 'pages' | 'market'
+  section: 'watched' | 'actions' | 'pages' | 'guides' | 'market'
   label: string
   keywords: string
   meta?: string
@@ -207,6 +209,24 @@ export default function CommandPalette({
     }))
 
     const trimmed = query.trim()
+    const guideItems: PaletteItem[] = trimmed.length
+      ? filterAndRankCommands(
+          GUIDE_ANCHORS.map((anchor) => ({
+            id: `guide:${anchor.id}`,
+            section: 'guides' as const,
+            label: locale === 'zh' ? anchor.zh : anchor.en,
+            keywords: `${anchor.en} ${anchor.zh} ${anchor.keywords}`,
+            meta: `${anchor.path}#${anchor.hash}`,
+            icon: <MenuBookOutlinedIcon sx={{ fontSize: 16 }} />,
+            onSelect: () => {
+              onClose()
+              void navigate(`${anchor.path}#${anchor.hash}`)
+            },
+          })),
+          query,
+        ).slice(0, 8)
+      : []
+
     const marketItems: PaletteItem[] = []
     if (trimmed.length >= 2) {
       const qLower = trimmed.toLowerCase()
@@ -243,6 +263,7 @@ export default function CommandPalette({
       ...filterAndRankCommands(watchedItems, query),
       ...filterAndRankCommands(actionItems, query),
       ...filterAndRankCommands(pageItems, query),
+      ...guideItems,
       ...marketItems,
     ]
   }, [
@@ -300,6 +321,7 @@ export default function CommandPalette({
     if (section === 'watched') return t.command.sectionWatchlist
     if (section === 'actions') return t.command.sectionActions
     if (section === 'pages') return t.command.sectionPages
+    if (section === 'guides') return t.command.sectionGuides
     return t.command.sectionMarket
   }
 

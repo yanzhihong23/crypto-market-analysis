@@ -185,6 +185,7 @@ export const en = {
     sectionWatchlist: 'Watchlist',
     sectionActions: 'Actions',
     sectionPages: 'Pages',
+    sectionGuides: 'Tools & Reference',
     sectionMarket: 'All OKX Perpetuals',
     actionFocusActive: 'Focus active signals',
     actionShowAll: 'Show all watched cards',

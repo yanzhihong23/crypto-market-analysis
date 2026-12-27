@@ -161,6 +161,7 @@ export const zh: Messages = {
     sectionWatchlist: '自选合约',
     sectionActions: '快捷操作',
     sectionPages: '页面跳转',
+    sectionGuides: '工具与手册直达',
     sectionMarket: '全市场永续合约',
     actionFocusActive: '仅看当前异动卡片',
     actionShowAll: '显示全部自选卡片',
