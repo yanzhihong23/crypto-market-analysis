@@ -33,6 +33,10 @@ export type TheoryDiagramId =
   | 'candle-reversal'
   | 'candle-continuation'
   | 'candle-location'
+  // Order flow & liquidity
+  | 'orderflow-liquidity'
+  | 'orderflow-absorption'
+  | 'orderflow-imbalance'
 
 export type Line = { label: string; text: string }
 

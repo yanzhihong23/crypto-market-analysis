@@ -1037,6 +1037,168 @@ function CandleLocation() {
   )
 }
 
+/* ─── Order Flow & Liquidity ─── */
+
+function OrderflowLiquidity() {
+  const p = useDiagramPalette()
+  return (
+    <Frame title="Liquidity · stop pool & sweep">
+      {/* Resting stop pool below equal lows */}
+      <rect
+        x="48"
+        y="134"
+        width="212"
+        height="30"
+        fill={p.down}
+        opacity="0.1"
+      />
+      <line
+        x1="40"
+        x2="310"
+        y1="134"
+        y2="134"
+        stroke={p.accent}
+        strokeWidth="1.4"
+        strokeDasharray="4 3"
+      />
+      {/* Price forming equal lows, sweeping stops, reclaiming */}
+      <path
+        d="M36 74 L84 134 L126 92 L168 134 L204 102 L234 158 L266 112 L318 82 L368 54"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.2"
+      />
+      <Dot cx={84} cy={134} fill={p.accent} />
+      <Dot cx={168} cy={134} fill={p.accent} />
+      <Dot cx={234} cy={158} fill={p.down} />
+      <Dot cx={266} cy={112} fill={p.up} />
+      <Label x="28" y="24" text="Equal lows" fill={p.accent} />
+      <Label x="112" y="24" text="Sweep stops" fill={p.down} />
+      <Label x="212" y="24" text="Reclaim → move" fill={p.up} />
+      <Label
+        x="60"
+        y="153"
+        text="resting stops / liquidity"
+        fill={p.muted}
+        size={10}
+      />
+    </Frame>
+  )
+}
+
+function OrderflowAbsorption() {
+  const p = useDiagramPalette()
+  const bars = [
+    { x: 56, h: 16, up: true },
+    { x: 88, h: 20, up: true },
+    { x: 120, h: 28, up: true },
+    { x: 152, h: 42, up: true },
+    { x: 184, h: 46, up: true },
+    { x: 216, h: 40, up: true },
+    { x: 256, h: 32, up: false },
+    { x: 296, h: 36, up: false },
+    { x: 336, h: 26, up: false },
+  ]
+  return (
+    <Frame title="Order flow · passive absorption">
+      {/* Passive limit ask wall */}
+      <rect
+        x="126"
+        y="46"
+        width="124"
+        height="16"
+        rx="2"
+        fill={p.down}
+        opacity="0.16"
+      />
+      <line
+        x1="126"
+        x2="250"
+        y1="62"
+        y2="62"
+        stroke={p.down}
+        strokeWidth="1.5"
+      />
+      {/* Price pushing into wall, stalling with tight wicks, then breaking down */}
+      <path
+        d="M36 112 L88 94 L148 64 L166 76 L192 60 L214 74 L232 63 L268 96 L318 118 L368 134"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.2"
+      />
+      <Dot cx={192} cy={60} fill={p.down} />
+      {/* Lower taker buy/sell delta bars */}
+      {bars.map((b) => (
+        <rect
+          key={b.x}
+          x={b.x}
+          y={184 - b.h}
+          width="14"
+          height={b.h}
+          rx="1.5"
+          fill={b.up ? p.up : p.down}
+          opacity="0.7"
+        />
+      ))}
+      <Label x="28" y="24" text="Limit ask wall" fill={p.down} />
+      <Label x="128" y="24" text="Heavy taker buys absorbed" fill={p.up} />
+      <Label x="150" y="57" text="passive limit wall" fill={p.down} size={10} />
+    </Frame>
+  )
+}
+
+function OrderflowImbalance() {
+  const p = useDiagramPalette()
+  const candles: Candle[] = [
+    { x: 46, o: 146, c: 132, h: 124, l: 154, up: true },
+    // Fast displacement candle
+    { x: 88, o: 132, c: 72, h: 66, l: 136, up: true },
+    { x: 130, o: 72, c: 56, h: 48, l: 84, up: true },
+    // Retrace into imbalance gap
+    { x: 184, o: 58, c: 78, h: 52, l: 88, up: false },
+    { x: 224, o: 78, c: 102, h: 74, l: 112, up: false },
+    // Reaction & continuation
+    { x: 268, o: 104, c: 74, h: 68, l: 110, up: true },
+    { x: 312, o: 74, c: 50, h: 44, l: 80, up: true },
+  ]
+  return (
+    <Frame title="Order flow · imbalance (FVG) retest">
+      {/* Unfilled imbalance band between candle 1 high (124) and candle 3 low (84) */}
+      <rect
+        x="64"
+        y="84"
+        width="290"
+        height="40"
+        fill={p.accent}
+        opacity="0.11"
+      />
+      <line
+        x1="64"
+        x2="354"
+        y1="84"
+        y2="84"
+        stroke={p.accent}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      <line
+        x1="64"
+        x2="354"
+        y1="124"
+        y2="124"
+        stroke={p.accent}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      {candles.map((c) => drawCandle(c, p.up, p.down))}
+      <Label x="28" y="24" text="Displacement" fill={p.up} />
+      <Label x="128" y="24" text="Imbalance band" fill={p.accent} />
+      <Label x="242" y="24" text="Retest & resume" fill={p.up} />
+      <Label x="296" y="108" text="FVG / LVN" fill={p.accent} size={10} />
+    </Frame>
+  )
+}
+
 const DIAGRAMS: Record<TheoryDiagramId, () => ReactNode> = {
   'dow-degrees': DowDegrees,
   'dow-phases': DowPhases,
@@ -1057,6 +1219,9 @@ const DIAGRAMS: Record<TheoryDiagramId, () => ReactNode> = {
   'candle-reversal': CandleReversal,
   'candle-continuation': CandleContinuation,
   'candle-location': CandleLocation,
+  'orderflow-liquidity': OrderflowLiquidity,
+  'orderflow-absorption': OrderflowAbsorption,
+  'orderflow-imbalance': OrderflowImbalance,
 }
 
 export default function TheoryDiagram({ id }: { id: TheoryDiagramId }) {

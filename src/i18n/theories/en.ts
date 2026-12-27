@@ -7,8 +7,8 @@ export const theoriesEn: TheoriesContent = {
   labelJoin: ': ',
 
   stats: [
-    { value: '6 schools', label: 'Core set' },
-    { value: '19 figures', label: 'Schematics' },
+    { value: '7 schools', label: 'Core set' },
+    { value: '22 figures', label: 'Schematics' },
     { value: 'Structure first', label: 'Reading order' },
     { value: 'One narrative', label: 'Selection rule' },
   ],
@@ -96,6 +96,12 @@ export const theoriesEn: TheoriesContent = {
         'What is the immediate auction here?',
         'Triggers at key levels',
         'Do not hunt reversals in empty space',
+      ],
+      [
+        'Liquidity & order flow',
+        'Where are stops pooled? Who is absorbing flow?',
+        'Perp sweeps, depth walls and CVD checks',
+        'Do not treat a resting wall or wick as a guaranteed turn',
       ],
     ],
   },
@@ -633,6 +639,101 @@ export const theoriesEn: TheoriesContent = {
       summary:
         'Candles are triggers, not systems; if the location is wrong, a pretty pattern still does not open a trade.',
     },
+    {
+      id: 'orderflow',
+      name: 'Liquidity & order flow',
+      tag: 'Microstructure · perps',
+      lede: 'Candles record the outcome; order flow explains why price keeps hunting stops first. On leveraged perpetuals, price naturally gravitates toward pools of stops and liquidations. Reading passive limit liquidity (Makers) against aggressive market flow (Takers) turns wicks, absorption, and displacement gaps into coherent structure.',
+      sections: [
+        {
+          title: 'Stop pools & sweeps: why textbook levels break first',
+          body: [
+            'Clean equal highs, equal lows, and obvious trendlines accumulate dense clusters of stop-loss orders, breakout stops, and high-leverage liquidations. Large players need counterparty volume to enter or unwind without massive slippage, and those triggered market orders supply it on demand.',
+            'That is why piercing a clean level and snapping right back inside is routine on perpetuals rather than a conspiracy. Plan around it: either wait for the sweep-and-reclaim to enter, or place invalidation outside the liquidity pool rather than right on the textbook line.',
+          ],
+          points: [
+            {
+              label: 'Liquidity pools',
+              text: 'Equal highs/lows, prior day extremes, round numbers, and obvious trendline edges.',
+            },
+            {
+              label: 'Valid sweep',
+              text: 'A wick spikes past to clear stops/liquidations and snaps back inside, often alongside an OI drop.',
+            },
+            {
+              label: 'Real break boundary',
+              text: 'A full candle body closing beyond with follow-through volume → stop treating it as a sweep.',
+            },
+          ],
+          diagram: 'orderflow-liquidity',
+          caption:
+            'Stops stack under equal lows: sweeping the pool and reclaiming beats sitting on the obvious line.',
+        },
+        {
+          title: 'Passive absorption vs aggressive initiative',
+          body: [
+            'Market orders (Takers) push price across the spread, while limit orders (Makers / resting depth walls) absorb the impact. Whether a breakout runs or stalls depends on which side runs out first.',
+            'When volume and taker flow / CVD surge aggressively in one direction yet candles print tiny bodies or long rejection wicks, passive liquidity is absorbing the attack — the exact mechanism behind Vigil’s absorption-reversal regime.',
+          ],
+          points: [
+            {
+              label: 'Initiative drive',
+              text: 'Price, volume, and CVD expand together with full bodies → respect the trend.',
+            },
+            {
+              label: 'Passive absorption',
+              text: 'Heavy volume and extreme taker/CVD with price stalling → watch for a turn once structure breaks.',
+            },
+            {
+              label: 'Spoof warning',
+              text: 'Resting book walls can cancel before getting hit; only executed absorption visible in CVD and candle closes counts.',
+            },
+          ],
+          diagram: 'orderflow-absorption',
+          caption:
+            'Repeated aggressive buying stalls into a passive ask wall; once buyers exhaust, price unwinds.',
+        },
+        {
+          title: 'Imbalance & vacuum retests: skip the tip of the impulse',
+          body: [
+            'A violent liquidation cascade or news candle leaves thin two-way trade behind — appearing as a three-bar Fair Value Gap (FVG) on candles and a Low Volume Node (LVN) on Volume Profile.',
+            'Once the initial rush cools, price frequently revisits that imbalance band to reprice before deciding whether to continue. Keeping this in mind cures chasing the tip of a vertical bar — better payoff sits on the retest.',
+          ],
+          diagram: 'orderflow-imbalance',
+          caption:
+            'Fast displacement leaves an unfilled imbalance band (FVG/LVN); waiting for the retest improves R.',
+        },
+      ],
+      playbook: {
+        title: 'Liquidity & order flow checklist',
+        steps: [
+          {
+            label: 'Map pools',
+            text: 'Mark equal highs/lows next to key levels and anticipate a sweep before the real move.',
+          },
+          {
+            label: 'Check absorption',
+            text: 'Open Vigil’s detail drawer at key levels to check depth walls and CVD for stalling or divergence.',
+          },
+          {
+            label: 'Wait for reclaim',
+            text: 'After a sweep or absorption, require a closing reclaim and place the stop beyond the sweep extreme.',
+          },
+          {
+            label: 'Do not chase gaps',
+            text: 'After a vertical displacement bar, wait for a retest of the imbalance or a fresh balance box.',
+          },
+        ],
+      },
+      pitfalls: [
+        'Calling every genuine breakdown a “sweep” and catching falling knives.',
+        'Fading a resting depth wall before fills prove it is not a spoof.',
+        'Assuming every FVG must fill 100% and fighting a runaway trend.',
+        'Reading noisy 1-minute order flow without higher-timeframe structure.',
+      ],
+      summary:
+        'Liquidity explains where price hunts counterparties; order flow tells initiative from absorption. Pair it with structure and volume.',
+    },
   ],
 
   compare: {
@@ -681,6 +782,11 @@ export const theoriesEn: TheoriesContent = {
             'Which bar fires the entry?',
             'Candlesticks',
             'Triggers only — they do not explain the phase',
+          ],
+          [
+            'Reading stop sweeps and wall absorption',
+            'Liquidity & order flow',
+            'Explains stop pools, aggressive takers, and passive walls',
           ],
         ],
       },

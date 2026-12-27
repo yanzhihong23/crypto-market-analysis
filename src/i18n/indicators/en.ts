@@ -8,7 +8,7 @@ export const indicatorsEn: IndicatorsContent = {
 
   stats: [
     { value: '5 roles', label: 'Categories' },
-    { value: '10 tools', label: 'Core set' },
+    { value: '12 tools', label: 'Core set' },
     { value: 'Structure first', label: 'Order of use' },
     { value: 'No double-counting', label: 'Combinations' },
   ],
@@ -87,9 +87,9 @@ export const indicatorsEn: IndicatorsContent = {
       ],
       [
         'Volume',
-        'Is anyone behind it? Is the break solid?',
-        'Volume / OBV, VWAP',
-        'Do not treat a quiet breakout as confirmation',
+        'Is anyone behind it? Where is volume stacked? Who is aggressing?',
+        'Volume / OBV, VWAP, Volume Profile, CVD',
+        'Do not treat a quiet break or unconfirmed divergence as confirmation',
       ],
       [
         'Structural helpers',
@@ -592,6 +592,102 @@ export const indicatorsEn: IndicatorsContent = {
           ],
           diagram: 'vwap',
         },
+        {
+          id: 'volume-profile',
+          name: 'Volume Profile (VPVR / FRVP)',
+          tag: 'Volume · price map',
+          principle:
+            'Standard volume bars plot activity over time (“when did it trade?”). Volume Profile plots activity by price (“where did it actually change hands?”). The single busiest level is the POC (Point of Control); the band holding ~70% of traded volume is the Value Area (VAL to VAH). High-volume nodes (HVN) act like magnets or friction; low-volume nodes (LVN) have thin liquidity and price often slices straight through them.',
+          formula: [
+            'Bin traded volume by price level over the chosen range: Vol(price_bin)',
+            'POC = argmax Vol(price_bin) (heaviest traded price)',
+            'Value Area (VAL – VAH) = band around POC containing ~70% of total volume',
+            'HVN = local volume peak (balance / friction); LVN = local valley (fast travel zone)',
+          ],
+          params:
+            'Three common scopes: Visible Range (VPVR), Fixed Range (FRVP — anchored to a clear box or swing), and Session Profile (daily/weekly). Fixed Range is the most reliable in practice because VPVR shifts every time you pan or zoom the chart.',
+          signals: [
+            {
+              label: 'Value-area rotation',
+              text: 'Failed acceptance outside the value area followed by a close back inside VAH/VAL often rotates toward POC or the opposite edge.',
+            },
+            {
+              label: 'POC / VAH / VAL retest',
+              text: 'After breaking out of a prior balance box, a retest holding old VAH or POC carries real positioning weight.',
+            },
+            {
+              label: 'LVN travel',
+              text: 'Once price accepts into a low-volume valley it tends to move briskly to the next HVN — good for riding momentum, bad for placing tight stops mid-gap.',
+            },
+            {
+              label: 'P- and b-shaped profiles',
+              text: 'A P-shape (volume top-heavy) often marks short covering into upper balance; a b-shape (bottom-heavy) often follows long liquidation and lower accumulation.',
+            },
+          ],
+          regime:
+            'Ranges and post-break retests: primary home — value-area edges and POC stand out cleanly. Fast vertical trends leave wide LVNs behind; watch whether pullbacks fill them.',
+          usage: [
+            'Pull a Fixed Range profile over the last clean consolidation box and mark its VAH, POC, and VAL as forward levels.',
+            'Split roles with VWAP: VWAP tracks the running average cost of the current session; Volume Profile maps where historical inventory actually sits.',
+            'Place stops behind an HVN rather than in the middle of an LVN where price has little resting friction.',
+            'Liquidity differs across exchanges; build profiles on the primary high-volume venue for that pair.',
+          ],
+          pitfalls: [
+            'Relying solely on Visible Range VPVR whose levels shift whenever you zoom.',
+            'Treating an old POC as an automatic bounce in a strong trend.',
+            'Drawing profiles over tiny choppy swings and treating noise as inventory.',
+            'Ignoring recency: a three-month-old POC matters far less than this week’s balance.',
+          ],
+          diagram: 'volume-profile',
+        },
+        {
+          id: 'cvd',
+          name: 'CVD (Cumulative Volume Delta)',
+          tag: 'Volume · order flow',
+          principle:
+            'Every fill has an aggressive market side (Taker) and a passive limit side (Maker). Bar Delta = Taker Buy Volume − Taker Sell Volume, and CVD accumulates it over time. Unlike OBV — which crudely assigns a whole candle’s volume by close direction — CVD reveals true aggressive order flow and exposes when market orders are being absorbed by resting limit liquidity.',
+          formula: [
+            'Deltaₜ = TakerBuyVolₜ − TakerSellVolₜ',
+            'CVDₜ = CVDₜ₋₁ + Deltaₜ (accumulated from window or session start)',
+            'Taker buy share = TakerBuyVol / (TakerBuyVol + TakerSellVol)',
+            'Core read: compare price swings against CVD swings at key levels',
+          ],
+          params:
+            'No smoothing period, but depends on anchor/window (e.g. session reset or rolling window like Vigil’s detail taker-flow pane). Absolute numbers mean nothing across symbols — read slope, divergence, and relative spikes.',
+          signals: [
+            {
+              label: 'Aligned push',
+              text: 'Price prints a new high alongside a new CVD high → genuine aggressive demand backing the break.',
+            },
+            {
+              label: 'Limit-sell absorption (bearish divergence)',
+              text: 'CVD surges to a new high while price stalls or prints upper wicks → aggressive buyers are hitting passive sell liquidity.',
+            },
+            {
+              label: 'Limit-buy absorption (bullish divergence)',
+              text: 'CVD dumps to new lows while price refuses to break down → panic selling is being absorbed by passive bids; wait for structural reclaim.',
+            },
+            {
+              label: 'Perp vs spot CVD split',
+              text: 'Perp CVD rips higher while spot CVD stays flat → leverage-driven chase that unwinds sharply once momentum cools.',
+            },
+          ],
+          regime:
+            'Key-level tests and breakout validation: highest edge — separates real drive from wall absorption. Thin illiquid alts: a single market sweep distorts CVD; down-weight it.',
+          usage: [
+            'In Vigil’s detail drawer, use taker flow / CVD as a sharper check than raw volume bars: look for alignment on breakouts and absorption at key highs/lows.',
+            'Pair with Volume Profile or order book depth walls: aggressive buying stalling right into a dense ask wall upgrades rejection odds.',
+            'Never fade a strong trend on CVD divergence alone — passive absorption can scale in for a while; still require a structural break/reclaim.',
+            'Pick CVD over OBV whenever perp taker-flow data is available.',
+          ],
+          pitfalls: [
+            'Calling a top on minor divergence in a strong trend while ignoring that resting walls can pull.',
+            'Comparing absolute positive/negative CVD values without checking the anchor start.',
+            'Chasing a single 5m extreme taker spike — those frequently mark liquidation or climax exhaustions.',
+            'Counting volume bars, OBV, and CVD as three independent confirmations when they dissect the same fills.',
+          ],
+          diagram: 'cvd',
+        },
       ],
     },
 
@@ -765,6 +861,36 @@ export const indicatorsEn: IndicatorsContent = {
             'Together',
             'Both can flag a vol-regime shift',
             'When the regime shifts, recompute risk — not two independent “signals”',
+          ],
+        ],
+      },
+      {
+        title: 'VWAP vs Volume Profile vs CVD',
+        headers: ['Dimension', 'VWAP', 'Volume Profile (VPVR)', 'CVD'],
+        rows: [
+          [
+            'What it answers',
+            'Where is the session’s running average cost?',
+            'At which prices did inventory stack or stay thin?',
+            'Who is hitting market orders and getting absorbed?',
+          ],
+          [
+            'Axis',
+            'Time-axis volume-weighted average',
+            'Price-axis inventory histogram',
+            'Time-axis net aggressive delta',
+          ],
+          [
+            'Best for',
+            'Intraday trend pullbacks and fair-value anchor',
+            'Marking structural levels (POC/VA) and fast LVN gaps',
+            'Validating breaks and spotting key-level absorption',
+          ],
+          [
+            'How to combine',
+            'Complementary roles — avoid double-counting OBV alongside CVD',
+            'Anchor Fixed Range to the prior balance box',
+            'Still wait for price structure on divergence',
           ],
         ],
       },

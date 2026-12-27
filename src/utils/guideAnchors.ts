@@ -111,6 +111,24 @@ export const GUIDE_ANCHORS: readonly GuideAnchor[] = [
     keywords: 'vwap anchor institutional 成交量 加权 均价',
   },
   {
+    id: 'indicators:volume-profile',
+    path: '/indicators',
+    hash: 'volume-profile',
+    en: 'Volume Profile (VPVR / POC / LVN)',
+    zh: '成交量分布（VPVR / POC / 真空带）',
+    keywords:
+      'volume profile vpvr frvp poc vah val hvn lvn 成交量分布 筹码 真空带 控制点',
+  },
+  {
+    id: 'indicators:cvd',
+    path: '/indicators',
+    hash: 'cvd',
+    en: 'CVD (Cumulative Volume Delta)',
+    zh: 'CVD（累计主动买卖差 / 订单流）',
+    keywords:
+      'cvd delta taker buy sell absorption orderflow 主动买卖 累计差 吸收 订单流',
+  },
+  {
     id: 'indicators:fibonacci',
     path: '/indicators',
     hash: 'fibonacci',
@@ -182,5 +200,14 @@ export const GUIDE_ANCHORS: readonly GuideAnchor[] = [
     en: 'Candlestick & Price Action',
     zh: 'K 线形态与价格行为',
     keywords: 'candlestick price action pinbar engulfing k线 形态 价格行为',
+  },
+  {
+    id: 'theories:orderflow',
+    path: '/theories',
+    hash: 'orderflow',
+    en: 'Liquidity & Order Flow (Sweeps / Absorption / FVG)',
+    zh: '流动性与订单流（扫损 / 吸收 / 失衡）',
+    keywords:
+      'liquidity orderflow sweep stop pool absorption fvg imbalance 流动性 订单流 扫损 吸收 失衡',
   },
 ]

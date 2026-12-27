@@ -640,8 +640,12 @@ export const disciplineEn: DisciplineContent = {
               'Every stop and every target goes out reduce-only. In one-way mode an oversized closing order flips you to the other side — that is not a stop, that is an unplanned new position.',
             ],
             [
-              'Trading costs',
-              'Fees are the tax you pay on every trade, and the one this page is most likely to let you forget after pricing funding and slippage: roughly 0.1% round trip taking liquidity, which against a 0.8% stop is over 12% of your R. The tighter the stop and the higher the frequency, the more it decides.',
+              'Time stop',
+              'On breakout or squeeze-snapback trades that expect prompt follow-through, if price stalls sideways for N bars (e.g. 4–8 bars on 15m / 1–2 hours) without moving, the original thesis is gone — exit proactively instead of paying funding while waiting to bleed into your price stop.',
+            ],
+            [
+              'Trading costs (Maker vs Taker)',
+              'Fees are a fixed tax on every trade: typical taker rates (~0.05%/side) cost ~2.5× maker rates (~0.02%/side). Against a 0.8% stop, a ~0.1% taker round trip eats over 12% of your R. Prefer limit entries and resting take-profits on tight-stop setups, while keeping stop-losses market-triggered to guarantee exit.',
             ],
             [
               'Minimum payoff',
@@ -733,6 +737,16 @@ export const disciplineEn: DisciplineContent = {
               'Chasing a liquidation cascade',
               'Liquidation-driven moves end quickly and you take the last of it',
               'Cascades can be scalped; do not mistake one for the start of a trend',
+            ],
+            [
+              'Zooming out mid-loss for comfort',
+              'A 15m entry nears its stop, so you flip to the 4H chart and decide "structure still holds", turning a scalp into an oversized swing bag',
+              'Entry timeframe owns the stop. Exit at invalidation first; if you want the 4H trade, resize it cleanly from flat',
+            ],
+            [
+              'Boredom trading after staring too long',
+              'Three hours of watching with no setup quietly lowers your bar until you force a trade in empty chop',
+              'Trade in fixed windows or let Vigil alerts wake you up — step away when the tape is dead',
             ],
           ],
         },
@@ -874,7 +888,7 @@ export const disciplineEn: DisciplineContent = {
                 'Set stop width from structure or 1.5–2×ATR — default 14 periods, on the timeframe you are executing on rather than the structural one — and size back from it. Deciding how big you want to be and then fitting a stop around it is the usual road to liquidation.',
                 'Down 4R–6R on the day ends the session. That one is hard, because it is the rule that constrains money directly; in R rather than a fixed percentage so that it follows you when the band changes.',
                 'Three losses in a row means stop and review, not necessarily stop trading: at a 45% hit rate roughly one in six sets of three comes out that way, so it usually says the regime moved or execution slipped rather than that the system is broken.',
-                'Correlated positions on the same side (BTC+ETH) count as one risk.',
+                'Portfolio heat cap: keep total open unprotected risk across all live positions at or below 2R–3R; count correlated same-side bets (BTC + ETH + SOL all long) at 0.7–1.0 combined weight, and only free risk budget once an existing trade’s stop is locked at break-even.',
               ],
             },
             {

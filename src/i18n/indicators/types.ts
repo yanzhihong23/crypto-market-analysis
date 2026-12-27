@@ -16,6 +16,8 @@ export type DiagramId =
   | 'atr'
   | 'volume'
   | 'vwap'
+  | 'volume-profile'
+  | 'cvd'
   | 'fibonacci'
   | 'divergence'
   | 'ma-pair'

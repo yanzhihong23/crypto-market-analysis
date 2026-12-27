@@ -907,6 +907,147 @@ function BollingerPairDiagram({
   )
 }
 
+function VolumeProfileDiagram() {
+  const p = useDiagramPalette()
+  const rows: { y: number; w: number; poc?: boolean; lvn?: boolean }[] = [
+    { y: 42, w: 34 },
+    { y: 54, w: 58 },
+    { y: 66, w: 22, lvn: true },
+    { y: 78, w: 20, lvn: true },
+    { y: 90, w: 72 },
+    { y: 102, w: 98 },
+    { y: 114, w: 124, poc: true },
+    { y: 126, w: 104 },
+    { y: 138, w: 80 },
+    { y: 150, w: 46 },
+    { y: 162, w: 30 },
+  ]
+  return (
+    <Frame title="Volume Profile (VPVR)">
+      {/* Value Area shading */}
+      <rect
+        x="28"
+        y="88"
+        width="352"
+        height="60"
+        fill={p.accent}
+        opacity="0.08"
+      />
+      {/* VAH & VAL dashed lines */}
+      <line
+        x1="28"
+        x2="380"
+        y1="88"
+        y2="88"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      <line
+        x1="28"
+        x2="380"
+        y1="148"
+        y2="148"
+        stroke={p.muted}
+        strokeWidth="1"
+        strokeDasharray="4 3"
+      />
+      {/* POC line */}
+      <line
+        x1="28"
+        x2="380"
+        y1="118"
+        y2="118"
+        stroke={p.accent}
+        strokeWidth="1.4"
+        strokeDasharray="5 3"
+      />
+      {/* Horizontal volume histogram on right edge */}
+      {rows.map((r) => (
+        <rect
+          key={r.y}
+          x={380 - r.w}
+          y={r.y}
+          width={r.w}
+          height="9"
+          rx="1.5"
+          fill={r.poc ? p.accent : r.lvn ? p.accent2 : p.muted}
+          opacity={r.poc ? 0.9 : r.lvn ? 0.45 : 0.32}
+        />
+      ))}
+      {/* Price path: holds POC, accelerates through LVN */}
+      <path
+        d="M32 146 L72 130 L108 144 L148 118 L184 128 L212 90 L238 62 L272 52"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.2"
+      />
+      <circle cx="148" cy="118" r="3.5" fill={p.up} />
+      <Label x="28" y="24" text="POC (max vol)" fill={p.accent} />
+      <Label x="128" y="24" text="VAH / VAL" fill={p.muted} />
+      <Label x="208" y="24" text="LVN (fast move)" fill={p.accent2} />
+      <Label x="242" y="75" text="LVN" fill={p.accent2} />
+      <Label x="32" y="114" text="POC" fill={p.accent} />
+    </Frame>
+  )
+}
+
+function CvdDiagram() {
+  const p = useDiagramPalette()
+  return (
+    <Frame title="CVD (Cumulative Volume Delta)">
+      {/* Upper pane: price making a higher high */}
+      <path
+        d="M32 96 L88 74 L132 86 L196 52 L248 68 L302 44 L364 82"
+        fill="none"
+        stroke={p.price}
+        strokeWidth="2.2"
+      />
+      <line
+        x1="196"
+        x2="302"
+        y1="52"
+        y2="44"
+        stroke={p.up}
+        strokeWidth="1.2"
+        strokeDasharray="4 3"
+      />
+      <circle cx="196" cy="52" r="3.2" fill={p.price} />
+      <circle cx="302" cy="44" r="3.5" fill={p.down} />
+      {/* Pane separator */}
+      <line
+        x1="24"
+        x2="384"
+        y1="112"
+        y2="112"
+        stroke={p.grid}
+        strokeWidth="1.2"
+      />
+      {/* Lower pane: CVD making lower high (sell absorption) */}
+      <path
+        d="M32 168 L88 146 L132 158 L196 124 L248 148 L302 138 L364 176"
+        fill="none"
+        stroke={p.accent}
+        strokeWidth="2"
+      />
+      <line
+        x1="196"
+        x2="302"
+        y1="124"
+        y2="138"
+        stroke={p.down}
+        strokeWidth="1.2"
+        strokeDasharray="4 3"
+      />
+      <circle cx="196" cy="124" r="3.2" fill={p.accent} />
+      <circle cx="302" cy="138" r="3.5" fill={p.down} />
+      <Label x="28" y="24" text="Price HH" fill={p.price} />
+      <Label x="108" y="24" text="CVD LH (absorption)" fill={p.down} />
+      <Label x="28" y="130" text="CVD" fill={p.accent} />
+    </Frame>
+  )
+}
+
 const SINGLE_DIAGRAMS: Record<
   Exclude<DiagramId, 'divergence' | 'ma-pair' | 'rsi-pair' | 'bollinger-pair'>,
   () => ReactNode
@@ -920,6 +1061,8 @@ const SINGLE_DIAGRAMS: Record<
   atr: AtrDiagram,
   volume: VolumeDiagram,
   vwap: VwapDiagram,
+  'volume-profile': VolumeProfileDiagram,
+  cvd: CvdDiagram,
   fibonacci: FibonacciDiagram,
 }
 
