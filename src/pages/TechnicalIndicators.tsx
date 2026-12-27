@@ -97,75 +97,151 @@ function IndicatorCard({
         scrollMarginTop: GUIDE_SCROLL_MARGIN,
       }}
     >
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        sx={{ gap: 2.5, alignItems: 'stretch' }}
-      >
-        <Stack sx={{ gap: 2, flex: 1, minWidth: 0 }}>
-          <Stack
-            direction="row"
-            sx={{
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1,
-              flexWrap: 'wrap',
-            }}
-          >
-            <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
-              {indicator.name}
-            </Typography>
-            <Chip
-              size="small"
-              label={indicator.tag}
-              sx={{ bgcolor: 'surface.subtle', flexShrink: 0 }}
-            />
-          </Stack>
-
-          <Field label={fields.principle}>
-            <Typography variant="body2" color="text.secondary">
-              {indicator.principle}
-            </Typography>
-          </Field>
-
-          <Field label={fields.formula}>
-            <FormulaBlock lines={indicator.formula} />
-          </Field>
-
-          <Field label={fields.params}>
-            <Typography variant="body2" color="text.secondary">
-              {indicator.params}
-            </Typography>
-          </Field>
-
-          <Field label={fields.signals}>
-            <GuideSignalList items={indicator.signals} labelJoin={labelJoin} />
-          </Field>
-
-          <Field label={fields.regime}>
-            <Typography variant="body2" color="text.secondary">
-              {indicator.regime}
-            </Typography>
-          </Field>
-
-          <Field label={fields.usage}>
-            <GuideBullets items={indicator.usage} />
-          </Field>
-
-          <Field label={fields.pitfalls}>
-            <GuideBullets items={indicator.pitfalls} />
-          </Field>
+      <Stack sx={{ gap: 2.25 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+            flexWrap: 'wrap',
+          }}
+        >
+          <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
+            {indicator.name}
+          </Typography>
+          <Chip
+            size="small"
+            label={indicator.tag}
+            sx={{ bgcolor: 'surface.subtle', flexShrink: 0 }}
+          />
         </Stack>
 
         <Box
           sx={{
-            flex: { md: '0 0 320px' },
-            width: { xs: '100%', md: 320 },
-            alignSelf: { md: 'flex-start' },
-            position: { md: 'sticky' },
-            top: { md: GUIDE_STICKY_TOP_MD },
+            display: 'grid',
+            gap: 2.5,
+            gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 360px' },
+            alignItems: 'start',
           }}
         >
-          <IndicatorDiagram id={indicator.diagram} />
+          <Stack sx={{ gap: 2, minWidth: 0 }}>
+            <Field label={fields.principle}>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ lineHeight: 1.7 }}
+              >
+                {indicator.principle}
+              </Typography>
+            </Field>
+
+            <Field label={fields.formula}>
+              <FormulaBlock lines={indicator.formula} />
+            </Field>
+
+            <Field label={fields.params}>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ lineHeight: 1.65 }}
+              >
+                {indicator.params}
+              </Typography>
+            </Field>
+
+            <Field label={fields.regime}>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ lineHeight: 1.65 }}
+              >
+                {indicator.regime}
+              </Typography>
+            </Field>
+          </Stack>
+
+          <Box
+            sx={{
+              position: { md: 'sticky' },
+              top: { md: GUIDE_STICKY_TOP_MD },
+              minWidth: 0,
+            }}
+          >
+            <IndicatorDiagram id={indicator.diagram} />
+          </Box>
+        </Box>
+
+        <Field label={fields.signals}>
+          <GuideSignalList
+            items={indicator.signals}
+            labelJoin={labelJoin}
+            columns={2}
+          />
+        </Field>
+
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 2,
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+          }}
+        >
+          <Paper
+            variant="outlined"
+            sx={{
+              p: { xs: 2, sm: 2.25 },
+              borderColor: 'surface.border',
+              bgcolor: 'surface.subtle',
+            }}
+          >
+            <Stack
+              direction="row"
+              sx={{ alignItems: 'center', gap: 1, mb: 1.5 }}
+            >
+              <Box
+                component="span"
+                aria-hidden
+                sx={{
+                  width: 3,
+                  height: 14,
+                  borderRadius: '2px',
+                  bgcolor: 'primary.main',
+                  flexShrink: 0,
+                }}
+              />
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                {fields.usage}
+              </Typography>
+            </Stack>
+            <GuideBullets items={indicator.usage} divided tone="accent" />
+          </Paper>
+
+          <Paper
+            variant="outlined"
+            sx={{ p: { xs: 2, sm: 2.25 }, borderColor: 'surface.border' }}
+          >
+            <Stack
+              direction="row"
+              sx={{ alignItems: 'center', gap: 1, mb: 1.5 }}
+            >
+              <Box
+                component="span"
+                aria-hidden
+                sx={{
+                  width: 3,
+                  height: 14,
+                  borderRadius: '2px',
+                  bgcolor: 'signal.main',
+                  flexShrink: 0,
+                }}
+              />
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                {fields.pitfalls}
+              </Typography>
+            </Stack>
+            <GuideBullets items={indicator.pitfalls} divided tone="caution" />
+          </Paper>
         </Box>
       </Stack>
     </Paper>
@@ -405,28 +481,81 @@ function DivergenceSection({
 function MisreadCard({ item }: { item: MisreadItem }) {
   return (
     <Paper variant="outlined" sx={{ p: 2, borderColor: 'surface.border' }}>
-      <Typography sx={{ fontWeight: 600, mb: 1.25 }}>{item.title}</Typography>
-      <IndicatorDiagram
-        id={item.diagram}
-        okLabel={item.okLabel}
-        badLabel={item.badLabel}
-      />
-      <Stack sx={{ gap: 1, mt: 1.5 }}>
-        <Typography variant="body2" color="text.secondary">
-          <Box component="span" sx={{ color: 'market.up', fontWeight: 600 }}>
-            {item.okLabel}
-            {' · '}
-          </Box>
-          {item.okCaption}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          <Box component="span" sx={{ color: 'market.down', fontWeight: 600 }}>
-            {item.badLabel}
-            {' · '}
-          </Box>
-          {item.badCaption}
-        </Typography>
-      </Stack>
+      <Typography sx={{ fontWeight: 600, mb: 1.5 }}>{item.title}</Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2.5,
+          gridTemplateColumns: {
+            xs: '1fr',
+            lg: 'minmax(0, 520px) minmax(0, 1fr)',
+          },
+          alignItems: 'center',
+        }}
+      >
+        <IndicatorDiagram
+          id={item.diagram}
+          okLabel={item.okLabel}
+          badLabel={item.badLabel}
+        />
+        <Stack sx={{ gap: 1.5, minWidth: 0 }}>
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderColor: 'surface.border',
+              bgcolor: 'surface.subtle',
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                color: 'market.up',
+                fontWeight: 600,
+                mb: 0.5,
+              }}
+            >
+              {item.okLabel}
+            </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ lineHeight: 1.65 }}
+            >
+              {item.okCaption}
+            </Typography>
+          </Paper>
+
+          <Paper
+            variant="outlined"
+            sx={{
+              p: 1.5,
+              borderColor: 'surface.border',
+              bgcolor: 'surface.subtle',
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{
+                display: 'block',
+                color: 'market.down',
+                fontWeight: 600,
+                mb: 0.5,
+              }}
+            >
+              {item.badLabel}
+            </Typography>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ lineHeight: 1.65 }}
+            >
+              {item.badCaption}
+            </Typography>
+          </Paper>
+        </Stack>
+      </Box>
     </Paper>
   )
 }

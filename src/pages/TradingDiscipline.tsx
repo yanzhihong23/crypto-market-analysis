@@ -325,7 +325,10 @@ function Sizer({ content }: { content: DisciplineContent }) {
       label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      slotProps={{ htmlInput: { inputMode: 'decimal', min: 0 } }}
+      slotProps={{
+        inputLabel: { shrink: true },
+        htmlInput: { inputMode: 'decimal', min: 0 },
+      }}
     />
   )
 
@@ -374,7 +377,7 @@ function Sizer({ content }: { content: DisciplineContent }) {
             size="small"
             value={selectedSymbol}
             onChange={(e) => handlePickSymbol(e.target.value)}
-            sx={{ minWidth: 184 }}
+            sx={{ minWidth: 214 }}
             slotProps={{
               select: { displayEmpty: true },
               input: { sx: { height: 32, fontSize: 12 } },

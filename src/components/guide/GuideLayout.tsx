@@ -18,6 +18,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation } from 'react-router'
 
+import { MONO_STACK } from '../../fonts'
+
 import {
   GUIDE_STICKY_TOP_MD,
   scrollToGuideId,
@@ -110,9 +112,13 @@ export function GuideSimpleTable({
 export function GuideBullets({
   items,
   plain = false,
+  divided = false,
+  tone = 'default',
 }: {
   items: string[]
   plain?: boolean
+  divided?: boolean
+  tone?: 'default' | 'accent' | 'caution'
 }) {
   if (plain) {
     return (
@@ -121,6 +127,62 @@ export function GuideBullets({
           <Typography key={item} variant="body2" color="text.secondary">
             {item}
           </Typography>
+        ))}
+      </Stack>
+    )
+  }
+
+  if (divided) {
+    const isCaution = tone === 'caution'
+    const badgeBg = isCaution ? 'signal.surface' : 'surface.raised'
+    const badgeColor = isCaution ? 'signal.main' : 'primary.main'
+    const marker = isCaution ? '!' : '✓'
+
+    return (
+      <Stack
+        sx={{
+          gap: 1.25,
+          '& > :not(:first-of-type)': {
+            pt: 1.25,
+            borderTop: '1px solid',
+            borderColor: 'surface.border',
+          },
+        }}
+      >
+        {items.map((item) => (
+          <Box
+            key={item}
+            sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25 }}
+          >
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 20,
+                height: 20,
+                mt: '1.5px',
+                borderRadius: '6px',
+                bgcolor: badgeBg,
+                color: badgeColor,
+                fontSize: 11,
+                fontWeight: 700,
+                lineHeight: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              {marker}
+            </Box>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ lineHeight: 1.65, minWidth: 0 }}
+            >
+              {item}
+            </Typography>
+          </Box>
         ))}
       </Stack>
     )
@@ -145,20 +207,202 @@ export function GuideBullets({
 export function GuideSignalList({
   items,
   labelJoin,
+  columns = 1,
+  numbered = false,
 }: {
   items: { label: string; text: string }[]
   labelJoin: string
+  columns?: 1 | 2 | 3
+  numbered?: boolean
 }) {
-  return (
-    <Stack sx={{ gap: 1 }}>
-      {items.map((item) => (
-        <Typography key={item.label} variant="body2" color="text.secondary">
-          <Box component="span" sx={{ color: 'text.primary', fontWeight: 500 }}>
-            {item.label}
-            {labelJoin}
+  if (columns >= 2) {
+    const gridColumns =
+      columns === 3
+        ? {
+            xs: '1fr',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(3, minmax(0, 1fr))',
+          }
+        : { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }
+
+    return (
+      <Paper
+        variant="outlined"
+        sx={{ borderColor: 'surface.border', overflow: 'hidden' }}
+      >
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: gridColumns,
+            gap: '1px',
+            bgcolor: 'surface.border',
+          }}
+        >
+          {items.map((item, idx) => {
+            const isLast = idx === items.length - 1
+            const spanSm = isLast && items.length % 2 === 1
+            const spanLg =
+              columns === 3 ? isLast && items.length % 3 === 1 : spanSm
+            return (
+              <Box
+                key={item.label}
+                sx={{
+                  p: { xs: 1.5, sm: 1.75 },
+                  bgcolor: 'background.paper',
+                  gridColumn:
+                    spanSm || spanLg
+                      ? {
+                          sm: spanSm ? '1 / -1' : 'auto',
+                          lg: spanLg ? '1 / -1' : 'auto',
+                        }
+                      : undefined,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 0.5,
+                }}
+              >
+                <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                  <Box
+                    component="span"
+                    aria-hidden
+                    sx={{
+                      width: 3,
+                      height: 12,
+                      borderRadius: '2px',
+                      bgcolor: 'primary.main',
+                      opacity: 0.85,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: 'text.primary',
+                      fontWeight: 600,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    {item.label}
+                  </Typography>
+                </Stack>
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ lineHeight: 1.6, pl: '11px' }}
+                >
+                  {item.text}
+                </Typography>
+              </Box>
+            )
+          })}
+        </Box>
+      </Paper>
+    )
+  }
+
+  if (numbered) {
+    return (
+      <Stack
+        sx={{
+          gap: 1.25,
+          '& > :not(:first-of-type)': {
+            pt: 1.25,
+            borderTop: '1px solid',
+            borderColor: 'surface.border',
+          },
+        }}
+      >
+        {items.map((item, idx) => (
+          <Box
+            key={item.label}
+            sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.25 }}
+          >
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 20,
+                height: 20,
+                mt: '1.5px',
+                borderRadius: '6px',
+                bgcolor: 'surface.raised',
+                color: 'primary.main',
+                fontFamily: MONO_STACK,
+                fontSize: 11,
+                fontWeight: 700,
+                lineHeight: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              {idx + 1}
+            </Box>
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ lineHeight: 1.65, minWidth: 0 }}
+            >
+              <Box
+                component="span"
+                sx={{ color: 'text.primary', fontWeight: 600 }}
+              >
+                {item.label}
+                {labelJoin}
+              </Box>
+              {item.text}
+            </Typography>
           </Box>
-          {item.text}
-        </Typography>
+        ))}
+      </Stack>
+    )
+  }
+
+  return (
+    <Stack
+      sx={{
+        gap: 1,
+        '& > :not(:first-of-type)': {
+          pt: 1,
+          borderTop: '1px solid',
+          borderColor: 'surface.border',
+        },
+      }}
+    >
+      {items.map((item) => (
+        <Box
+          key={item.label}
+          sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}
+        >
+          <Box
+            component="span"
+            aria-hidden
+            sx={{
+              width: 5,
+              height: 5,
+              borderRadius: '50%',
+              bgcolor: 'primary.main',
+              opacity: 0.75,
+              flexShrink: 0,
+              transform: 'translateY(-1.5px)',
+            }}
+          />
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ lineHeight: 1.65, minWidth: 0 }}
+          >
+            <Box
+              component="span"
+              sx={{ color: 'text.primary', fontWeight: 600 }}
+            >
+              {item.label}
+              {labelJoin}
+            </Box>
+            {item.text}
+          </Typography>
+        </Box>
       ))}
     </Stack>
   )
@@ -326,7 +570,12 @@ function MobileToc({
       <Stack
         ref={scrollerRef}
         direction="row"
-        sx={{ gap: 1, overflowX: 'auto', pb: 0.5, scrollbarWidth: 'thin' }}
+        sx={{
+          gap: 1,
+          overflowX: 'auto',
+          scrollbarWidth: 'none',
+          '&::-webkit-scrollbar': { display: 'none' },
+        }}
       >
         {entries.map((item) => (
           <Chip

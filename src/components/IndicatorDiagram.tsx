@@ -134,8 +134,7 @@ function Frame({
       <Box sx={{ px: 1, py: 1 }}>
         <svg
           viewBox="0 0 400 200"
-          width="100%"
-          height="auto"
+          style={{ display: 'block', width: '100%', height: 'auto' }}
           role="img"
           aria-hidden={title ? undefined : true}
           aria-label={title}
@@ -226,8 +225,8 @@ function MaDiagram() {
       />
       <circle cx="236" cy="94" r="4.5" fill={p.up} />
       <Label
-        x="246"
-        y="108"
+        x="244"
+        y="142"
         text={tr('回踩持稳', 'pullback hold')}
         fill={p.up}
       />
@@ -1108,7 +1107,11 @@ function PairFrame({
             {okLabel}
           </Box>
           <Box sx={{ px: 0.5, pb: 1 }}>
-            <svg viewBox="0 0 200 140" width="100%" height="auto" aria-hidden>
+            <svg
+              viewBox="0 0 200 140"
+              style={{ display: 'block', width: '100%', height: 'auto' }}
+              aria-hidden
+            >
               <rect width="200" height="140" fill="transparent" />
               {[36, 68, 100].map((y) => (
                 <line
@@ -1140,7 +1143,11 @@ function PairFrame({
             {badLabel}
           </Box>
           <Box sx={{ px: 0.5, pb: 1 }}>
-            <svg viewBox="0 0 200 140" width="100%" height="auto" aria-hidden>
+            <svg
+              viewBox="0 0 200 140"
+              style={{ display: 'block', width: '100%', height: 'auto' }}
+              aria-hidden
+            >
               <rect width="200" height="140" fill="transparent" />
               {[36, 68, 100].map((y) => (
                 <line

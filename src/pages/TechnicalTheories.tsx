@@ -32,36 +32,65 @@ function TheorySectionBlock({
   section: TheorySection
   labelJoin: string
 }) {
+  const hasDiagram = Boolean(section.diagram)
   return (
-    <Stack sx={{ gap: 1.5 }}>
-      <Typography variant="subtitle1" component="h4" sx={{ fontWeight: 600 }}>
-        {section.title}
-      </Typography>
-      <Stack sx={{ gap: 1 }}>
-        {section.body.map((paragraph) => (
-          <Typography key={paragraph} variant="body2" color="text.secondary">
-            {paragraph}
+    <Stack sx={{ gap: 2.25 }}>
+      <Box
+        sx={
+          hasDiagram
+            ? {
+                display: 'grid',
+                gap: 2.5,
+                gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 410px' },
+                alignItems: 'start',
+              }
+            : undefined
+        }
+      >
+        <Stack sx={{ gap: 1.25, minWidth: 0 }}>
+          <Typography
+            variant="subtitle1"
+            component="h4"
+            sx={{ fontWeight: 600 }}
+          >
+            {section.title}
           </Typography>
-        ))}
-      </Stack>
-      {section.points ? (
-        <GuideSignalList items={section.points} labelJoin={labelJoin} />
-      ) : null}
-      {section.diagram ? (
-        <Stack
-          sx={{ gap: 0.75, alignItems: { xs: 'stretch', sm: 'flex-start' } }}
-        >
-          <TheoryDiagram id={section.diagram} />
-          {section.caption ? (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ maxWidth: 560, lineHeight: 1.5 }}
-            >
-              {section.caption}
-            </Typography>
-          ) : null}
+          <Stack sx={{ gap: 1.25 }}>
+            {section.body.map((paragraph) => (
+              <Typography
+                key={paragraph}
+                variant="body2"
+                color="text.secondary"
+                sx={{ lineHeight: 1.75 }}
+              >
+                {paragraph}
+              </Typography>
+            ))}
+          </Stack>
         </Stack>
+
+        {section.diagram ? (
+          <Stack sx={{ gap: 0.75, minWidth: 0 }}>
+            <TheoryDiagram id={section.diagram} />
+            {section.caption ? (
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ lineHeight: 1.55 }}
+              >
+                {section.caption}
+              </Typography>
+            ) : null}
+          </Stack>
+        ) : null}
+      </Box>
+
+      {section.points ? (
+        <GuideSignalList
+          items={section.points}
+          labelJoin={labelJoin}
+          columns={section.points.length === 3 ? 3 : 2}
+        />
       ) : null}
     </Stack>
   )
@@ -118,25 +147,67 @@ function TheoryArticle({
         </Paper>
       ))}
 
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, borderColor: 'surface.border', bgcolor: 'surface.subtle' }}
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 2,
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+        }}
       >
-        <Typography sx={{ fontWeight: 600, mb: 1.25 }}>
-          {theory.playbook.title}
-        </Typography>
-        <GuideSignalList items={theory.playbook.steps} labelJoin={labelJoin} />
-      </Paper>
-
-      <Stack sx={{ gap: 0.75 }}>
-        <Typography
-          variant="caption"
-          sx={{ fontWeight: 600, color: 'text.secondary', letterSpacing: 0.2 }}
+        <Paper
+          variant="outlined"
+          sx={{
+            p: { xs: 2, sm: 2.25 },
+            borderColor: 'surface.border',
+            bgcolor: 'surface.subtle',
+          }}
         >
-          {fields.pitfalls}
-        </Typography>
-        <GuideBullets items={theory.pitfalls} />
-      </Stack>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1.5 }}>
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 3,
+                height: 14,
+                borderRadius: '2px',
+                bgcolor: 'primary.main',
+                flexShrink: 0,
+              }}
+            />
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {theory.playbook.title}
+            </Typography>
+          </Stack>
+          <GuideSignalList
+            items={theory.playbook.steps}
+            labelJoin={labelJoin}
+            numbered
+          />
+        </Paper>
+
+        <Paper
+          variant="outlined"
+          sx={{ p: { xs: 2, sm: 2.25 }, borderColor: 'surface.border' }}
+        >
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, mb: 1.5 }}>
+            <Box
+              component="span"
+              aria-hidden
+              sx={{
+                width: 3,
+                height: 14,
+                borderRadius: '2px',
+                bgcolor: 'signal.main',
+                flexShrink: 0,
+              }}
+            />
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              {fields.pitfalls}
+            </Typography>
+          </Stack>
+          <GuideBullets items={theory.pitfalls} divided tone="caution" />
+        </Paper>
+      </Box>
 
       <Alert severity="info" variant="outlined">
         {theory.summary}

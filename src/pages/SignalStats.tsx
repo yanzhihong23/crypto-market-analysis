@@ -454,7 +454,10 @@ export default function SignalStats() {
         }}
       >
         <Box>
-          <Typography sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.25 }}>
+          <Typography
+            component="h1"
+            sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.25 }}
+          >
             {t.signalLab.title}
           </Typography>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5 }}>

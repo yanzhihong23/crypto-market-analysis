@@ -137,8 +137,7 @@ function Frame({
       <Box sx={{ px: 1, py: 1 }}>
         <svg
           viewBox={`0 0 400 ${h}`}
-          width="100%"
-          height="auto"
+          style={{ display: 'block', width: '100%', height: 'auto' }}
           role="img"
           aria-hidden={title ? undefined : true}
           aria-label={title}
@@ -293,8 +292,14 @@ function DowPhases() {
         stroke={p.price}
         strokeWidth="2.3"
       />
-      <Label x="34" y="152" text={tr('1 吸筹', '1 Accum.')} fill={p.accent} />
-      <Label x="150" y="92" text={tr('2 公众参与', '2 Public')} fill={p.up} />
+      <Label x="34" y="138" text={tr('1 吸筹', '1 Accum.')} fill={p.accent} />
+      <Label
+        x="188"
+        y="140"
+        text={tr('2 公众参与', '2 Public')}
+        fill={p.up}
+        anchor="middle"
+      />
       <Label
         x="268"
         y="54"
@@ -1140,7 +1145,7 @@ function StructureChoch() {
       ]}
     >
       <path
-        d="M32 146 L78 102 L110 124 L164 68 L200 102 L250 50 L286 122 L338 92 L374 140"
+        d="M32 146 L78 102 L110 124 L164 68 L200 102 L250 50 L286 122 L336 92 L376 124"
         fill="none"
         stroke={p.price}
         strokeWidth="2.3"
@@ -1165,10 +1170,11 @@ function StructureChoch() {
         size={11}
       />
       <Label
-        x="294"
-        y="138"
+        x="286"
+        y="148"
         text={tr('实体破 HL (ChoCH)', 'breaks HL')}
         fill={p.down}
+        anchor="middle"
         size={11}
       />
     </Frame>
@@ -1496,31 +1502,31 @@ function OrderflowAbsorption() {
       {/* Upper price + passive ask wall (y: 22..118) */}
       <rect
         x="126"
-        y="28"
+        y="22"
         width="126"
-        height="18"
+        height="22"
         rx="3"
         fill={p.down}
-        opacity="0.16"
+        opacity="0.14"
       />
       <line
         x1="126"
         x2="252"
-        y1="46"
-        y2="46"
+        y1="44"
+        y2="44"
         stroke={p.down}
         strokeWidth="1.5"
       />
       <path
-        d="M32 98 L84 80 L146 48 L166 62 L192 44 L214 60 L232 48 L270 84 L318 102 L368 114"
+        d="M32 100 L84 82 L146 52 L166 66 L192 50 L214 66 L232 52 L270 86 L318 104 L368 114"
         fill="none"
         stroke={p.price}
         strokeWidth="2.3"
       />
-      <Dot cx={192} cy={44} fill={p.down} />
+      <Dot cx={192} cy={50} fill={p.down} />
       <Label
         x="189"
-        y="40"
+        y="37"
         text={tr('被动卖墙吸收', 'passive ask wall')}
         fill={p.down}
         anchor="middle"
@@ -1665,17 +1671,19 @@ function OrderflowCascade() {
       <Dot cx={182} cy={114} fill={p.down} />
       <Dot cx={256} cy={76} fill={p.up} />
       <Label
-        x="190"
-        y="118"
-        text={tr('强平高潮 / OI 骤降', 'cascade climax · OI flush')}
+        x="136"
+        y="114"
+        text={tr('强平高潮 / OI 骤降', 'cascade · OI flush')}
         fill={p.down}
+        anchor="end"
         size={10.5}
       />
       <Label
-        x="264"
-        y="68"
+        x="262"
+        y="50"
         text={tr('清算停后收回', 'reclaim after flush')}
         fill={p.up}
+        anchor="middle"
         size={10.5}
       />
 
