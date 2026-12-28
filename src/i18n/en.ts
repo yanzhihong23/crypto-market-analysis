@@ -59,6 +59,21 @@ export const en = {
   navMenu: {
     open: 'Open navigation',
     close: 'Close navigation',
+    searchPlaceholder: 'Search symbols, guides…',
+    groupMarket: 'Markets & Signals',
+    groupGuides: 'Playbook & Guides',
+    descriptions: {
+      okx: 'Watchlist & live anomalies',
+      binance: 'Perp breadth & L/S ratio',
+      signals: 'Outcome stats & journal',
+      theories: '7 schools & chart frameworks',
+      indicators: '12 indicators & misreads',
+      discipline: 'Position sizer & checklist',
+    },
+    backup: 'Backup & restore',
+    themeLight: 'Light mode',
+    themeDark: 'Dark mode',
+    switchLanguage: '中文',
   },
 
   colorScheme: {

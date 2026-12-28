@@ -208,8 +208,17 @@ export default function TopBar() {
               </IconButton>
             </Tooltip>
             <AlertBell />
-            <LanguageToggle />
-            <ColorSchemeToggle />
+            <Stack
+              direction="row"
+              sx={{
+                display: { xs: 'none', md: 'flex' },
+                alignItems: 'center',
+                gap: 0.5,
+              }}
+            >
+              <LanguageToggle />
+              <ColorSchemeToggle />
+            </Stack>
             <MobileNavMenu />
           </Stack>
         </Stack>

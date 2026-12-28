@@ -9,11 +9,17 @@ import type { Messages } from '../i18n/en'
  * constant is built once, before any language is known, so holding the string
  * here would pin the menu to whichever language the app was bundled in.
  */
-export const NAV_ITEMS: { key: keyof Messages['nav']; path: string }[] = [
-  { key: 'okx', path: '/' },
-  { key: 'binance', path: '/binance' },
-  { key: 'signals', path: '/signals' },
-  { key: 'theories', path: '/theories' },
-  { key: 'indicators', path: '/indicators' },
-  { key: 'discipline', path: '/discipline' },
+export type NavGroup = 'market' | 'guides'
+
+export const NAV_ITEMS: {
+  key: keyof Messages['nav']
+  path: string
+  group: NavGroup
+}[] = [
+  { key: 'okx', path: '/', group: 'market' },
+  { key: 'binance', path: '/binance', group: 'market' },
+  { key: 'signals', path: '/signals', group: 'market' },
+  { key: 'theories', path: '/theories', group: 'guides' },
+  { key: 'indicators', path: '/indicators', group: 'guides' },
+  { key: 'discipline', path: '/discipline', group: 'guides' },
 ]

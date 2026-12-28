@@ -47,6 +47,21 @@ export const zh: Messages = {
   navMenu: {
     open: '打开导航',
     close: '关闭导航',
+    searchPlaceholder: '搜索币种、指标、理论…',
+    groupMarket: '行情与信号',
+    groupGuides: '知识与纪律',
+    descriptions: {
+      okx: '自选监控与异动看板',
+      binance: '全市场多空比与宽度',
+      signals: '异动回测与胜率分布',
+      theories: '七大流派与图表框架',
+      indicators: '12 个核心指标与误读对照',
+      discipline: '仓位计算与开仓前检查',
+    },
+    backup: '工作区备份与恢复',
+    themeLight: '浅色模式',
+    themeDark: '深色模式',
+    switchLanguage: 'English',
   },
 
   colorScheme: {
