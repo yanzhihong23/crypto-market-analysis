@@ -263,6 +263,8 @@ export const en = {
     sortRatio: 'L/S',
     sortFunding: 'Funding',
     sortSignals: 'Signals',
+    filterLabel: 'Filter',
+    displayLabel: 'Display',
     filterActive: 'Signals',
     filterActiveHint: 'Show only cards currently firing a signal or ring',
     filterAlerts: 'Alerts',

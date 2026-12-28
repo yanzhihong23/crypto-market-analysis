@@ -233,6 +233,8 @@ export const zh: Messages = {
     sortRatio: '多空比',
     sortFunding: '费率',
     sortSignals: '异动',
+    filterLabel: '筛选',
+    displayLabel: '显示',
     filterActive: '仅异动',
     filterActiveHint: '仅显示当前正在亮圈或有活跃信号的卡片',
     filterAlerts: '有预警',

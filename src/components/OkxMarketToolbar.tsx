@@ -6,6 +6,8 @@ import {
   IconButton,
   Stack,
   Switch,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
   Typography,
   useMediaQuery,
@@ -210,11 +212,21 @@ export default function OkxMarketToolbar() {
           : []),
     ].filter((item): item is string => Boolean(item))
 
+    const sectionLabelSx = {
+      fontSize: 11.5,
+      fontWeight: 600,
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+      color: 'text.disabled',
+    } as const
+
+    const hasActiveFilter = boardFilter !== 'all'
+
     return (
       <Box
         sx={(th) => ({
           mb: 2,
-          borderRadius: '12px',
+          borderRadius: '14px',
           border: `1px solid ${th.vars.palette.surface.border}`,
           backgroundColor: 'background.paper',
           overflow: 'hidden',
@@ -227,7 +239,7 @@ export default function OkxMarketToolbar() {
           onClick={() => setExpanded((prev) => !prev)}
           sx={{
             width: '100%',
-            minHeight: 40,
+            minHeight: 44,
             px: 1.5,
             py: 1,
             display: 'flex',
@@ -244,9 +256,25 @@ export default function OkxMarketToolbar() {
             direction="row"
             sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}
           >
-            <TuneRoundedIcon
-              sx={{ fontSize: 16, color: 'text.secondary', flexShrink: 0 }}
-            />
+            <Box
+              sx={(th) => ({
+                width: 26,
+                height: 26,
+                borderRadius: '7px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                bgcolor: hasActiveFilter
+                  ? th.vars.palette.signal.surface
+                  : 'surface.subtle',
+                color: hasActiveFilter
+                  ? th.vars.palette.signal.main
+                  : 'text.secondary',
+              })}
+            >
+              <TuneRoundedIcon sx={{ fontSize: 15 }} />
+            </Box>
             <Typography
               component="span"
               noWrap
@@ -262,7 +290,7 @@ export default function OkxMarketToolbar() {
                     <Box
                       component="span"
                       aria-hidden
-                      sx={{ mx: 0.75, color: 'text.secondary', opacity: 0.5 }}
+                      sx={{ mx: 0.75, color: 'text.secondary', opacity: 0.45 }}
                     >
                       ·
                     </Box>
@@ -286,144 +314,329 @@ export default function OkxMarketToolbar() {
         <Collapse in={expanded} id={panelId}>
           <Stack
             sx={(th) => ({
-              gap: 1.5,
-              px: 1.25,
-              py: 1.5,
+              gap: 2,
+              px: 1.5,
+              py: 1.75,
               borderTop: `1px solid ${th.vars.palette.surface.border}`,
             })}
           >
-            <SegmentedToggle
-              label={t.toolbar.sortBy}
-              value={sortBy}
-              options={sorts}
-              onChange={setSortBy}
-            />
-            <SegmentedToggle
-              label={t.toolbar.openTime}
-              value={openTime}
-              options={openTimes}
-              onChange={setOpenTime}
-            />
-            {focusFilterButtons}
-            <FormControlLabel
-              labelPlacement="start"
-              control={
-                <Switch
-                  size="small"
-                  checked={compactCard}
-                  onChange={(event) => setCompactCard(event.target.checked)}
+            {/* Sort: wrapping pill selector so all 7 options stay legible in both zh & en */}
+            <Stack sx={{ gap: 0.875 }}>
+              <Typography component="span" sx={sectionLabelSx}>
+                {t.toolbar.sortBy}
+              </Typography>
+              <Box
+                role="radiogroup"
+                aria-label={t.toolbar.sortBy}
+                sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}
+              >
+                {sorts.map((option) => {
+                  const selected = sortBy === option.value
+                  return (
+                    <ButtonBase
+                      key={option.value}
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setSortBy(option.value)}
+                      sx={(th) => ({
+                        px: 1.375,
+                        py: 0.625,
+                        borderRadius: '8px',
+                        fontSize: 12.5,
+                        lineHeight: 1.3,
+                        fontWeight: selected ? 600 : 500,
+                        color: selected
+                          ? th.vars.palette.text.primary
+                          : th.vars.palette.text.secondary,
+                        backgroundColor: selected
+                          ? th.vars.palette.surface.raised
+                          : th.vars.palette.surface.subtle,
+                        border: `1px solid ${
+                          selected
+                            ? th.vars.palette.primary.main
+                            : th.vars.palette.surface.border
+                        }`,
+                        boxShadow: selected
+                          ? th.vars.palette.surface.segmentShadow
+                          : 'none',
+                        transition:
+                          'background-color 140ms ease, border-color 140ms ease, color 140ms ease',
+                      })}
+                    >
+                      {option.label}
+                    </ButtonBase>
+                  )
+                })}
+              </Box>
+            </Stack>
+
+            {/* Open-time baseline: 3 segments fit evenly across mobile width */}
+            <Stack sx={{ gap: 0.875 }}>
+              <Typography component="span" sx={sectionLabelSx}>
+                {t.toolbar.openTime}
+              </Typography>
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                fullWidth
+                value={openTime}
+                aria-label={t.toolbar.openTime}
+                onChange={(_, next: OpenTime | null) => {
+                  if (next !== null) setOpenTime(next)
+                }}
+                sx={{
+                  '& .MuiToggleButton-root': {
+                    flex: 1,
+                    fontSize: 12.5,
+                    py: 0.5,
+                  },
+                }}
+              >
+                {openTimes.map((option) => (
+                  <ToggleButton key={option.value} value={option.value}>
+                    {option.label}
+                  </ToggleButton>
+                ))}
+              </ToggleButtonGroup>
+            </Stack>
+
+            {/* Focus filters: balanced 2-column pills with tabular count badges */}
+            <Stack sx={{ gap: 0.875 }}>
+              <Typography component="span" sx={sectionLabelSx}>
+                {t.toolbar.filterLabel}
+              </Typography>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 1,
+                }}
+              >
+                {[
+                  {
+                    key: 'active' as const,
+                    label: t.toolbar.filterActive,
+                    count: activity.activeCount,
+                  },
+                  {
+                    key: 'alerts' as const,
+                    label: t.toolbar.filterAlerts,
+                    count: watchedAlertSymbols,
+                  },
+                ].map((item) => {
+                  const active = boardFilter === item.key
+                  return (
+                    <ButtonBase
+                      key={item.key}
+                      aria-pressed={active}
+                      onClick={() => toggleFilter(item.key)}
+                      sx={(th) => ({
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 1,
+                        px: 1.25,
+                        py: 0.875,
+                        borderRadius: '10px',
+                        fontSize: 13,
+                        fontWeight: active ? 600 : 500,
+                        border: `1px solid ${
+                          active
+                            ? th.vars.palette.signal.main
+                            : th.vars.palette.surface.border
+                        }`,
+                        color: active
+                          ? th.vars.palette.signal.main
+                          : th.vars.palette.text.secondary,
+                        backgroundColor: active
+                          ? th.vars.palette.signal.surface
+                          : th.vars.palette.surface.subtle,
+                        transition:
+                          'background-color 140ms ease, border-color 140ms ease, color 140ms ease',
+                      })}
+                    >
+                      <Typography
+                        component="span"
+                        noWrap
+                        sx={{
+                          fontSize: 13,
+                          fontWeight: 'inherit',
+                          color: 'inherit',
+                        }}
+                      >
+                        {item.label}
+                      </Typography>
+                      <Box
+                        component="span"
+                        sx={(th) => ({
+                          px: 0.75,
+                          py: 0.125,
+                          minWidth: 22,
+                          textAlign: 'center',
+                          borderRadius: '999px',
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          lineHeight: 1.4,
+                          ...numericFont,
+                          bgcolor: active
+                            ? th.vars.palette.signal.main
+                            : th.vars.palette.surface.raised,
+                          color: active
+                            ? th.vars.palette.background.paper
+                            : th.vars.palette.text.secondary,
+                        })}
+                      >
+                        {item.count}
+                      </Box>
+                    </ButtonBase>
+                  )
+                })}
+              </Box>
+            </Stack>
+
+            {/* Display toggles: compact 2-column switch tiles */}
+            <Stack sx={{ gap: 0.875 }}>
+              <Typography component="span" sx={sectionLabelSx}>
+                {t.toolbar.displayLabel}
+              </Typography>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 1,
+                }}
+              >
+                <FormControlLabel
+                  labelPlacement="start"
+                  control={
+                    <Switch
+                      size="small"
+                      checked={compactCard}
+                      onChange={(event) => setCompactCard(event.target.checked)}
+                    />
+                  }
+                  label={t.toolbar.compact}
+                  sx={(th) => ({
+                    m: 0,
+                    px: 1.25,
+                    py: 0.5,
+                    minHeight: 38,
+                    borderRadius: '10px',
+                    bgcolor: 'surface.subtle',
+                    border: `1px solid ${th.vars.palette.surface.border}`,
+                    justifyContent: 'space-between',
+                    '& .MuiFormControlLabel-label': {
+                      fontSize: 13,
+                      fontWeight: 500,
+                      color: compactCard ? 'text.primary' : 'text.secondary',
+                    },
+                  })}
                 />
-              }
-              label={t.toolbar.compact}
-              sx={{
-                ml: 0,
-                mr: 0,
-                justifyContent: 'space-between',
-                '& .MuiFormControlLabel-label': {
-                  fontSize: 13,
-                  color: 'text.secondary',
-                },
-              }}
-            />
-            <FormControlLabel
-              labelPlacement="start"
-              disabled={compactCard}
-              control={
-                <Switch
-                  size="small"
-                  checked={klineVolume}
-                  onChange={(event) => setKlineVolume(event.target.checked)}
+                <FormControlLabel
+                  labelPlacement="start"
+                  disabled={compactCard}
+                  control={
+                    <Switch
+                      size="small"
+                      checked={klineVolume}
+                      onChange={(event) => setKlineVolume(event.target.checked)}
+                    />
+                  }
+                  label={t.toolbar.klineVolume}
+                  sx={(th) => ({
+                    m: 0,
+                    px: 1.25,
+                    py: 0.5,
+                    minHeight: 38,
+                    borderRadius: '10px',
+                    bgcolor: 'surface.subtle',
+                    border: `1px solid ${th.vars.palette.surface.border}`,
+                    justifyContent: 'space-between',
+                    opacity: compactCard ? 0.5 : 1,
+                    '& .MuiFormControlLabel-label': {
+                      fontSize: 13,
+                      fontWeight: 500,
+                      color:
+                        klineVolume && !compactCard
+                          ? 'text.primary'
+                          : 'text.secondary',
+                    },
+                  })}
                 />
-              }
-              label={t.toolbar.klineVolume}
-              sx={{
-                ml: 0,
-                mr: 0,
-                justifyContent: 'space-between',
-                '& .MuiFormControlLabel-label': {
+              </Box>
+            </Stack>
+
+            {/* Board actions: clean 2-column solid row (Backup lives in mobile drawer footer) */}
+            <Box
+              sx={(th) => ({
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 1,
+                pt: 1.5,
+                borderTop: `1px solid ${th.vars.palette.surface.border}`,
+              })}
+            >
+              <ButtonBase
+                onClick={() => {
+                  setExpanded(false)
+                  openMarketRadar()
+                }}
+                sx={(th) => ({
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.75,
+                  py: 1,
+                  px: 1.25,
+                  borderRadius: '10px',
                   fontSize: 13,
-                  color: 'text.secondary',
-                },
-              }}
-            />
-            <ButtonBase
-              onClick={() => {
-                setExpanded(false)
-                openMarketRadar()
-              }}
-              sx={(th) => ({
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.75,
-                py: 0.875,
-                px: 1.5,
-                borderRadius: '10px',
-                fontSize: 13,
-                fontWeight: 500,
-                color: 'text.secondary',
-                border: `1px dashed ${th.vars.palette.surface.border}`,
-                '&:hover': {
+                  fontWeight: 500,
                   color: 'text.primary',
-                  borderColor: th.vars.palette.surface.marker,
-                },
-              })}
-            >
-              <TrackChangesRoundedIcon sx={{ fontSize: 16 }} />
-              {t.radar.action}
-            </ButtonBase>
-            <ButtonBase
-              onClick={() => {
-                setExpanded(false)
-                openWorkspaceBackup()
-              }}
-              sx={(th) => ({
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.75,
-                py: 0.875,
-                px: 1.5,
-                borderRadius: '10px',
-                fontSize: 13,
-                fontWeight: 500,
-                color: 'text.secondary',
-                border: `1px dashed ${th.vars.palette.surface.border}`,
-                '&:hover': {
+                  bgcolor: 'surface.subtle',
+                  border: `1px solid ${th.vars.palette.surface.border}`,
+                  transition:
+                    'border-color 140ms ease, background-color 140ms ease',
+                  '&:hover': {
+                    borderColor: th.vars.palette.surface.marker,
+                  },
+                })}
+              >
+                <TrackChangesRoundedIcon
+                  sx={{ fontSize: 16, color: 'primary.main' }}
+                />
+                {t.radar.action}
+              </ButtonBase>
+              <ButtonBase
+                onClick={() => {
+                  setExpanded(false)
+                  setNewGroupOpen(true)
+                }}
+                sx={(th) => ({
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 0.75,
+                  py: 1,
+                  px: 1.25,
+                  borderRadius: '10px',
+                  fontSize: 13,
+                  fontWeight: 500,
                   color: 'text.primary',
-                  borderColor: th.vars.palette.surface.marker,
-                },
-              })}
-            >
-              <BackupOutlinedIcon sx={{ fontSize: 16 }} />
-              {t.backup.title}
-            </ButtonBase>
-            <ButtonBase
-              onClick={() => {
-                setExpanded(false)
-                setNewGroupOpen(true)
-              }}
-              sx={(th) => ({
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.75,
-                py: 0.875,
-                px: 1.5,
-                borderRadius: '10px',
-                fontSize: 13,
-                fontWeight: 500,
-                color: 'text.secondary',
-                border: `1px dashed ${th.vars.palette.surface.border}`,
-                '&:hover': {
-                  color: 'text.primary',
-                  borderColor: th.vars.palette.surface.marker,
-                },
-              })}
-            >
-              <CreateNewFolderOutlinedIcon sx={{ fontSize: 16 }} />
-              {t.groups.newGroup}
-            </ButtonBase>
+                  bgcolor: 'surface.subtle',
+                  border: `1px solid ${th.vars.palette.surface.border}`,
+                  transition:
+                    'border-color 140ms ease, background-color 140ms ease',
+                  '&:hover': {
+                    borderColor: th.vars.palette.surface.marker,
+                  },
+                })}
+              >
+                <CreateNewFolderOutlinedIcon
+                  sx={{ fontSize: 16, color: 'text.secondary' }}
+                />
+                {t.groups.newGroup}
+              </ButtonBase>
+            </Box>
           </Stack>
         </Collapse>
         {newGroupDialog}
