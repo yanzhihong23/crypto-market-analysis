@@ -8,17 +8,18 @@ export const disciplineEn: DisciplineContent = {
 
   stats: [
     { value: 'Structure first', label: 'Reading order' },
-    { value: '1%', label: 'Base risk per trade (2% ceiling)' },
+    { value: '1%', label: 'Example risk per trade' },
     { value: 'Two sources', label: 'Bar to entry' },
     { value: 'Flat is a position', label: 'Default state' },
   ],
 
   principle:
-    'Indicators are different projections of the same price, and stacking more of the same kind does not raise your hit rate. A combination that works is trend/structure + momentum + volatility or volume, each answering a different question. The trap specific to perpetuals is treating leverage or margin used as "risk" — the real risk is what the account loses when the stop is hit. Fix the risk percentage, size back from ATR or the invalidation level, and set a separate daily loss limit (4R–6R) as the actual fuse. What that percentage should be is not a question of whether the position comes out big enough to bother with — 1% risk against a 2% stop is half your equity in notional — but of how deep a drawdown you are buying with the size of each win.',
+    'Define what invalidates the trade, then size it against a loss budget. Risk percentages, daily limits and entry rules below are examples. Actual losses can exceed the budget.',
 
   sections: [
     {
       id: 'flow',
+      group: 'Market analysis',
       label: 'Reading order',
       title: 'How to read the board',
       blocks: [
@@ -50,7 +51,6 @@ export const disciplineEn: DisciplineContent = {
       id: 'structure',
       label: 'Price structure',
       title: 'Candles and structure',
-      rule: true,
       blocks: [
         {
           kind: 'table',
@@ -249,7 +249,56 @@ export const disciplineEn: DisciplineContent = {
     },
 
     {
+      id: 'regime',
+      label: 'Market regime',
+      title: 'Regime first, then strategy, then indicators',
+      blocks: [
+        {
+          kind: 'paragraph',
+          text: 'The same indicators perform very differently across regimes. Work out what kind of market you are in before deciding whether to trade trend, breakout or reversion.',
+        },
+        {
+          kind: 'table',
+          headers: ['Regime', 'How to recognise it', 'Suits', 'Avoid'],
+          rows: [
+            [
+              'Trend',
+              'Higher highs or lower lows, price holding one side of the averages, ADX elevated or bands expanding',
+              'Trend pullbacks, breakout continuation, trailing stops',
+              'Picking tops and bottoms, mean reversion',
+            ],
+            [
+              'Range',
+              'Clear boundaries, tangled averages, frequent fake breaks',
+              'Fading the edges, small size in and out',
+              'Chasing breakouts, sitting through a wide stop',
+            ],
+            [
+              'Chop',
+              'Long wicks both ways, direction reversing, volume confirming nothing',
+              'Flat, or a token position',
+              'Anything that needs a clean trend',
+            ],
+            [
+              'Crowded trend',
+              'A real trend, but with funding extreme on one side and open interest piling up alongside it',
+              'Trade with it on a shorter leash and bank earlier; or wait for the squeeze and take the other side',
+              'Adding where funding peaks — that is the seat at the end of the run',
+            ],
+            [
+              'Extreme volatility',
+              'ATR spiking, liquidation cascades, spreads widening, wicks',
+              'Cutting size, managing what you already hold, waiting it out',
+              'Opening size, moving stops further away',
+            ],
+          ],
+        },
+      ],
+    },
+
+    {
       id: 'recipes',
+      group: 'Trade setups',
       label: 'Recipes',
       title: 'Combinations you can use as they are',
       blocks: [
@@ -436,56 +485,8 @@ export const disciplineEn: DisciplineContent = {
     },
 
     {
-      id: 'regime',
-      label: 'Market regime',
-      title: 'Regime first, then strategy, then indicators',
-      rule: true,
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'The same indicators perform very differently across regimes. Work out what kind of market you are in before deciding whether to trade trend, breakout or reversion.',
-        },
-        {
-          kind: 'table',
-          headers: ['Regime', 'How to recognise it', 'Suits', 'Avoid'],
-          rows: [
-            [
-              'Trend',
-              'Higher highs or lower lows, price holding one side of the averages, ADX elevated or bands expanding',
-              'Trend pullbacks, breakout continuation, trailing stops',
-              'Picking tops and bottoms, mean reversion',
-            ],
-            [
-              'Range',
-              'Clear boundaries, tangled averages, frequent fake breaks',
-              'Fading the edges, small size in and out',
-              'Chasing breakouts, sitting through a wide stop',
-            ],
-            [
-              'Chop',
-              'Long wicks both ways, direction reversing, volume confirming nothing',
-              'Flat, or a token position',
-              'Anything that needs a clean trend',
-            ],
-            [
-              'Crowded trend',
-              'A real trend, but with funding extreme on one side and open interest piling up alongside it',
-              'Trade with it on a shorter leash and bank earlier; or wait for the squeeze and take the other side',
-              'Adding where funding peaks — that is the seat at the end of the run',
-            ],
-            [
-              'Extreme volatility',
-              'ATR spiking, liquidation cascades, spreads widening, wicks',
-              'Cutting size, managing what you already hold, waiting it out',
-              'Opening size, moving stops further away',
-            ],
-          ],
-        },
-      ],
-    },
-
-    {
       id: 'perp',
+      group: 'Risk controls',
       label: 'Perpetual mechanics',
       title: 'Perpetuals: price, margin, liquidation, funding',
       blocks: [
@@ -645,11 +646,11 @@ export const disciplineEn: DisciplineContent = {
             ],
             [
               'Trading costs (Maker vs Taker)',
-              'Fees are a fixed tax on every trade: typical taker rates (~0.05%/side) cost ~2.5× maker rates (~0.02%/side). Against a 0.8% stop, a ~0.1% taker round trip eats over 12% of your R. Prefer limit entries and resting take-profits on tight-stop setups, while keeping stop-losses market-triggered to guarantee exit.',
+              'At an illustrative fee of 0.05% per side and similar entry and exit prices, round-trip fees are roughly 0.1% of notional. Check your rates and allow for slippage on stop orders.',
             ],
             [
               'Minimum payoff',
-              'Do the arithmetic before entering: if the stop is 1R, the target should be at least 1.5R–2R, otherwise the hit rate has to be extraordinary. Count R net — fees, funding and expected slippage come off first.',
+              'Compare net target profit with the stop budget after fees, funding and slippage. Evaluate the plan against historical win rates and average gains and losses.',
             ],
             [
               'Expectancy',
@@ -875,7 +876,6 @@ export const disciplineEn: DisciplineContent = {
       id: 'rules',
       label: 'The rules',
       title: 'Trading discipline',
-      rule: true,
       blocks: [
         {
           kind: 'rules',
@@ -883,12 +883,12 @@ export const disciplineEn: DisciplineContent = {
             {
               title: 'Size and risk',
               items: [
-                'Risk = stop distance × position ÷ equity. Not leverage, and not how much margin is tied up.',
-                'Base 1%, ceiling 2%, chosen from the table below. What decides it is whether you have a measured sample, not how much you want to make — and do not let "1% is too small to bother with" be the reason to go up: 1% risk against a 2% stop is half your equity in notional.',
+                'Planned risk fraction = (stop distance × base quantity + estimated trading costs) ÷ equity.',
+                'For example, a risk budget of 1% with a 2% stop implies notional of 0.5 times equity before costs.',
                 'Set stop width from structure or 1.5–2×ATR — default 14 periods, on the timeframe you are executing on rather than the structural one — and size back from it. Deciding how big you want to be and then fitting a stop around it is the usual road to liquidation.',
-                'Down 4R–6R on the day ends the session. That one is hard, because it is the rule that constrains money directly; in R rather than a fixed percentage so that it follows you when the band changes.',
-                'Three losses in a row means stop and review, not necessarily stop trading: at a 45% hit rate roughly one in six sets of three comes out that way, so it usually says the regime moved or execution slipped rather than that the system is broken.',
-                'Portfolio heat cap: keep total open unprotected risk across all live positions at or below 2R–3R; count correlated same-side bets (BTC + ETH + SOL all long) at 0.7–1.0 combined weight, and only free risk budget once an existing trade’s stop is locked at break-even.',
+                'An example plan stops new entries after a net daily loss of 4R. If 1R is 100 at the start of the day, keep the limit at 400 throughout that session.',
+                'Review conditions and execution after a losing streak. Losses alone cannot establish why the strategy underperformed.',
+                'Review risk across positions. For aligned BTC, ETH and SOL trades, estimate the combined loss if all stops trigger together, including slippage.',
               ],
             },
             {
@@ -911,47 +911,28 @@ export const disciplineEn: DisciplineContent = {
         },
         {
           kind: 'paragraph',
-          text: 'Which band you pick is not a preference, it is buying the size of each win with the depth of the drawdown. At a 45% hit rate the longest losing streak in 250 trades runs about nine (ln(250) ÷ ln(1 ÷ 0.55)): that streak alone costs 8.6% at 1%, 16.6% at 2% and 24.0% at 3%. Count the scattered losses around it and an ordinary year looks like the right-hand column.',
+          text: 'Losing streak scenario. Assume each loss equals a fixed fraction r of equity immediately before that trade. After n losses, drawdown equals 1 − (1 − r)ⁿ.',
         },
         {
           kind: 'table',
-          headers: [
-            'Risk per trade',
-            'When this band applies',
-            'Peak-to-trough in an ordinary year',
-          ],
+          headers: ['Example risk', '3 losses', '6 losses', '9 losses'],
           rows: [
-            [
-              '0.5%',
-              'Calibrating: fewer than 50 trades recorded in R, or expectancy not yet positive. On an unproven system, more risk only reaches the answer faster',
-              '7%–9%',
-            ],
-            [
-              '1%',
-              'The default. A verified system traded at any real frequency',
-              '13%–17%',
-            ],
-            [
-              '2%',
-              'The ceiling. Verified and low frequency — a few trades a week, not a few a day — and you accept the right-hand column now',
-              '25%–33%',
-            ],
-            [
-              '3%',
-              'Not a band but an exception. Write down why this one is worth it; if you cannot, there is no reason',
-              '36%–48%',
-            ],
+            ['0.5%', '1.49%', '2.96%', '4.41%'],
+            ['1%', '2.97%', '5.85%', '8.65%'],
+            ['2%', '5.88%', '11.42%', '16.63%'],
+            ['3%', '8.73%', '16.70%', '23.98%'],
           ],
         },
         {
           kind: 'paragraph',
-          text: 'These are orders of magnitude, not promises, and they assume every loss is exactly 1R — wicks and slippage on a perpetual make the realised average nearer 1.2R, so the right-hand column wants nudging up. There is one way to use this: choosing 2% is accepting a 25%–30% drawdown now, not when it arrives. If that is not acceptable, the number comes down today. Changing the rule while the drawdown is happening is not risk management.',
+          text: 'These figures illustrate compounding. Actual drawdowns depend on trade sequence, costs and fills. The table cannot predict annual drawdowns or the probability of a streak.',
         },
       ],
     },
 
     {
       id: 'pre-trade',
+      group: 'Trading tools',
       label: 'Before entering',
       title: 'Checklist before you enter',
       blocks: [
@@ -1087,17 +1068,27 @@ export const disciplineEn: DisciplineContent = {
   ],
 
   checklist: {
-    reset: 'Clear',
+    plan: 'Current plan (optional, e.g. BTC pullback)',
+    reset: 'New plan · Reset checklist',
     progress: (done: number, total: number) => `${done} / ${total}`,
   },
 
   sizer: {
     title: 'Position sizer',
     intro:
-      'Fix the risk, then let the stop distance give you the size. The other order round is the road to liquidation.',
+      'For linear contracts. Enter fees and slippage as percentages per side. Both default to zero and apply separately to entry and exit.',
     quickJumpChecklist: 'Pre-trade checklist',
     quickJumpSizer: 'Position sizer',
     fillFromWatchlist: 'Fill entry from OKX…',
+    fee: 'Fee per side %',
+    slippage: 'Slippage per side %',
+    costs: 'Est. costs at stop',
+    unavailable: 'Quote unavailable. Enter the price manually.',
+    invalidTarget:
+      'Set the target above entry for a long or below entry for a short.',
+    lowTarget: 'Expected gains do not cover costs.',
+    invalidInputs:
+      'Use positive prices and equity, distinct entry and stop, risk above 0% up to 100%, and nonnegative costs totaling less than 100%.',
     equity: 'Account equity',
     risk: 'Risk per trade %',
     entry: 'Entry price',
@@ -1109,13 +1100,13 @@ export const disciplineEn: DisciplineContent = {
     stopDistance: 'Stop distance',
     size: 'Position (base)',
     notional: 'Notional',
-    leverage: 'Leverage needed',
+    leverage: 'Effective leverage',
     rTargetsLabel: 'R-multiple targets',
     plannedRewardLabel: 'Planned R / PnL',
     incomplete: 'Fill in equity, risk %, entry and stop.',
     formula:
-      'Amount at risk = equity × risk%; position = amount at risk ÷ |entry − stop|; notional = position × entry; leverage needed = notional ÷ equity.',
-    note: 'Leverage needed is the minimum this position requires, not a recommendation — the higher it is, the closer the stop sits and the less a wick has to do to reach it. Fees and funding are not in these numbers.',
+      'Risk budget = equity × risk fraction. Cost per unit = (entry + exit) × (fee rate + slippage rate). Size = budget ÷ (stop distance + cost per unit at stop). Effective leverage = size × entry ÷ equity.',
+    note: 'Effective leverage divides this position’s notional by account equity. The exchange leverage setting is separate. Targets and R include the entered costs and exclude funding, contract rounding and gaps.',
   },
 
   closing: {

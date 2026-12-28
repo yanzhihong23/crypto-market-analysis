@@ -14,13 +14,14 @@ export const indicatorsEn: IndicatorsContent = {
   ],
 
   principle:
-    'Indicators are different projections of the same price series. Stacking two of a kind (RSI + Stochastic) is close to counting the same evidence twice. A combination that works is trend/structure + momentum + volatility or volume, each answering a different question. Indicators confirm direction; they do not predict it. In the wrong regime, even a correct reading is noise.',
+    'Start with market conditions. RSI and Stochastic both measure momentum, so agreement counts as one observation.',
 
   fields: {
     principle: 'Principle',
     formula: 'Formula',
     params: 'Usual parameters',
     signals: 'Chart readings',
+    avoid: 'When to be cautious',
     regime: 'When it applies',
     usage: 'How to use it',
     pitfalls: 'Common traps',
@@ -34,18 +35,33 @@ export const indicatorsEn: IndicatorsContent = {
       'Do not read every card end to end. Follow the order below until the pane can “boot”, then come back for the manuals.',
     steps: [
       {
+        links: [
+          ['ma', 'EMA'],
+          ['atr', 'ATR'],
+        ],
         title: 'Averages + ATR',
         body: 'EMA20/50 for regime and pullbacks; ATR as the stop and size ruler. Without these, oscillators stay decoration.',
       },
       {
+        links: [
+          ['rsi', 'RSI'],
+          ['macd', 'MACD'],
+        ],
         title: 'One momentum tool',
         body: 'Keep RSI or MACD — not both as votes. Regime bias and pullback zones → RSI; trend fuel and histogram → MACD.',
       },
       {
+        links: [['volume', 'Volume']],
         title: 'Add volume',
         body: 'Confirm breaks and pullbacks with relative volume; on perps, layer open interest. A quiet leave of a key level defaults to watch-only.',
       },
       {
+        links: [
+          ['bollinger', 'Bollinger'],
+          ['adx', 'ADX'],
+          ['vwap', 'VWAP'],
+          ['fibonacci', 'Fib'],
+        ],
         title: 'The rest on demand',
         body: 'Bollinger for squeezes, ADX to switch tactics, VWAP as the day anchor, Fibonacci for location. Leave them off until needed.',
       },
@@ -100,6 +116,12 @@ export const indicatorsEn: IndicatorsContent = {
     ],
   },
 
+  markets: [
+    ['ma', 'Trend · MA'],
+    ['stochastic', 'Range · Stochastic'],
+    ['volume', 'Breakout · Volume'],
+    ['divergence', 'Reversal · Divergence'],
+  ],
   categories: [
     {
       id: 'trend',
@@ -143,6 +165,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'Filter or bonus only, never the sole trigger; in a range crosses fake repeatedly.',
             },
           ],
+          avoid: 'Ignore repeated crosses when averages are tangled.',
           regime:
             'Trend: primary tool — location and pullbacks. Range: when averages tangle, de-weight crosses and trade the boundaries instead. Extreme vol: ATR and structure first; averages will be pierced by long wicks over and over.',
           usage: [
@@ -195,6 +218,8 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'DIF whipping across zero → range behaviour; cut MACD’s entry weight.',
             },
           ],
+          avoid:
+            'Repeated zero-line crosses give little directional information.',
           regime:
             'Trend: hold on one side of zero and watch whether the histogram agrees. Range: crosses and zero flips spam — veto only, or switch it off. Turns: divergence matters, but price structure still has to take over.',
           usage: [
@@ -244,6 +269,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'ADX stuck below threshold with +DI/−DI tangled → de-weight breakouts; raise boundary fades.',
             },
           ],
+          avoid: 'ADX alone cannot tell up from down.',
           regime:
             'Built to switch tactics: high ADX → trend/pullback; low ADX → mean reversion or flat. Do not use ADX itself to pick entries.',
           usage: [
@@ -306,6 +332,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'RSI stuck in overbought/oversold in a strong trend is strength, not a reason to fade.',
             },
           ],
+          avoid: 'Extremes can persist in a strong trend.',
           regime:
             'Trend: use the mid-line and pullback zones; allow persistence; fewer fades. Range: extremes and divergence work better. News/liquidation wicks: RSI spikes — wait for the close.',
           usage: [
@@ -354,6 +381,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'Same idea as RSI, noisier — demand structure or ignore it.',
             },
           ],
+          avoid: 'Frequent wicks can cause repeated short-term crosses.',
           regime:
             'Range: home field — edges plus extreme crosses. Trend: de-weight; at most a helper that a pullback is done, never the main fade. Spike regimes: %K will pin 0/100 repeatedly — pause cross strategies.',
           usage: [
@@ -417,6 +445,8 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'A pierce that closes back inside quickly → fake-break weight rises.',
             },
           ],
+          avoid:
+            'A band touch alone gives little reversal evidence during a band walk.',
           regime:
             'Post-squeeze trend starts: Bollinger earns its keep. One-way trends: walk the band and pull mid — not fade touches. Wide ranges: bands as soft edges, still respect false pierces.',
           usage: [
@@ -465,6 +495,8 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'After entry, trail off close ± k·ATR or an ATR channel — rules written before the trade.',
             },
           ],
+          avoid:
+            'After a volatility shock the historical average can understate the next range.',
           regime:
             'Every regime needs it as a risk ruler. Trend: trailing stops. Range: keep stops from living on the far side of the box. Extremes: when ATR spikes, cut leverage and notional — do not “conviction add”.',
           usage: [
@@ -485,7 +517,7 @@ export const indicatorsEn: IndicatorsContent = {
     },
 
     {
-      id: 'volume',
+      id: 'volume-tools',
       label: 'Volume',
       title: 'Volume',
       intro:
@@ -528,6 +560,8 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'On perps, more like fresh longs; price up + OI down is more like short covering (limited fuel).',
             },
           ],
+          avoid:
+            'Liquidation volume need not reflect new directional interest.',
           regime:
             'Breaks and trend starts: volume matters most. Aimless grind: sparse signals — do not force them. Liquidation cascades: huge volume is clearing, not “trend fuel” — wait for the pulse to pass.',
           usage: [
@@ -576,6 +610,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'Few samples after reset → VWAP is unstable; keep triggers coarse early on.',
             },
           ],
+          avoid: 'Check the reset time before comparing across sessions.',
           regime:
             'Intraday execution and trend-day pullbacks: home field. Multi-day swings: anchored VWAP or switch to averages. Quiet two-way days: VWAP as a mean-reversion axis works better.',
           usage: [
@@ -624,6 +659,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'A P-shape (volume top-heavy) often marks short covering into upper balance; a b-shape (bottom-heavy) often follows long liquidation and lower accumulation.',
             },
           ],
+          avoid: 'Changing the visible range can shift volume peaks.',
           regime:
             'Ranges and post-break retests: primary home — value-area edges and POC stand out cleanly. Fast vertical trends leave wide LVNs behind; watch whether pullbacks fill them.',
           usage: [
@@ -672,6 +708,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'Perp CVD rips higher while spot CVD stays flat → leverage-driven chase that unwinds sharply once momentum cools.',
             },
           ],
+          avoid: 'One venue’s delta cannot represent the entire market.',
           regime:
             'Key-level tests and breakout validation: highest edge — separates real drive from wall absorption. Thin illiquid alts: a single market sweep distorts CVD; down-weight it.',
           usage: [
@@ -736,6 +773,7 @@ export const indicatorsEn: IndicatorsContent = {
               text: 'Fib landing with horizontal supply/demand, round numbers, VWAP/averages → priority over an isolated ratio.',
             },
           ],
+          avoid: 'Retracements lack a reliable anchor without a clear swing.',
           regime:
             'Clear swings in trends and swings: useful. Chaotic wicks with no structure: do not draw. Range boxes: the box edges usually outrank Fib; Fib only subdivides inside.',
           usage: [

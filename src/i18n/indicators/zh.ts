@@ -14,13 +14,14 @@ export const indicatorsZh: IndicatorsContent = {
   ],
 
   principle:
-    '指标是同一价格序列的不同投影。同类指标叠用（如 RSI + Stochastic）几乎等于把同一证据算两遍。有效组合 = 趋势/结构 + 动量 + 波动或成交量，且彼此回答不同问题。指标确认方向，不预测方向；市况不对时，正确读法也会变成噪音。',
+    '先判断市况，再选工具。RSI 和随机指标都衡量动量，两者同向时只算一类证据。',
 
   fields: {
     principle: '原理',
     formula: '计算公式',
     params: '常用参数',
     signals: '盘面读法',
+    avoid: '何时慎用',
     regime: '适用市况',
     usage: '使用方法',
     pitfalls: '常见误区',
@@ -34,18 +35,33 @@ export const indicatorsZh: IndicatorsContent = {
       '不要从第一张卡片通读到最后一张。按下面顺序学，先能在图上「开机」，再回来查说明书。',
     steps: [
       {
+        links: [
+          ['ma', 'EMA'],
+          ['atr', 'ATR'],
+        ],
         title: '均线 + ATR',
         body: '用 EMA20/50 定环境与回踩，用 ATR 把止损和仓位变成尺子。没有这两样，后面的振荡指标容易变成装饰。',
       },
       {
+        links: [
+          ['rsi', 'RSI'],
+          ['macd', 'MACD'],
+        ],
         title: '动量二选一',
         body: 'RSI 或 MACD 只留一个当主动量：要环境偏见与回踩区选 RSI，要趋势力气与柱状图选 MACD。',
       },
       {
+        links: [['volume', '成交量']],
         title: '加上量能',
         body: '突破与回踩用相对成交量确认；合约再叠持仓量。无量离开关键位，默认降级为观察。',
       },
       {
+        links: [
+          ['bollinger', '布林带'],
+          ['adx', 'ADX'],
+          ['vwap', 'VWAP'],
+          ['fibonacci', 'Fib'],
+        ],
         title: '其余按需',
         body: '布林看压缩、ADX 切换战术、VWAP 做日内锚、斐波那契标位置。用不到就不要开。',
       },
@@ -100,6 +116,12 @@ export const indicatorsZh: IndicatorsContent = {
     ],
   },
 
+  markets: [
+    ['ma', '趋势 · 均线'],
+    ['stochastic', '震荡 · KDJ'],
+    ['volume', '突破 · 量能'],
+    ['divergence', '反转 · 背离'],
+  ],
   categories: [
     {
       id: 'trend',
@@ -143,6 +165,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '只作过滤或加分，不作唯一扳机；震荡市里交叉会连续假摔。',
             },
           ],
+          avoid: '均线反复缠绕时，跳过交叉信号。',
           regime:
             '趋势市：主力工具——用位置与回踩。震荡市：均线缠绕时降权，少做交叉单，改看区间边界。极端波动：先看 ATR/结构，均线会被长影线反复打穿。',
           usage: [
@@ -195,6 +218,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: 'DIF 在零轴上下反复穿越 → 震荡市特征，MACD 入场权重要降。',
             },
           ],
+          avoid: '围绕零轴来回穿越时，交叉难以区分方向。',
           regime:
             '趋势市：看零轴一侧的持有与柱是否同向。震荡市：交叉与零轴穿越易刷屏，改作否决票或干脆关掉。转折段：背离有价值，但仍要等价格结构接手。',
           usage: [
@@ -244,6 +268,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: 'ADX 长期低于阈值且 +DI/−DI 缠绕 → 突破单降权，边界反转思路升权。',
             },
           ],
+          avoid: 'ADX 只衡量强度，不能单独判断涨跌。',
           regime:
             '专门用来切换战术：高 ADX → 顺势/回踩；低 ADX → 高抛低吸或空仓。不要用 ADX 本身找买卖点。',
           usage: [
@@ -306,6 +331,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '强趋势中 RSI 长期停在超买/超卖区 → 这是趋势强的表现，不是做反手的理由。',
             },
           ],
+          avoid: '单边趋势中，极值可能持续多根 K 线。',
           regime:
             '趋势市：用中轴与回踩区，允许钝化；少做逆势。震荡市：极值区反转更有用，背离成功率也更高。新闻/强平驱动的插针：RSI 会瞬间极值，优先等收盘。',
           usage: [
@@ -354,6 +380,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '读法同 RSI，但噪声更大——必须叠加结构，否则宁可忽略。',
             },
           ],
+          avoid: '插针频繁时，短周期交叉容易反复。',
           regime:
             '震荡市：主场——边界 + 极值交叉。趋势市：降权，最多用作回踩结束的辅助，不作逆势主信号。高波动插针市：%K 会来回打满，暂时关掉交叉策略。',
           usage: [
@@ -417,6 +444,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '刺穿后很快收盘回到带内 → 假突破权重上升。',
             },
           ],
+          avoid: '价格沿轨运行时，触轨本身不足以判断反转。',
           regime:
             '压缩后的趋势启动：布林最有价值。单边强趋势：用沿轨与中轨回踩，不用碰轨反转。宽幅震荡：上下轨可作边界参考，但要防假穿。',
           usage: [
@@ -465,6 +493,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '持仓后用收盘 ± k·ATR 或 ATR 通道下轨/上轨跟踪，规则要预先写死。',
             },
           ],
+          avoid: '波动突变后，历史均幅可能低估下一根 K 线的波幅。',
           regime:
             '所有市况都需要它做风控尺子。趋势市：跟踪止损。震荡市：防把止损放到区间对面以外。极端波动：ATR 暴增时优先降杠杆与名义，而不是「信念加仓」。',
           usage: [
@@ -485,7 +514,7 @@ export const indicatorsZh: IndicatorsContent = {
     },
 
     {
-      id: 'volume',
+      id: 'volume-tools',
       label: '量能',
       title: '成交量',
       intro:
@@ -528,6 +557,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '合约上更像新多进场；价涨 + 持仓降更像空头回补（燃料有限）。',
             },
           ],
+          avoid: '强平放量未必代表有新的方向性资金入场。',
           regime:
             '突破与趋势启动段：量能最关键。无趋势磨蹭：量能信号稀疏，别硬读。强平潮：巨量是清算，不是「趋势确认」——先等强平脉冲过去。',
           usage: [
@@ -576,6 +606,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '重置后前几根样本少，VWAP 不稳定——开盘初段少用精细触发。',
             },
           ],
+          avoid: '跨交易时段比较前，先核对重置时间。',
           regime:
             '日内执行、趋势日回踩：主场。多日波段：用锚定 VWAP 或直接改用均线。震荡无方向日：VWAP 作均值回归轴更有效。',
           usage: [
@@ -624,6 +655,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '单日形成 P 形（上方密集）多见于空头回补后高位平衡，b 形（下方密集）多见于多头清算后低位换手。',
             },
           ],
+          avoid: '可见区间改变后，原先的成交峰可能移位。',
           regime:
             '箱体震荡与突破回踩：主场——价值区边界和 POC 极清晰。单边急涨急跌：图表上会留下大段 LVN，回撤时重点看这些真空带是否被回补。',
           usage: [
@@ -672,6 +704,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: '合约 CVD 飙升而现货 CVD 躺平 → 纯杠杆追涨，一旦资金跟不上极易发生多杀多回吐。',
             },
           ],
+          avoid: '单一交易所的成交差不能代表全市场。',
           regime:
             '关键位测试与突破确认：最有价值——一眼看出是真推动还是撞墙吸收。流动性极薄的小币：单笔大单就能扭曲 CVD，权重调低。',
           usage: [
@@ -736,6 +769,7 @@ export const indicatorsZh: IndicatorsContent = {
               text: 'Fib 与水平供需、整数关、VWAP/均线落在同一带 → 优先级高于孤立比例。',
             },
           ],
+          avoid: '找不到清晰的起止摆动时，回撤比例缺少依据。',
           regime:
             '有清晰摆动的趋势与波段：好用。无序插针、结构不清晰：先别画。震荡箱体：箱沿往往比 Fib 更重要，Fib 仅作箱内细分。',
           usage: [

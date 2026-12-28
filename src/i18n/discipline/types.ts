@@ -49,8 +49,8 @@ export type Section = {
   label: string
   /** How it is named on the page — long enough to say what it covers. */
   title: string
-  /** Draw a rule above this one: it opens a new movement of the page. */
-  rule?: boolean
+  /** Opens a new group in the guide navigation. */
+  group?: string
   blocks: Block[]
 }
 
@@ -72,6 +72,7 @@ export type DisciplineContent = {
   sections: Section[]
   /** Words for the checklist's own controls, which are not part of the list. */
   checklist: {
+    plan: string
     reset: string
     progress: (done: number, total: number) => string
   }
@@ -86,6 +87,13 @@ export type DisciplineContent = {
     quickJumpChecklist: string
     quickJumpSizer: string
     fillFromWatchlist: string
+    fee: string
+    slippage: string
+    costs: string
+    unavailable: string
+    invalidTarget: string
+    lowTarget: string
+    invalidInputs: string
     equity: string
     risk: string
     entry: string

@@ -15,11 +15,12 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation } from 'react-router'
 
 import { MONO_STACK } from '../../fonts'
 
+import { CopySection } from './GuideTools'
 import {
   GUIDE_STICKY_TOP_MD,
   scrollToGuideId,
@@ -36,9 +37,9 @@ export function GuideStatCard({
   return (
     <Paper
       variant="outlined"
-      sx={{ p: 2, bgcolor: 'surface.subtle', borderColor: 'surface.border' }}
+      sx={{ p: 1.25, bgcolor: 'surface.subtle', borderColor: 'surface.border' }}
     >
-      <Typography variant="h6" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
         {value}
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -59,6 +60,31 @@ export function GuideSimpleTable({
   minWidthExtra?: number
   subjectMaxWidth?: number
 }) {
+  const small = useMediaQuery(useTheme().breakpoints.down('sm'))
+  if (small)
+    return (
+      <Stack sx={{ gap: 1 }}>
+        {rows.map(([subject, ...cells], i) => (
+          <Paper key={i} variant="outlined" sx={{ p: 1.5 }}>
+            <Typography variant="subtitle2">{subject}</Typography>
+            {cells.map((cell, j) => (
+              <Box key={j} sx={{ mt: 1 }}>
+                <Typography
+                  component="div"
+                  variant="caption"
+                  color="primary.main"
+                >
+                  {headers[j + 1]}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {cell}
+                </Typography>
+              </Box>
+            ))}
+          </Paper>
+        ))}
+      </Stack>
+    )
   return (
     <TableContainer
       component={Paper}
@@ -450,8 +476,19 @@ function TableOfContents({
   entries: GuideTocEntry[]
   activeId: string
 }) {
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const item = nav.current?.querySelector('[aria-current="true"]')
+    const container = nav.current?.parentElement
+    if (!item || !container) return
+    const bounds = container.getBoundingClientRect()
+    const rect = item.getBoundingClientRect()
+    if (rect.top < bounds.top || rect.bottom > bounds.bottom)
+      container.scrollTop += rect.top - bounds.top - bounds.height / 3
+  }, [activeId])
   return (
     <Paper
+      ref={nav}
       component="nav"
       aria-label={label}
       variant="outlined"
@@ -466,55 +503,69 @@ function TableOfContents({
         color="text.secondary"
         sx={{ pl: 1.75, pr: 1.25, mb: 0.75, display: 'block', fontWeight: 600 }}
       >
-        {label}
+        {label} <CopySection id={activeId} />
       </Typography>
       <Stack sx={{ gap: 0.25 }}>
         {entries.map((item) => {
           const active = item.id === activeId
           return (
-            <ButtonBase
-              key={item.id}
-              onClick={() => scrollToGuideId(item.id)}
-              aria-current={active ? 'true' : undefined}
-              sx={{
-                position: 'relative',
-                display: 'block',
-                width: '100%',
-                textAlign: 'left',
-                pl: 1.75,
-                pr: 1.25,
-                py: 0.75,
-                // Explicit px rather than shorthand `1`, because the theme's
-                // 16px base radius would turn a single-line item into a full
-                // pill and bend any left border into a curved crescent.
-                borderRadius: '8px',
-                color: active ? 'primary.main' : 'text.secondary',
-                bgcolor: active ? 'surface.subtle' : 'transparent',
-                fontWeight: active ? 600 : 400,
-                fontSize: 13,
-                lineHeight: 1.35,
-                transition: 'background-color 140ms ease, color 140ms ease',
-                '&::before': {
-                  content: '""',
-                  position: 'absolute',
-                  left: 6,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: 2.5,
-                  height: active ? 14 : 0,
-                  borderRadius: '999px',
-                  bgcolor: 'primary.main',
-                  opacity: active ? 1 : 0,
-                  transition: 'height 140ms ease, opacity 140ms ease',
-                },
-                '&:hover': {
-                  bgcolor: 'surface.subtle',
-                  color: active ? 'primary.main' : 'text.primary',
-                },
-              }}
-            >
-              {item.label}
-            </ButtonBase>
+            <Fragment key={item.id}>
+              {item.group && (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    pl: 1.75,
+                    mt: 1.25,
+                    color: 'primary.main',
+                    fontWeight: 600,
+                  }}
+                >
+                  {item.group}
+                </Typography>
+              )}
+              <ButtonBase
+                onClick={() => scrollToGuideId(item.id)}
+                aria-current={active ? 'true' : undefined}
+                sx={{
+                  position: 'relative',
+                  display: 'block',
+                  width: '100%',
+                  textAlign: 'left',
+                  pl: item.nested ? 3.5 : 1.75,
+                  pr: 1.25,
+                  py: 0.75,
+                  // Explicit px rather than shorthand `1`, because the theme's
+                  // 16px base radius would turn a single-line item into a full
+                  // pill and bend any left border into a curved crescent.
+                  borderRadius: '8px',
+                  color: active ? 'primary.main' : 'text.secondary',
+                  bgcolor: active ? 'surface.subtle' : 'transparent',
+                  fontWeight: active ? 600 : 400,
+                  fontSize: item.nested ? 12 : 13,
+                  lineHeight: 1.35,
+                  transition: 'background-color 140ms ease, color 140ms ease',
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    left: 6,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    width: 2.5,
+                    height: active ? 14 : 0,
+                    borderRadius: '999px',
+                    bgcolor: 'primary.main',
+                    opacity: active ? 1 : 0,
+                    transition: 'height 140ms ease, opacity 140ms ease',
+                  },
+                  '&:hover': {
+                    bgcolor: 'surface.subtle',
+                    color: active ? 'primary.main' : 'text.primary',
+                  },
+                }}
+              >
+                {item.label}
+              </ButtonBase>
+            </Fragment>
           )
         })}
       </Stack>
@@ -555,7 +606,8 @@ function MobileToc({
       component="nav"
       aria-label={label}
       sx={{
-        display: { xs: 'block', md: 'none' },
+        display: { xs: 'flex', md: 'none' },
+        alignItems: 'center',
         position: 'sticky',
         top: 'calc(64px + env(safe-area-inset-top, 0px))',
         zIndex: 2,
@@ -572,6 +624,8 @@ function MobileToc({
         direction="row"
         sx={{
           gap: 1,
+          flex: 1,
+          minWidth: 0,
           overflowX: 'auto',
           scrollbarWidth: 'none',
           '&::-webkit-scrollbar': { display: 'none' },
@@ -591,6 +645,7 @@ function MobileToc({
           />
         ))}
       </Stack>
+      <CopySection id={activeId} />
     </Box>
   )
 }
@@ -704,7 +759,17 @@ export default function GuideLayout({
           />
         </Box>
 
-        <Stack sx={{ gap: 3, minWidth: 0 }}>{children}</Stack>
+        <Stack
+          sx={{
+            gap: 2.5,
+            minWidth: 0,
+            overflowWrap: 'anywhere',
+            '& h1': { letterSpacing: '-0.025em' },
+            '& h2': { textWrap: 'balance' },
+          }}
+        >
+          {children}
+        </Stack>
       </Box>
     </Box>
   )

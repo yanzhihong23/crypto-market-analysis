@@ -8,13 +8,13 @@ export const theoriesEn: TheoriesContent = {
 
   stats: [
     { value: '7 schools', label: 'Core set' },
-    { value: '23 figures', label: 'Schematics' },
+    { value: '24 figures', label: 'Schematics' },
     { value: 'Structure first', label: 'Reading order' },
     { value: 'One narrative', label: 'Selection rule' },
   ],
 
   principle:
-    'Technical theories describe how participant behaviour projects onto price and volume — they are not formula guarantees. The same swing can be told as structure, waves or Wyckoff at once; a trading plan still names one primary narrative, with anything else at most a veto, never a second vote. Theories set direction and phase; indicators confirm and measure. In the wrong regime, neat wave counts and elaborate patterns are noise.',
+    'Choose one framework and use other views to check for contradictions. Separate visible facts from hypotheses that still need evidence.',
 
   fields: {
     pitfalls: 'Common traps',
@@ -28,18 +28,28 @@ export const theoriesEn: TheoriesContent = {
       'Do not start from a full Elliott or Wyckoff glossary. Follow the order below until you can see trend and volume agreement on the pane, then decide whether a finer framework earns its keep. Each school has several schematics — read with the figures, not the headings alone.',
     steps: [
       {
+        links: [
+          ['dow', 'Dow'],
+          ['structure', 'Structure'],
+        ],
         title: 'Dow + market structure',
         body: 'Use swing sequences for the primary trend and phase; name HH/HL or LH/LL. Without a structural bias, patterns and wave labels have no anchor.',
       },
       {
+        links: [['volume-price', 'Price & volume']],
         title: 'Volume-price',
         body: 'Ask whether breaks, pullbacks, tops and bottoms have volume agreement. A quiet leave of a key level defaults to watch-only, not an entry reason.',
       },
       {
+        links: [['candlestick', 'Candles']],
         title: 'Candles as triggers',
         body: 'Only at locations where structure and volume already align, use engulfing or long-wick bars as timing — not as stand-alone reversal forecasts.',
       },
       {
+        links: [
+          ['wyckoff', 'Wyckoff'],
+          ['elliott', 'Elliott'],
+        ],
         title: 'Wyckoff / Elliott on demand',
         body: 'Reach for Wyckoff when you need accumulation/distribution phases; for Elliott when you need numbered impulse and correction scenarios. Skip them when unused.',
       },
@@ -106,6 +116,39 @@ export const theoriesEn: TheoriesContent = {
     ],
   },
 
+  study: {
+    title: 'One breakout, five readings',
+    intro:
+      'In this example the third test of resistance breaks out on higher volume at B. The pullback at C has lighter volume. Bars below show volume.',
+    rows: [
+      [
+        'dow',
+        'Dow',
+        'Higher highs and lows support a local uptrend. Check the higher timeframe separately.',
+      ],
+      [
+        'structure',
+        'Structure',
+        'B clears the high at A. C tests that level. Sustained trading back inside weakens the breakout case.',
+      ],
+      [
+        'wyckoff',
+        'Wyckoff',
+        'B and C could mark strength and a support test. Earlier context is needed to establish accumulation.',
+      ],
+      [
+        'volume-price',
+        'Price & volume',
+        'Volume at B exceeds A and fades at C. Watch whether it expands on the next advance.',
+      ],
+      [
+        'orderflow',
+        'Order flow',
+        'Total volume hides trade direction. Assessing absorption requires aggressor data and price response.',
+      ],
+    ],
+    note: 'Write down what would invalidate the breakout. These readings share price and volume data and cannot count as five independent confirmations.',
+  },
   theories: [
     {
       id: 'dow',

@@ -13,9 +13,9 @@ Back to the [README](../README.md) · the board’s readings are described in [s
 - [Price structure](#candles-and-structure)
 - [Indicators](#what-each-indicator-actually-answers)
 - [Perpetual data](#perpetual-data-the-half-a-chart-cannot-show)
+- [Market regime](#regime-first-then-strategy-then-indicators)
 - [Recipes](#combinations-you-can-use-as-they-are)
 - [What not to do](#combinations-to-avoid-and-what-to-reach-for-instead)
-- [Market regime](#regime-first-then-strategy-then-indicators)
 - [Perpetual mechanics](#perpetuals-price-margin-liquidation-funding)
 - [Leverage and symbols](#leverage-bands-and-choosing-what-to-trade)
 - [Execution and exits](#execution-exits-and-adding)
@@ -28,14 +28,16 @@ Back to the [README](../README.md) · the board’s readings are described in [s
 
 ## The core of it
 
-| Dimension                        | Guidance           |
-| -------------------------------- | ------------------ |
-| Reading order                    | Structure first    |
-| Base risk per trade (2% ceiling) | 1%                 |
-| Bar to entry                     | Two sources        |
-| Default state                    | Flat is a position |
+| Dimension              | Guidance           |
+| ---------------------- | ------------------ |
+| Reading order          | Structure first    |
+| Example risk per trade | 1%                 |
+| Bar to entry           | Two sources        |
+| Default state          | Flat is a position |
 
-> Indicators are different projections of the same price, and stacking more of the same kind does not raise your hit rate. A combination that works is trend/structure + momentum + volatility or volume, each answering a different question. The trap specific to perpetuals is treating leverage or margin used as "risk" — the real risk is what the account loses when the stop is hit. Fix the risk percentage, size back from ATR or the invalidation level, and set a separate daily loss limit (4R–6R) as the actual fuse. What that percentage should be is not a question of whether the position comes out big enough to bother with — 1% risk against a 2% stop is half your equity in notional — but of how deep a drawdown you are buying with the size of each win.
+> Define what invalidates the trade, then size it against a loss budget. Risk percentages, daily limits and entry rules below are examples. Actual losses can exceed the budget.
+
+**Market analysis**
 
 ## How to read the board
 
@@ -115,6 +117,20 @@ Every row in the table above is a rearrangement of price, and would compute the 
 - It changes your bar and your size, not your direction — direction still comes from structure.
 - Read every one of these as a deviation from its own history rather than an absolute: what counts as normal funding, basis or ratio differs wildly between contracts.
 
+## Regime first, then strategy, then indicators
+
+The same indicators perform very differently across regimes. Work out what kind of market you are in before deciding whether to trade trend, breakout or reversion.
+
+| Regime             | How to recognise it                                                                                 | Suits                                                                                              | Avoid                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Trend              | Higher highs or lower lows, price holding one side of the averages, ADX elevated or bands expanding | Trend pullbacks, breakout continuation, trailing stops                                             | Picking tops and bottoms, mean reversion                            |
+| Range              | Clear boundaries, tangled averages, frequent fake breaks                                            | Fading the edges, small size in and out                                                            | Chasing breakouts, sitting through a wide stop                      |
+| Chop               | Long wicks both ways, direction reversing, volume confirming nothing                                | Flat, or a token position                                                                          | Anything that needs a clean trend                                   |
+| Crowded trend      | A real trend, but with funding extreme on one side and open interest piling up alongside it         | Trade with it on a shorter leash and bank earlier; or wait for the squeeze and take the other side | Adding where funding peaks — that is the seat at the end of the run |
+| Extreme volatility | ATR spiking, liquidation cascades, spreads widening, wicks                                          | Cutting size, managing what you already hold, waiting it out                                       | Opening size, moving stops further away                             |
+
+**Trade setups**
+
 ## Combinations you can use as they are
 
 ### Trend pullback (trending market)
@@ -174,17 +190,7 @@ Every row in the table above is a rearrangement of price, and would compute the 
 - Occasional: Bollinger when you need to see compression or expansion
 - Perpetuals: open interest and funding as filters on top
 
-## Regime first, then strategy, then indicators
-
-The same indicators perform very differently across regimes. Work out what kind of market you are in before deciding whether to trade trend, breakout or reversion.
-
-| Regime             | How to recognise it                                                                                 | Suits                                                                                              | Avoid                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Trend              | Higher highs or lower lows, price holding one side of the averages, ADX elevated or bands expanding | Trend pullbacks, breakout continuation, trailing stops                                             | Picking tops and bottoms, mean reversion                            |
-| Range              | Clear boundaries, tangled averages, frequent fake breaks                                            | Fading the edges, small size in and out                                                            | Chasing breakouts, sitting through a wide stop                      |
-| Chop               | Long wicks both ways, direction reversing, volume confirming nothing                                | Flat, or a token position                                                                          | Anything that needs a clean trend                                   |
-| Crowded trend      | A real trend, but with funding extreme on one side and open interest piling up alongside it         | Trade with it on a shorter leash and bank earlier; or wait for the squeeze and take the other side | Adding where funding peaks — that is the seat at the end of the run |
-| Extreme volatility | ATR spiking, liquidation cascades, spreads widening, wicks                                          | Cutting size, managing what you already hold, waiting it out                                       | Opening size, moving stops further away                             |
+**Risk controls**
 
 ## Perpetuals: price, margin, liquidation, funding
 
@@ -242,8 +248,8 @@ Leverage does not set risk — risk is stop distance × position ÷ equity, as a
 | Adding                         | Pyramid only into profit, and only when the new tranche has its own invalidation. Never average down a loser — that is swapping a bigger risk for a guess.                                                                                                                                                                                  |
 | Reduce-only                    | Every stop and every target goes out reduce-only. In one-way mode an oversized closing order flips you to the other side — that is not a stop, that is an unplanned new position.                                                                                                                                                           |
 | Time stop                      | On breakout or squeeze-snapback trades that expect prompt follow-through, if price stalls sideways for N bars (e.g. 4–8 bars on 15m / 1–2 hours) without moving, the original thesis is gone — exit proactively instead of paying funding while waiting to bleed into your price stop.                                                      |
-| Trading costs (Maker vs Taker) | Fees are a fixed tax on every trade: typical taker rates (~0.05%/side) cost ~2.5× maker rates (~0.02%/side). Against a 0.8% stop, a ~0.1% taker round trip eats over 12% of your R. Prefer limit entries and resting take-profits on tight-stop setups, while keeping stop-losses market-triggered to guarantee exit.                       |
-| Minimum payoff                 | Do the arithmetic before entering: if the stop is 1R, the target should be at least 1.5R–2R, otherwise the hit rate has to be extraordinary. Count R net — fees, funding and expected slippage come off first.                                                                                                                              |
+| Trading costs (Maker vs Taker) | At an illustrative fee of 0.05% per side and similar entry and exit prices, round-trip fees are roughly 0.1% of notional. Check your rates and allow for slippage on stop orders.                                                                                                                                                           |
+| Minimum payoff                 | Compare net target profit with the stop budget after fees, funding and slippage. Evaluate the plan against historical win rates and average gains and losses.                                                                                                                                                                               |
 | Expectancy                     | Hit rate × average win − loss rate × average loss has to be positive to survive, and it has to be computed net of costs; the gross number is a lie over any length of time. Recording money instead of R hides a system that is decaying.                                                                                                   |
 
 ## Timing and events
@@ -305,12 +311,12 @@ What each reading is for. On the left is the signal shown on cards and in Signal
 
 ### Size and risk
 
-- Risk = stop distance × position ÷ equity. Not leverage, and not how much margin is tied up.
-- Base 1%, ceiling 2%, chosen from the table below. What decides it is whether you have a measured sample, not how much you want to make — and do not let "1% is too small to bother with" be the reason to go up: 1% risk against a 2% stop is half your equity in notional.
+- Planned risk fraction = (stop distance × base quantity + estimated trading costs) ÷ equity.
+- For example, a risk budget of 1% with a 2% stop implies notional of 0.5 times equity before costs.
 - Set stop width from structure or 1.5–2×ATR — default 14 periods, on the timeframe you are executing on rather than the structural one — and size back from it. Deciding how big you want to be and then fitting a stop around it is the usual road to liquidation.
-- Down 4R–6R on the day ends the session. That one is hard, because it is the rule that constrains money directly; in R rather than a fixed percentage so that it follows you when the band changes.
-- Three losses in a row means stop and review, not necessarily stop trading: at a 45% hit rate roughly one in six sets of three comes out that way, so it usually says the regime moved or execution slipped rather than that the system is broken.
-- Portfolio heat cap: keep total open unprotected risk across all live positions at or below 2R–3R; count correlated same-side bets (BTC + ETH + SOL all long) at 0.7–1.0 combined weight, and only free risk budget once an existing trade’s stop is locked at break-even.
+- An example plan stops new entries after a net daily loss of 4R. If 1R is 100 at the start of the day, keep the limit at 400 throughout that session.
+- Review conditions and execution after a losing streak. Losses alone cannot establish why the strategy underperformed.
+- Review risk across positions. For aligned BTC, ETH and SOL trades, estimate the combined loss if all stops trigger together, including slippage.
 
 ### Entries and exits
 
@@ -324,16 +330,18 @@ What each reading is for. On the left is the signal shown on cards and in Signal
 - Never: full size into data releases, listings or maintenance windows.
 - Flat is allowed. With no structure and no agreement, watching is not an obligation to trade.
 
-Which band you pick is not a preference, it is buying the size of each win with the depth of the drawdown. At a 45% hit rate the longest losing streak in 250 trades runs about nine (ln(250) ÷ ln(1 ÷ 0.55)): that streak alone costs 8.6% at 1%, 16.6% at 2% and 24.0% at 3%. Count the scattered losses around it and an ordinary year looks like the right-hand column.
+Losing streak scenario. Assume each loss equals a fixed fraction r of equity immediately before that trade. After n losses, drawdown equals 1 − (1 − r)ⁿ.
 
-| Risk per trade | When this band applies                                                                                                                           | Peak-to-trough in an ordinary year |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| 0.5%           | Calibrating: fewer than 50 trades recorded in R, or expectancy not yet positive. On an unproven system, more risk only reaches the answer faster | 7%–9%                              |
-| 1%             | The default. A verified system traded at any real frequency                                                                                      | 13%–17%                            |
-| 2%             | The ceiling. Verified and low frequency — a few trades a week, not a few a day — and you accept the right-hand column now                        | 25%–33%                            |
-| 3%             | Not a band but an exception. Write down why this one is worth it; if you cannot, there is no reason                                              | 36%–48%                            |
+| Example risk | 3 losses | 6 losses | 9 losses |
+| ------------ | -------- | -------- | -------- |
+| 0.5%         | 1.49%    | 2.96%    | 4.41%    |
+| 1%           | 2.97%    | 5.85%    | 8.65%    |
+| 2%           | 5.88%    | 11.42%   | 16.63%   |
+| 3%           | 8.73%    | 16.70%   | 23.98%   |
 
-These are orders of magnitude, not promises, and they assume every loss is exactly 1R — wicks and slippage on a perpetual make the realised average nearer 1.2R, so the right-hand column wants nudging up. There is one way to use this: choosing 2% is accepting a 25%–30% drawdown now, not when it arrives. If that is not acceptable, the number comes down today. Changing the rule while the drawdown is happening is not risk management.
+These figures illustrate compounding. Actual drawdowns depend on trade sequence, costs and fills. The table cannot predict annual drawdowns or the probability of a streak.
+
+**Trading tools**
 
 ## Checklist before you enter
 
@@ -351,13 +359,13 @@ These are orders of magnitude, not promises, and they assume every loss is exact
 
 ### Position sizer
 
-Fix the risk, then let the stop distance give you the size. The other order round is the road to liquidation.
+For linear contracts. Enter fees and slippage as percentages per side. Both default to zero and apply separately to entry and exit.
 
 ```
-Amount at risk = equity × risk%; position = amount at risk ÷ |entry − stop|; notional = position × entry; leverage needed = notional ÷ equity.
+Risk budget = equity × risk fraction. Cost per unit = (entry + exit) × (fee rate + slippage rate). Size = budget ÷ (stop distance + cost per unit at stop). Effective leverage = size × entry ÷ equity.
 ```
 
-Leverage needed is the minimum this position requires, not a recommendation — the higher it is, the closer the stop sits and the less a wick has to do to reach it. Fees and funding are not in these numbers.
+Effective leverage divides this position’s notional by account equity. The exchange leverage setting is separate. Targets and R include the entered costs and exclude funding, contract rounding and gaps.
 
 ## Review and journal template
 

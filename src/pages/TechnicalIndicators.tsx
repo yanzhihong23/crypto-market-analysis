@@ -9,6 +9,13 @@ import {
 } from '@mui/material'
 import { useMemo, type ReactNode } from 'react'
 
+import {
+  CopySection,
+  PathLinks,
+  ZoomFigure,
+  GuideLinks,
+} from '../components/guide/GuideTools'
+import { useLocale } from '../i18n'
 import IndicatorDiagram from '../components/IndicatorDiagram'
 import GuideLayout, {
   GuideBullets,
@@ -108,7 +115,7 @@ function IndicatorCard({
           }}
         >
           <Typography variant="h6" component="h3" sx={{ fontWeight: 600 }}>
-            {indicator.name}
+            {indicator.name} <CopySection id={indicator.id} />
           </Typography>
           <Chip
             size="small"
@@ -136,9 +143,17 @@ function IndicatorCard({
               </Typography>
             </Field>
 
-            <Field label={fields.formula}>
+            <Box component="details">
+              <Typography
+                component="summary"
+                variant="body2"
+                color="primary.main"
+                sx={{ cursor: 'pointer', mb: 1, display: 'list-item' }}
+              >
+                {fields.formula}
+              </Typography>
               <FormulaBlock lines={indicator.formula} />
-            </Field>
+            </Box>
 
             <Field label={fields.params}>
               <Typography
@@ -158,6 +173,13 @@ function IndicatorCard({
               >
                 {indicator.regime}
               </Typography>
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                <strong>
+                  {fields.avoid}
+                  {labelJoin}
+                </strong>
+                {indicator.avoid}
+              </Typography>
             </Field>
           </Stack>
 
@@ -168,7 +190,9 @@ function IndicatorCard({
               minWidth: 0,
             }}
           >
-            <IndicatorDiagram id={indicator.diagram} />
+            <ZoomFigure title={indicator.name}>
+              <IndicatorDiagram id={indicator.diagram} />
+            </ZoomFigure>
           </Box>
         </Box>
 
@@ -336,6 +360,7 @@ function PathSection({ path }: { path: IndicatorsContent['path'] }) {
             <Typography variant="body2" color="text.secondary">
               {step.body}
             </Typography>
+            <PathLinks ids={step.links} />
           </Paper>
         ))}
       </Box>
@@ -471,7 +496,9 @@ function DivergenceSection({
             top: { md: GUIDE_STICKY_TOP_MD },
           }}
         >
-          <IndicatorDiagram id={divergence.diagram} />
+          <ZoomFigure title={divergence.title}>
+            <IndicatorDiagram id={divergence.diagram} />
+          </ZoomFigure>
         </Box>
       </Stack>
     </Stack>
@@ -493,11 +520,13 @@ function MisreadCard({ item }: { item: MisreadItem }) {
           alignItems: 'center',
         }}
       >
-        <IndicatorDiagram
-          id={item.diagram}
-          okLabel={item.okLabel}
-          badLabel={item.badLabel}
-        />
+        <ZoomFigure title={item.title}>
+          <IndicatorDiagram
+            id={item.diagram}
+            okLabel={item.okLabel}
+            badLabel={item.badLabel}
+          />
+        </ZoomFigure>
         <Stack sx={{ gap: 1.5, minWidth: 0 }}>
           <Paper
             variant="outlined"
@@ -597,11 +626,15 @@ function MisreadsSection({
  * lives in `i18n/indicators` so it stays out of the main message bundle.
  */
 function TechnicalIndicatorsView({ content }: { content: IndicatorsContent }) {
+  const zh = useLocale() === 'zh'
   const entries = useMemo(
     () => [
       { id: content.path.id, label: content.path.label },
       { id: content.overview.id, label: content.overview.label },
-      ...content.categories.map((c) => ({ id: c.id, label: c.label })),
+      ...content.categories.flatMap((c) => [
+        { id: c.id, label: c.label },
+        ...c.indicators.map((i) => ({ id: i.id, label: i.name, nested: true })),
+      ]),
       { id: content.compare.id, label: content.compare.label },
       { id: content.divergence.id, label: content.divergence.label },
       { id: content.misreads.id, label: content.misreads.label },
@@ -639,6 +672,13 @@ function TechnicalIndicatorsView({ content }: { content: IndicatorsContent }) {
         {content.principle}
       </Alert>
 
+      <PathLinks ids={content.markets} />
+      <GuideLinks
+        links={[
+          ['/discipline#sizer', zh ? '仓位计算器' : 'Position sizer'],
+          ['/theories#case', zh ? '突破案例' : 'Breakout study'],
+        ]}
+      />
       <PathSection path={content.path} />
 
       <Divider />

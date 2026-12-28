@@ -96,7 +96,7 @@ export type TheoriesContent = {
     label: string
     title: string
     intro: string
-    steps: { title: string; body: string }[]
+    steps: { title: string; body: string; links: [string, string][] }[]
     toolboxTitle: string
     toolboxItems: string[]
   }
@@ -107,6 +107,12 @@ export type TheoriesContent = {
     intro: string
     headers: string[]
     rows: string[][]
+  }
+  study: {
+    title: string
+    intro: string
+    rows: [string, string, string][]
+    note: string
   }
   theories: Theory[]
   compare: {

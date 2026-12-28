@@ -16,6 +16,8 @@ import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined'
 import ChecklistRoundedIcon from '@mui/icons-material/ChecklistRounded'
 import { useCallback, useMemo, useState } from 'react'
 
+import { useLocale } from '../i18n'
+import { CopySection, GuideLinks } from '../components/guide/GuideTools'
 import GuideLayout, {
   GuideBullets,
   GuideRelatedCard,
@@ -169,6 +171,21 @@ function Checklist({
   items: ({ id: string } & { label: string; text: string })[]
   content: DisciplineContent
 }) {
+  const [plan, setPlan] = useState(() => {
+    try {
+      return localStorage.getItem('discipline-plan') ?? ''
+    } catch {
+      return ''
+    }
+  })
+  function changePlan(value: string) {
+    setPlan(value)
+    try {
+      localStorage.setItem('discipline-plan', value)
+    } catch {
+      /* Storage may be unavailable. */
+    }
+  }
   const [checked, setChecked] = usePersistedChecklist('discipline-checklist')
   const done = items.filter((item) => checked[item.id]).length
 
@@ -183,13 +200,24 @@ function Checklist({
         </Typography>
         <Button
           size="small"
-          onClick={() => setChecked({})}
-          disabled={done === 0}
+          onClick={() => {
+            changePlan('')
+            setChecked({})
+          }}
+          disabled={done === 0 && !plan}
         >
           {content.checklist.reset}
         </Button>
       </Stack>
 
+      <TextField
+        fullWidth
+        size="small"
+        sx={{ mb: 1 }}
+        label={content.checklist.plan}
+        value={plan}
+        onChange={(e) => changePlan(e.target.value)}
+      />
       <Stack sx={{ gap: 0.5 }}>
         {items.map((item) => (
           <FormControlLabel
@@ -262,12 +290,16 @@ function Figure({
 }
 
 function Sizer({ content }: { content: DisciplineContent }) {
+  const zh = useLocale() === 'zh'
   const t = content.sizer
   const instIds = useWatchlistStore((state) => state.instIds)
   const [defaults, setDefaults] = useState<SizerDefaults>(readSizerDefaults)
   const [entry, setEntry] = useState('')
   const [stop, setStop] = useState('')
   const [target, setTarget] = useState('')
+  const [fee, setFee] = useState('0')
+  const [slippage, setSlippage] = useState('0')
+  const [unavailable, setUnavailable] = useState(false)
   const [selectedSymbol, setSelectedSymbol] = useState('')
 
   const setEquity = useCallback((equity: string) => {
@@ -288,29 +320,45 @@ function Sizer({ content }: { content: DisciplineContent }) {
 
   const handlePickSymbol = useCallback((instId: string) => {
     setSelectedSymbol(instId)
+    setEntry('')
+    setStop('')
+    setTarget('')
+    setUnavailable(false)
     if (!instId) return
     const snap = getOkxTickerSnapshot(instId)
     const liveLast = snap?.last ? Number(snap.last.replace(/,/g, '')) : NaN
     if (Number.isFinite(liveLast) && liveLast > 0) {
       setEntry(String(liveLast))
-    }
+    } else setUnavailable(true)
   }, [])
 
   const result = useMemo(
     () =>
       calculatePositionSize({
+        feePercent: Number(fee),
+        slippagePercent: Number(slippage),
         equity: Number(defaults.equity),
         riskPercent: Number(defaults.risk),
         entry: Number(entry),
         stop: Number(stop),
         target: target.trim() ? Number(target) : null,
       }),
-    [defaults.equity, defaults.risk, entry, stop, target],
+    [defaults.equity, defaults.risk, entry, stop, target, fee, slippage],
   )
 
+  const wrongTarget =
+    !!result &&
+    !!target &&
+    (Number(target) <= 0 ||
+      (result.side === 'long'
+        ? Number(target) <= Number(entry)
+        : Number(target) >= Number(entry)))
   const num = (value: number, digits = 2) =>
     value.toLocaleString(undefined, {
-      maximumFractionDigits: digits,
+      maximumFractionDigits:
+        value !== 0 && Math.abs(value) < 1
+          ? Math.min(20, digits - Math.floor(Math.log10(Math.abs(value))))
+          : digits,
       minimumFractionDigits: 0,
     })
 
@@ -327,7 +375,7 @@ function Sizer({ content }: { content: DisciplineContent }) {
       onChange={(e) => onChange(e.target.value)}
       slotProps={{
         inputLabel: { shrink: true },
-        htmlInput: { inputMode: 'decimal', min: 0 },
+        htmlInput: { step: 'any', inputMode: 'decimal', min: 0 },
       }}
     />
   )
@@ -352,7 +400,9 @@ function Sizer({ content }: { content: DisciplineContent }) {
         }}
       >
         <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-          <Typography sx={{ fontWeight: 600 }}>{t.title}</Typography>
+          <Typography sx={{ fontWeight: 600 }}>
+            {t.title} <CopySection id="sizer" />
+          </Typography>
           {result && (
             <Chip
               size="small"
@@ -435,10 +485,21 @@ function Sizer({ content }: { content: DisciplineContent }) {
       >
         {field(t.equity, defaults.equity, setEquity)}
         {field(t.risk, defaults.risk, setRisk)}
-        {field(t.entry, entry, setEntry)}
+        {field(t.entry, entry, (v) => {
+          setUnavailable(false)
+          setEntry(v)
+        })}
         {field(t.stop, stop, setStop)}
         {field(t.target, target, setTarget)}
+        {field(t.fee, fee, setFee)}
+        {field(t.slippage, slippage, setSlippage)}
       </Box>
+      {unavailable && <Alert severity="warning">{t.unavailable}</Alert>}
+      {wrongTarget && <Alert severity="error">{t.invalidTarget}</Alert>}
+      {!wrongTarget &&
+        result &&
+        result.plannedR !== null &&
+        result.plannedR <= 0 && <Alert severity="warning">{t.lowTarget}</Alert>}
 
       <Box
         sx={{
@@ -449,7 +510,7 @@ function Sizer({ content }: { content: DisciplineContent }) {
           display: 'grid',
           gap: 1.5,
           gridTemplateColumns: result
-            ? { xs: '1fr 1fr', sm: 'repeat(5, 1fr)' }
+            ? { xs: '1fr 1fr', sm: 'repeat(3, minmax(0,1fr))' }
             : '1fr',
         }}
       >
@@ -460,17 +521,56 @@ function Sizer({ content }: { content: DisciplineContent }) {
               label={t.stopDistance}
               value={`${num(result.stopDistancePercent)}%`}
             />
-            <Figure label={t.size} value={num(result.size, 6)} />
+            <Box sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}>
+              <Figure label={t.size} value={num(result.size, 6)} />
+            </Box>
+            <Box sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}>
+              <Figure label={t.costs} value={num(result.stopCosts)} />
+            </Box>
             <Figure label={t.notional} value={num(result.notional)} />
-            <Figure label={t.leverage} value={`${num(result.leverage, 1)}×`} />
+            <Figure label={t.leverage} value={`${num(result.leverage, 2)}×`} />
           </>
         ) : (
           <Typography variant="body2" color="text.secondary">
-            {t.incomplete}
+            {entry && stop && defaults.equity && defaults.risk
+              ? t.invalidInputs
+              : t.incomplete}
           </Typography>
         )}
       </Box>
 
+      {result &&
+        !wrongTarget &&
+        result.plannedR !== null &&
+        result.plannedR > 0 && (
+          <Box>
+            <Stack
+              direction="row"
+              sx={{ justifyContent: 'space-between', mt: 1.5 }}
+            >
+              <Typography variant="caption">
+                {zh ? '风险' : 'Risk'} · 1R
+              </Typography>
+              <Typography variant="caption">
+                {zh ? '净收益' : 'Net reward'} · {num(result.plannedR)}R
+              </Typography>
+            </Stack>
+            <Stack
+              direction="row"
+              aria-hidden
+              sx={{
+                mt: 0.5,
+                gap: 0.5,
+                height: 7,
+                borderRadius: 1,
+                overflow: 'hidden',
+              }}
+            >
+              <Box sx={{ bgcolor: 'market.down', flex: 1 }} />
+              <Box sx={{ bgcolor: 'market.up', flex: result.plannedR }} />
+            </Stack>
+          </Box>
+        )}
       {result && (result.rTargets.length > 0 || result.plannedR !== null) && (
         <Stack
           direction="row"
@@ -506,13 +606,15 @@ function Sizer({ content }: { content: DisciplineContent }) {
             </Stack>
           )}
 
-          {result.plannedR !== null && result.plannedProfit !== null && (
-            <Figure
-              label={t.plannedRewardLabel}
-              value={`${result.plannedR > 0 ? '+' : ''}${num(result.plannedR, 2)}R (${result.plannedProfit > 0 ? '+' : ''}${num(result.plannedProfit)})`}
-              color={result.plannedR >= 1.5 ? 'market.up' : 'market.down'}
-            />
-          )}
+          {!wrongTarget &&
+            result.plannedR !== null &&
+            result.plannedProfit !== null && (
+              <Figure
+                label={t.plannedRewardLabel}
+                value={`${result.plannedR > 0 ? '+' : ''}${num(result.plannedR, 2)}R (${result.plannedProfit > 0 ? '+' : ''}${num(result.plannedProfit)})`}
+                color={result.plannedR > 0 ? 'market.up' : 'market.down'}
+              />
+            )}
         </Stack>
       )}
 
@@ -646,6 +748,7 @@ function SectionView({
   section: Section
   content: DisciplineContent
 }) {
+  const zh = useLocale() === 'zh'
   return (
     <Stack
       id={section.id}
@@ -656,8 +759,35 @@ function SectionView({
       }}
     >
       <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-        {section.title}
+        {section.group && (
+          <Typography
+            component="span"
+            sx={{ display: 'block' }}
+            variant="overline"
+            color="primary.main"
+          >
+            {section.group}
+          </Typography>
+        )}
+        {section.title} <CopySection id={section.id} />
       </Typography>
+      {section.id === 'indicators' && (
+        <GuideLinks
+          links={[
+            ['/indicators#atr', 'ATR'],
+            ['/indicators#rsi', 'RSI'],
+            ['/indicators#macd', 'MACD'],
+          ]}
+        />
+      )}
+      {section.id === 'structure' && (
+        <GuideLinks
+          links={[
+            ['/theories#structure', zh ? '市场结构' : 'Market structure'],
+            ['/theories#case', zh ? '同图对照' : 'Chart study'],
+          ]}
+        />
+      )}
       {section.blocks.map((block, i) => (
         <BlockView key={i} block={block} content={content} />
       ))}
@@ -673,7 +803,13 @@ function SectionView({
  */
 function TradingDisciplineView({ content }: { content: DisciplineContent }) {
   const entries = useMemo(
-    () => content.sections.map((s) => ({ id: s.id, label: s.label })),
+    () =>
+      content.sections.flatMap((s) => [
+        { id: s.id, label: s.label, group: s.group },
+        ...(s.blocks.some((b) => b.kind === 'sizer')
+          ? [{ id: 'sizer', label: content.sizer.title, nested: true }]
+          : []),
+      ]),
     [content],
   )
 
@@ -736,7 +872,7 @@ function TradingDisciplineView({ content }: { content: DisciplineContent }) {
 
       {content.sections.map((section) => (
         <Stack key={section.id} sx={{ gap: 3 }}>
-          {section.rule ? <Divider /> : null}
+          {section.group && section.id !== 'flow' ? <Divider /> : null}
           <SectionView section={section} content={content} />
         </Stack>
       ))}

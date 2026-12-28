@@ -9,6 +9,13 @@ import {
 } from '@mui/material'
 import { useMemo } from 'react'
 
+import {
+  CopySection,
+  PathLinks,
+  ZoomFigure,
+  GuideLinks,
+} from '../components/guide/GuideTools'
+import { useLocale } from '../i18n'
 import TheoryDiagram from '../components/TheoryDiagram'
 import GuideLayout, {
   GuideBullets,
@@ -71,7 +78,9 @@ function TheorySectionBlock({
 
         {section.diagram ? (
           <Stack sx={{ gap: 0.75, minWidth: 0 }}>
-            <TheoryDiagram id={section.diagram} />
+            <ZoomFigure title={section.title}>
+              <TheoryDiagram id={section.diagram} />
+            </ZoomFigure>
             {section.caption ? (
               <Typography
                 variant="caption"
@@ -124,7 +133,7 @@ function TheoryArticle({
         }}
       >
         <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
-          {theory.name}
+          {theory.name} <CopySection id={theory.id} />
         </Typography>
         <Chip
           size="small"
@@ -264,6 +273,7 @@ function PathSection({ path }: { path: TheoriesContent['path'] }) {
             <Typography variant="body2" color="text.secondary">
               {step.body}
             </Typography>
+            <PathLinks ids={step.links} />
           </Paper>
         ))}
       </Box>
@@ -314,15 +324,115 @@ function CompareSection({ compare }: { compare: TheoriesContent['compare'] }) {
   )
 }
 
+function ChartStudy({ study }: { study: TheoriesContent['study'] }) {
+  const prices = [
+    128, 101, 115, 82, 108, 89, 101, 82, 99, 90, 54, 37, 56, 79, 63, 46, 25,
+  ]
+  const volumes = [
+    18, 29, 16, 28, 22, 15, 14, 25, 16, 19, 51, 35, 20, 12, 23, 30, 39,
+  ]
+  return (
+    <Stack
+      component="section"
+      id="case"
+      sx={{ scrollMarginTop: GUIDE_SCROLL_MARGIN, gap: 1.5 }}
+    >
+      <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
+        {study.title} <CopySection id="case" />
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        {study.intro}
+      </Typography>
+      <ZoomFigure title={study.title}>
+        <Paper
+          variant="outlined"
+          sx={{
+            px: 2,
+            py: 1,
+            bgcolor: 'surface.subtle',
+            color: 'primary.main',
+          }}
+        >
+          <svg
+            viewBox="0 0 600 210"
+            role="img"
+            aria-label={study.intro}
+            style={{ width: '100%', display: 'block' }}
+          >
+            <path
+              d="M12 82H588"
+              stroke="currentColor"
+              strokeDasharray="5 5"
+              opacity=".65"
+            />
+            <polyline
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinejoin="round"
+              points={prices
+                .map((y, i) => [20 + i * 35, y].join(','))
+                .join(' ')}
+            />
+            {volumes.map((h, i) => (
+              <rect
+                key={i}
+                x={10 + i * 35}
+                y={200 - h}
+                height={h}
+                width="20"
+                fill="currentColor"
+                opacity={i === 10 ? 1 : 0.4}
+              />
+            ))}
+            {[7, 10, 13].map((i, j) => (
+              <g key={i} fill="currentColor">
+                <circle cx={20 + 35 * i} cy={prices[i]} r="5" />
+                <text
+                  x={20 + 35 * i}
+                  y={prices[i] + (j === 2 ? 27 : -13)}
+                  fontSize="18"
+                  fontWeight="bold"
+                  textAnchor="middle"
+                >
+                  {'ABC'[j]}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </Paper>
+      </ZoomFigure>
+      {study.rows.map(([id, name, body]) => (
+        <Box
+          key={id}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' },
+            alignItems: 'baseline',
+          }}
+        >
+          <PathLinks ids={[[id, name]]} />
+          <Typography variant="body2">{body}</Typography>
+        </Box>
+      ))}
+      <Typography variant="body2" color="text.secondary">
+        {study.note}
+      </Typography>
+    </Stack>
+  )
+}
+
 /**
  * Reference board for mainstream technical-analysis theories: each school with
  * principle, concepts, chart readings and a schematic. Copy lives in
  * `i18n/theories` so it stays out of the main message bundle.
  */
 function TechnicalTheoriesView({ content }: { content: TheoriesContent }) {
+  const zh = useLocale() === 'zh'
   const entries = useMemo(
     () => [
       { id: content.path.id, label: content.path.label },
+      { id: 'case', label: content.study.title },
       { id: content.overview.id, label: content.overview.label },
       ...content.theories.map((t) => ({ id: t.id, label: t.name })),
       { id: content.compare.id, label: content.compare.label },
@@ -360,7 +470,14 @@ function TechnicalTheoriesView({ content }: { content: TheoriesContent }) {
         {content.principle}
       </Alert>
 
+      <GuideLinks
+        links={[
+          ['/discipline#recipes', zh ? '交易配方' : 'Trade setups'],
+          ['/indicators#volume', zh ? '成交量' : 'Volume'],
+        ]}
+      />
       <PathSection path={content.path} />
+      <ChartStudy study={content.study} />
 
       <Divider />
 

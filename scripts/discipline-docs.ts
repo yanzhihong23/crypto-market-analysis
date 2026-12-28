@@ -100,9 +100,11 @@ function block(b: Block, content: DisciplineContent): string {
 }
 
 function section(s: Section, content: DisciplineContent) {
-  return [`## ${s.title}`, ...s.blocks.map((b) => block(b, content))].join(
-    '\n\n',
-  )
+  return [
+    ...(s.group ? [`**${s.group}**`] : []),
+    `## ${s.title}`,
+    ...s.blocks.map((b) => block(b, content)),
+  ].join('\n\n')
 }
 
 function render(content: DisciplineContent) {

@@ -42,6 +42,7 @@ export type Indicator = {
    */
   signals: SignalLine[]
   /** When this tool is on vs when to mute it. */
+  avoid: string
   regime: string
   usage: string[]
   pitfalls: string[]
@@ -89,6 +90,7 @@ export type IndicatorsContent = {
     formula: string
     params: string
     signals: string
+    avoid: string
     regime: string
     usage: string
     pitfalls: string
@@ -99,7 +101,7 @@ export type IndicatorsContent = {
     label: string
     title: string
     intro: string
-    steps: { title: string; body: string }[]
+    steps: { title: string; body: string; links: [string, string][] }[]
     toolboxTitle: string
     toolboxItems: string[]
   }
@@ -111,6 +113,7 @@ export type IndicatorsContent = {
     headers: string[]
     rows: string[][]
   }
+  markets: [string, string][]
   categories: Category[]
   /** Same-family picks so learners stop double-counting. */
   compare: {

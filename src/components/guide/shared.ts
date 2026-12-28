@@ -1,6 +1,8 @@
 export interface GuideTocEntry {
   id: string
   label: string
+  nested?: boolean
+  group?: string
 }
 
 /**
@@ -27,7 +29,7 @@ export function scrollToGuideId(
   if (updateHash && typeof window !== 'undefined') {
     const nextHash = `#${encodeURIComponent(id)}`
     if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', nextHash)
+      window.history.replaceState(window.history.state, '', nextHash)
     }
   }
 }
