@@ -182,7 +182,38 @@ export type Kind =
   | 'return'
   | 'session'
 
+// Keep the unrounded inputs for display. Never infer a hit from the detail string.
 export interface Reading {
+  evidence?:
+    | {
+        type: 'session'
+        volume: number
+        width: number
+        z?: number
+        samples: number
+      }
+    | {
+        type: 'position'
+        oi: number
+        move: number
+        range: number
+        oiLimit: number
+        priceLimit: number
+        volumeRatio?: number
+      }
+    | {
+        type: 'absorb'
+        net: number
+        multiple: number
+        move: number
+        share: number
+        impact: number
+      }
+    | { type: 'pace'; before: number; recent: number; minimum: number }
+    | { type: 'level'; level: number; price: number }
+    | { type: 'coil'; low: number; high: number; price: number; amount: number }
+    | { type: 'relative'; excess: number; z: number; ratio: boolean }
+
   flowSide?: 'buy' | 'sell' | 'long' | 'short'
   origin?: number
   coilStart?: number
@@ -222,8 +253,9 @@ export function positioning(
           Math.min(...r.map((x) => x.price)))) /
       first.price
     const nonzero = delta.filter((x) => x !== 0)
+    const oiLimit = Math.max(1, 2 * (oiSigma ?? 0) * Math.sqrt(span / 5))
     if (
-      Math.abs(oi) < Math.max(1, 2 * (oiSigma ?? 0) * Math.sqrt(span / 5)) ||
+      Math.abs(oi) < oiLimit ||
       nonzero.length < 6 ||
       nonzero.filter((x) => x * oi > 0).length < 0.65 * nonzero.length ||
       Math.max(...delta.map(Math.abs)) > Math.abs(oi) * 0.55
@@ -232,21 +264,34 @@ export function positioning(
     const detail =
       span + 'm · OI ' + oi.toFixed(2) + '% · Δ ' + move.toFixed(2) + '%'
     const half = Math.floor(r.length / 2)
-    const add = (kind: Kind) =>
-      found.set(kind, { kind, window: span, side: 0, detail })
+
     const scale =
       sigma5m && sigma5m > 0
         ? Math.min(4, Math.max(0.25, (sigma5m * Math.sqrt(span / 5)) / 0.6))
         : 1
-    if (oi > 0 && range <= 0.6 * scale) add('build')
-    if (
-      oi < 0 &&
-      range <= 0.8 * scale &&
-      r.slice(half).reduce((n, x) => n + x.volume, 0) <
-        r.slice(0, half).reduce((n, x) => n + x.volume, 0) * 0.8
-    )
-      add('exit')
-    if (oi < 0 && Math.abs(move) >= 0.6 * scale) add('divergence')
+    const add = (kind: Kind, priceLimit: number, volumeRatio?: number) =>
+      found.set(kind, {
+        kind,
+        window: span,
+        side: 0,
+        detail,
+        evidence: {
+          type: 'position',
+          oi,
+          move,
+          range,
+          oiLimit,
+          priceLimit,
+          volumeRatio,
+        },
+      })
+    if (oi > 0 && range <= 0.6 * scale) add('build', 0.6 * scale)
+    if (oi < 0 && range <= 0.8 * scale) {
+      const before = r.slice(0, half).reduce((n, x) => n + x.volume, 0)
+      const after = r.slice(half).reduce((n, x) => n + x.volume, 0)
+      if (after < before * 0.8) add('exit', 0.8 * scale, after / before)
+    }
+    if (oi < 0 && Math.abs(move) >= 0.6 * scale) add('divergence', 0.6 * scale)
   }
   return [...found.values()]
 }
@@ -318,6 +363,14 @@ export function absorption(bars: TradeBucket[], now: number): Reading | null {
     return null
   return {
     kind: 'absorb',
+    evidence: {
+      type: 'absorb',
+      net,
+      multiple: total / typical,
+      move: 100 * (b.last / b.first - 1),
+      share: (100 * Math.abs(net)) / total,
+      impact: impact(b) / normalImpact,
+    },
     flowSide: net > 0 ? 'buy' : 'sell',
     side: 0,
     window: 1,
@@ -406,6 +459,13 @@ export function updateCoil(c: CoilTrack, point: Point): Reading {
   return {
     origin: c.brokenAt ?? c.at,
     coilStart: c.at,
+    evidence: {
+      type: 'coil',
+      low: c.low,
+      high: c.high,
+      price: point.price,
+      amount: c.volume,
+    },
     coilVolume: c.baselineVolume,
     coilOiPct: c.baselineOi ? 100 * (point.oi / c.baselineOi - 1) : undefined,
     kind: c.returned ? 'return' : c.direction ? 'release' : 'coil',
@@ -440,10 +500,12 @@ export function sessionReading(
   const volume = +latest[7] / v,
     width = range(latest) / d
   const base = baselineOf(bases)
-  const z = base?.sigma && basis != null ? (basis - base.mean) / base.sigma : 0
-  if (volume < 3 && width < 3 && Math.abs(z) < 3) return null
+  const z =
+    base?.sigma && basis != null ? (basis - base.mean) / base.sigma : undefined
+  if (volume < 3 && width < 3 && Math.abs(z ?? 0) < 3) return null
   return {
     kind: 'session',
+    evidence: { type: 'session', volume, width, z, samples: prior.length },
     side: 0,
     window: 15,
     detail:
@@ -452,7 +514,7 @@ export function sessionReading(
       '× · Δ ' +
       width.toFixed(1) +
       '× · ' +
-      (base ? z.toFixed(1) + 'σ' : '—'),
+      (z != null ? z.toFixed(1) + 'σ' : '—'),
   }
 }
 

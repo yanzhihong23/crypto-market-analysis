@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 import {
   Autocomplete,
@@ -16,7 +16,149 @@ import { useLocale } from '../i18n'
 import { useObservations } from '../store/observationJournal'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
-import { names, flowLabel } from '../i18n/observation'
+import { describeReading } from '../i18n/observation'
+
+type Signal = ReturnType<typeof describeReading>
+
+function Explanation({ signal }: { signal: Signal }) {
+  return (
+    <Box
+      sx={{ py: 0.5, fontSize: 12, lineHeight: 1.6, overflowWrap: 'anywhere' }}
+    >
+      <strong>{signal.label}</strong>
+      <Box>
+        {signal.metrics.map((m, i) => (
+          <Box
+            component="span"
+            key={m.label}
+            sx={{ fontWeight: m.hit ? 700 : 400 }}
+          >
+            {i ? ' · ' : ''}
+            {m.label} {m.value}
+          </Box>
+        ))}
+      </Box>
+      {signal.reason}
+    </Box>
+  )
+}
+
+function SignalLine({ signal }: { signal: Signal }) {
+  const track = useRef<HTMLDivElement>(null)
+  const [limit, setLimit] = useState(Infinity)
+
+  // Measure the full strip, keeping the overflow indicator outside the measurement.
+  useLayoutEffect(() => {
+    const strip = track.current
+    const viewport = strip?.parentElement
+    if (!strip || !viewport) return
+    const measure = () => {
+      const available = viewport.clientWidth
+      if (strip.scrollWidth <= available) {
+        setLimit(Infinity)
+        return
+      }
+      const items = Array.from(strip.children) as HTMLElement[]
+      const count = items.filter(
+        (el) => el.offsetLeft + el.offsetWidth <= available - 28,
+      ).length
+      setLimit(Math.max(0, count - 1))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(viewport)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [signal, limit])
+  const overflow = signal.metrics.length > limit
+  const metrics = overflow
+    ? [...signal.metrics].sort((a, b) => Number(b.hit) - Number(a.hit))
+    : signal.metrics
+  return (
+    <Tooltip
+      arrow
+      placement="top"
+      describeChild
+      title={<Explanation signal={signal} />}
+      enterTouchDelay={0}
+      leaveTouchDelay={5000}
+    >
+      <Box
+        tabIndex={0}
+
+        sx={{
+          position: 'relative',
+          display: 'block',
+          width: '100%',
+          p: 0,
+          border: 0,
+          bgcolor: 'transparent',
+          color: 'text.secondary',
+          font: 'inherit',
+          fontSize: 12,
+          textAlign: 'left',
+          cursor: 'help',
+          whiteSpace: 'nowrap',
+          overflow: 'hidden',
+          '&:focus-visible': {
+            outline: '1px solid currentColor',
+            outlineOffset: '-1px',
+          },
+          '@container (max-width: 390px)': { fontSize: 11 },
+        }}
+      >
+        <Box
+          ref={track}
+          sx={{
+            position: 'relative',
+            display: 'flex',
+            width: 'max-content',
+            gap: 1.75,
+            alignItems: 'baseline',
+            lineHeight: '22px',
+            '@container (max-width: 390px)': { gap: 0.875 },
+          }}
+        >
+          <Box component="span" sx={{ fontWeight: 600, color: 'signal.main' }}>
+            {signal.label}
+          </Box>
+          {metrics.map((m, i) => (
+            <Box
+              component="span"
+              key={m.label}
+              sx={{ visibility: i >= limit ? 'hidden' : 'visible' }}
+            >
+              {m.label}{' '}
+              <Box
+                component="span"
+                sx={{
+                  ...numericFont,
+                  ...(m.hit && { fontWeight: 600, color: 'signal.main' }),
+                }}
+              >
+                {m.value}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+        {overflow && (
+          <Box
+            component="span"
+            sx={{
+              position: 'absolute',
+              right: 0,
+              top: 0,
+              lineHeight: '22px',
+              ...numericFont,
+            }}
+          >
+            +{metrics.length - limit}
+          </Box>
+        )}
+      </Box>
+    </Tooltip>
+  )
+}
 
 export function ObservationBadge({
   instId,
@@ -28,12 +170,14 @@ export function ObservationBadge({
   const row = useObservations((s) => s.cards[instId])
   const zh = useLocale() === 'zh'
   if (!row?.readings.length) return null
-  const text = row.readings.map(
-    (x) =>
-      flowLabel(x.flowSide, zh) + names[x.kind][zh ? 0 : 1] + ' ' + x.detail,
-  )
+  const signals = row.readings.map((r) => describeReading(r, zh, row.session))
   return (
-    <Tooltip arrow title={text.join(' · ')}>
+    <Tooltip
+      arrow
+      title={signals.map((signal, i) => (
+        <Explanation key={i} signal={signal} />
+      ))}
+    >
       <Box
         sx={{
           position: 'absolute',
@@ -47,12 +191,14 @@ export function ObservationBadge({
           fontSize: 11,
           fontWeight: 600,
           borderRadius: '6px',
+          maxWidth: '100%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
         }}
       >
-        {zh ? '验证' : 'Lab'} · {flowLabel(row.readings[0].flowSide, zh)}
-        {names[row.readings[0].kind][zh ? 0 : 1]}
-        {text.length > 1 ? ' +' + (text.length - 1) : ''}
+        {zh ? '验证' : 'Lab'} · {signals[0].label}
+        {signals.length > 1 ? ' +' + (signals.length - 1) : ''}
       </Box>
     </Tooltip>
   )
@@ -351,20 +497,18 @@ export function ObservationSettings({ instId }: { instId: string }) {
           )}
         </Stack>
       )}
-      {row?.readings.map((r) => (
-        <Typography
-          key={r.kind + (r.flowSide ?? '')}
-          title={r.detail}
-          noWrap
-          sx={{ fontSize: 12 }}
+      {!!row?.readings.length && (
+        <Stack
+          sx={{ gap: 0.25, borderTop: 1, borderColor: 'divider', pt: 0.75 }}
         >
-          {flowLabel(r.flowSide, zh)}
-          {names[r.kind][zh ? 0 : 1]} ·{' '}
-          {r.kind === 'relative' && pair?.z != null
-            ? pair.z.toFixed(1) + 'σ'
-            : r.detail}
-        </Typography>
-      ))}
+          {row.readings.map((r) => (
+            <SignalLine
+              key={r.kind + (r.flowSide ?? '')}
+              signal={describeReading(r, zh, row.session)}
+            />
+          ))}
+        </Stack>
+      )}
     </Stack>
   )
 }

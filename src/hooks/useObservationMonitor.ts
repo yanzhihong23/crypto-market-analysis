@@ -124,6 +124,12 @@ function flows(
         flowSide,
         side: 0,
         window: 1,
+        evidence: {
+          type: 'pace',
+          before: (100 * before) / oi,
+          recent: (100 * recent) / oi,
+          minimum: 100 * minShare,
+        },
         detail:
           ((100 * before) / oi).toFixed(3) +
           '% → ' +
@@ -140,6 +146,7 @@ function flows(
         origin: event.at,
         side: recovered ? -side : side,
         window: 5,
+        evidence: { type: 'level', level: event.level, price },
         detail: '↩ ' + event.level,
       })
       if (!recovered) s.cascades.delete(side)
@@ -512,6 +519,12 @@ export function useObservationMonitor() {
           if (!pairDuplicate)
             readings.push({
               kind: 'relative',
+              evidence: {
+                type: 'relative',
+                excess: result.excess,
+                z: result.z,
+                ratio: ref.mode === 'ratio',
+              },
               side: result.side,
               window: 5,
               detail:
