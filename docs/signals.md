@@ -289,7 +289,7 @@ an **offline historical backtester** with an **in-app Signal Lab (`/signals`)**:
   confluence, UTC session, and symbol. Supports `--days`, `--horizon`,
   `--symbols`, and `--out report.json`.
 - **Live IndexedDB journal & candle backfill**: Every live anomaly alert is
-  stored in IndexedDB (up to 2,000 samples) and backfilled from closed OKX 5m
+  stored in IndexedDB (up to 10,000 samples) and backfilled from closed OKX 5m
   candles for exact `+5m / +15m / +1h / +4h` close return, MFE, and MAE — even
   across browser restarts.
 - **Signal Lab (`/signals`)**: Visualises KPIs, regime continuation rates,

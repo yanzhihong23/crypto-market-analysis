@@ -14,10 +14,15 @@ import {
 } from '../src/utils/signalAnalytics'
 import { runBacktest } from '../src/utils/signalBacktest'
 import {
+  MAX_JOURNAL_SAMPLES,
   clearJournal,
   getAllJournalSamples,
+  getJournalSamplesByInstId,
+  getJournalSamplesSince,
   putJournalSamples,
+  subscribeJournal,
   updateJournalOutcomes,
+  type JournalChangeEvent,
 } from '../src/store/signalJournalDb'
 
 const BAR_5M = 5 * 60 * 1000
@@ -385,5 +390,82 @@ describe('signalJournalDb fallback persistence', () => {
     assert.equal(remaining[0].id, 'live-1')
 
     await clearJournal()
+  })
+
+  it('supports time-bounded and instrument queries and emits typed change events', async () => {
+    assert.equal(MAX_JOURNAL_SAMPLES, 10000)
+    await clearJournal()
+
+    const events: JournalChangeEvent[] = []
+    const unsubscribe = subscribeJournal((event) => events.push(event))
+    try {
+      const base: Omit<SignalSample, 'id' | 'instId' | 'at' | 'source'> = {
+        headline: 'Move',
+        tier: 'high',
+        regime: 'confirmed-breakout',
+        direction: 'up',
+        families: ['price', 'flow'],
+        kinds: ['momentum', 'volume'],
+        backdropKinds: [],
+        reasons: [],
+        triggerPrice: 50000,
+      }
+
+      await putJournalSamples([
+        {
+          ...base,
+          id: 'btc-old',
+          instId: 'BTC-USDT-SWAP',
+          at: 1000,
+          source: 'live',
+        },
+        {
+          ...base,
+          id: 'eth-mid',
+          instId: 'ETH-USDT-SWAP',
+          at: 2000,
+          source: 'live',
+        },
+        {
+          ...base,
+          id: 'btc-new',
+          instId: 'BTC-USDT-SWAP',
+          at: 3000,
+          source: 'live',
+        },
+      ])
+
+      const since = await getJournalSamplesSince(2000)
+      assert.deepEqual(
+        since.map((sample) => sample.id),
+        ['btc-new', 'eth-mid'],
+      )
+
+      const btc = await getJournalSamplesByInstId('BTC-USDT-SWAP', 1000)
+      assert.deepEqual(
+        btc.map((sample) => sample.id),
+        ['btc-old', 'btc-new'],
+      )
+
+      const btcRecent = await getJournalSamplesByInstId('BTC-USDT-SWAP', 2000)
+      assert.deepEqual(
+        btcRecent.map((sample) => sample.id),
+        ['btc-new'],
+      )
+
+      await updateJournalOutcomes({
+        'btc-new': { m5: { ret: 0.4, mfe: 0.6, mae: 0.1 } },
+      })
+      await clearJournal('live')
+
+      assert.deepEqual(events, [
+        { kind: 'put', minAt: 1000 },
+        { kind: 'update' },
+        { kind: 'clear', source: 'live' },
+      ])
+    } finally {
+      unsubscribe()
+      await clearJournal()
+    }
   })
 })

@@ -1,14 +1,21 @@
 import type { HorizonOutcomes, SignalSample } from '../utils/signalAnalytics'
 
 const DB_NAME = 'vigil-signal-journal'
-const DB_VERSION = 2
+const DB_VERSION = 3
 const STORE_NAME = 'samples'
-/** Keep enough samples for meaningful multi-week regime statistics without unbounded growth. */
-const MAX_JOURNAL_SAMPLES = 2000
 
-type Listener = () => void
+/** Keep enough samples for multi-month cross-regime statistics without unbounded growth. */
+export const MAX_JOURNAL_SAMPLES = 10000
+
+export type JournalChangeEvent =
+  | { kind: 'put'; minAt: number }
+  | { kind: 'update' }
+  | { kind: 'clear'; source?: SignalSample['source'] }
+
+type Listener = (event: JournalChangeEvent) => void
 const listeners = new Set<Listener>()
-const notify = () => listeners.forEach((listener) => listener())
+const notify = (event: JournalChangeEvent) =>
+  listeners.forEach((listener) => listener(event))
 
 /** In-memory fallback when IndexedDB is unavailable (e.g. private browsing / tests). */
 const memoryFallback = new Map<string, SignalSample>()
@@ -32,6 +39,9 @@ function openDb(): Promise<IDBDatabase | null> {
         }
         if (!store.indexNames.contains('source')) {
           store.createIndex('source', 'source')
+        }
+        if (!store.indexNames.contains('instId_at')) {
+          store.createIndex('instId_at', ['instId', 'at'])
         }
       }
       request.onsuccess = () => {
@@ -120,6 +130,32 @@ export async function getAllJournalSamples(): Promise<SignalSample[]> {
 }
 
 /**
+ * Returns samples recorded at or after `since`, ordered newest-first.
+ * Uses the `at` index range scan to avoid deserializing the entire store.
+ */
+export async function getJournalSamplesSince(
+  since: number,
+): Promise<SignalSample[]> {
+  if (!(since > 0)) return getAllJournalSamples()
+
+  const db = await openDb()
+  if (!db) {
+    return [...memoryFallback.values()]
+      .filter((sample) => sample.at >= since)
+      .sort((a, b) => b.at - a.at)
+  }
+
+  const tx = db.transaction(STORE_NAME, 'readonly')
+  const index = tx.objectStore(STORE_NAME).index('at')
+  const items = await new Promise<SignalSample[]>((resolve, reject) => {
+    const req = index.getAll(IDBKeyRange.lowerBound(since))
+    req.onsuccess = () => resolve(req.result as SignalSample[])
+    req.onerror = () => reject(req.error)
+  })
+  return items.sort((a, b) => b.at - a.at)
+}
+
+/**
  * Returns samples for one instrument at or after `since`, ordered oldest-first
  * for chart marker overlays.
  */
@@ -127,9 +163,30 @@ export async function getJournalSamplesByInstId(
   instId: string,
   since = 0,
 ): Promise<SignalSample[]> {
-  const all = await getAllJournalSamples()
-  return all
-    .filter((sample) => sample.instId === instId && sample.at >= since)
+  const db = await openDb()
+  if (!db) {
+    return [...memoryFallback.values()]
+      .filter((sample) => sample.instId === instId && sample.at >= since)
+      .sort((a, b) => a.at - b.at)
+  }
+
+  const tx = db.transaction(STORE_NAME, 'readonly')
+  const store = tx.objectStore(STORE_NAME)
+
+  if (store.indexNames.contains('instId_at')) {
+    const index = store.index('instId_at')
+    const range = IDBKeyRange.bound([instId, since], [instId, Infinity])
+    const items = await new Promise<SignalSample[]>((resolve, reject) => {
+      const req = index.getAll(range)
+      req.onsuccess = () => resolve(req.result as SignalSample[])
+      req.onerror = () => reject(req.error)
+    })
+    return items.sort((a, b) => a.at - b.at)
+  }
+
+  const recent = await getJournalSamplesSince(since)
+  return recent
+    .filter((sample) => sample.instId === instId)
     .sort((a, b) => a.at - b.at)
 }
 
@@ -141,6 +198,11 @@ export async function putJournalSamples(
   samples: SignalSample[],
 ): Promise<void> {
   if (!samples.length) return
+  let minAt = Infinity
+  for (const sample of samples) {
+    if (sample.at < minAt) minAt = sample.at
+  }
+
   const db = await openDb()
   if (!db) {
     for (const sample of samples) memoryFallback.set(sample.id, sample)
@@ -149,7 +211,7 @@ export async function putJournalSamples(
       if (!oldest) break
       memoryFallback.delete(oldest.id)
     }
-    notify()
+    notify({ kind: 'put', minAt })
     return
   }
 
@@ -160,7 +222,7 @@ export async function putJournalSamples(
   }
   await pruneOldestInStore(store)
   await txDone(tx)
-  notify()
+  notify({ kind: 'put', minAt })
 }
 
 export async function updateJournalOutcomes(
@@ -181,7 +243,7 @@ export async function updateJournalOutcomes(
       })
       updated++
     }
-    if (updated) notify()
+    if (updated) notify({ kind: 'update' })
     return updated
   }
 
@@ -206,7 +268,7 @@ export async function updateJournalOutcomes(
   }
 
   await txDone(tx)
-  if (updated) notify()
+  if (updated) notify({ kind: 'update' })
   return updated
 }
 
@@ -225,7 +287,7 @@ export async function markJournalMacroBurst(ids: string[]): Promise<number> {
       memoryFallback.set(id, { ...existing, macroBurst: true })
       updated++
     }
-    if (updated) notify()
+    if (updated) notify({ kind: 'update' })
     return updated
   }
 
@@ -247,7 +309,7 @@ export async function markJournalMacroBurst(ids: string[]): Promise<number> {
   }
 
   await txDone(tx)
-  if (updated) notify()
+  if (updated) notify({ kind: 'update' })
   return updated
 }
 
@@ -263,7 +325,7 @@ export async function clearJournal(
         if (sample.source === source) memoryFallback.delete(id)
       }
     }
-    notify()
+    notify({ kind: 'clear', source })
     return
   }
 
@@ -271,7 +333,7 @@ export async function clearJournal(
     const tx = db.transaction(STORE_NAME, 'readwrite')
     tx.objectStore(STORE_NAME).clear()
     await txDone(tx)
-    notify()
+    notify({ kind: 'clear' })
     return
   }
 
@@ -292,5 +354,5 @@ export async function clearJournal(
     cursorReq.onerror = () => reject(cursorReq.error)
   })
   await txDone(tx)
-  notify()
+  notify({ kind: 'clear', source })
 }

@@ -255,16 +255,12 @@ export default function SignalStats() {
   const handleExportJson = useCallback(() => {
     downloadText(
       `signal-report-${horizon}.json`,
-      JSON.stringify(
-        {
-          generatedAt: Date.now(),
-          horizon,
-          report: activeReport,
-          samples: activeSamples,
-        },
-        null,
-        2,
-      ),
+      JSON.stringify({
+        generatedAt: Date.now(),
+        horizon,
+        report: activeReport,
+        samples: activeSamples,
+      }),
       'application/json',
     )
   }, [activeSamples, horizon, activeReport])

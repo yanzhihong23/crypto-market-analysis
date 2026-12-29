@@ -7,6 +7,7 @@ import {
 } from '../store/backgroundMode'
 import {
   getAllJournalSamples,
+  getJournalSamplesSince,
   subscribeJournal,
   updateJournalOutcomes,
 } from '../store/signalJournalDb'
@@ -71,17 +72,29 @@ async function fetchCandlesForRange(
   return rows
 }
 
-function nextMaturityOf(samples: SignalSample[]): number {
-  let earliest = Infinity
+function incompleteBoundsOf(
+  samples: SignalSample[],
+  journalUpdates?: Record<string, HorizonOutcomes>,
+): { nextMatureAt: number; earliestIncompleteAt: number } {
+  let nextMatureAt = Infinity
+  let earliestIncompleteAt = Infinity
   for (const sample of samples) {
     if (!(sample.triggerPrice > 0)) continue
+    const outcomes = journalUpdates?.[sample.id]
+      ? { ...sample.outcomes, ...journalUpdates[sample.id] }
+      : sample.outcomes
+    let hasMissing = false
     for (const horizon of ALL_HORIZONS) {
-      if (sample.outcomes?.[horizon] !== undefined) continue
+      if (outcomes?.[horizon] !== undefined) continue
+      hasMissing = true
       const matureAt = sample.at + HORIZON_MS[horizon] + BAR_5M_MS
-      if (matureAt < earliest) earliest = matureAt
+      if (matureAt < nextMatureAt) nextMatureAt = matureAt
+    }
+    if (hasMissing && sample.at < earliestIncompleteAt) {
+      earliestIncompleteAt = sample.at
     }
   }
-  return earliest
+  return { nextMatureAt, earliestIncompleteAt }
 }
 
 /**
@@ -92,17 +105,33 @@ function nextMaturityOf(samples: SignalSample[]): number {
 export async function backfillJournalOutcomes(
   now = Date.now(),
 ): Promise<number> {
-  const result = await backfillJournalWithSchedule(now)
+  const result = await backfillJournalWithSchedule(now, 0)
   return result.updated
 }
 
 async function backfillJournalWithSchedule(
   now = Date.now(),
-): Promise<{ updated: number; nextMatureAt: number }> {
-  const samples = await getAllJournalSamples()
+  since = 0,
+): Promise<{
+  updated: number
+  nextMatureAt: number
+  earliestIncompleteAt: number
+}> {
+  if (since === Infinity) {
+    return {
+      updated: 0,
+      nextMatureAt: Infinity,
+      earliestIncompleteAt: Infinity,
+    }
+  }
+
+  const samples =
+    since > 0
+      ? await getJournalSamplesSince(since)
+      : await getAllJournalSamples()
   const pending = samples.filter((sample) => needsBackfill(sample, now))
   if (!pending.length) {
-    return { updated: 0, nextMatureAt: nextMaturityOf(samples) }
+    return { updated: 0, ...incompleteBoundsOf(samples) }
   }
 
   const byInst = new Map<string, SignalSample[]>()
@@ -154,22 +183,13 @@ async function backfillJournalWithSchedule(
     useAlertStore.getState().recordOutcomes(alertUpdates)
   }
 
-  // Recompute the next maturity timestamp in-memory from what we just updated
-  // so quiet periods avoid reading all 2,000 IDB records every five minutes.
-  let earliest = Infinity
-  for (const sample of samples) {
-    if (!(sample.triggerPrice > 0)) continue
-    const mergedOutcomes = journalUpdates[sample.id]
-      ? { ...sample.outcomes, ...journalUpdates[sample.id] }
-      : sample.outcomes
-    for (const horizon of ALL_HORIZONS) {
-      if (mergedOutcomes?.[horizon] !== undefined) continue
-      const matureAt = sample.at + HORIZON_MS[horizon] + BAR_5M_MS
-      if (matureAt < earliest) earliest = matureAt
-    }
+  // Recompute the next maturity and earliest-incomplete bounds in-memory from
+  // what we just updated so subsequent runs only range-scan recent IDB records
+  // and quiet periods avoid IndexedDB reads altogether.
+  return {
+    updated: updatedCount,
+    ...incompleteBoundsOf(samples, journalUpdates),
   }
-
-  return { updated: updatedCount, nextMatureAt: earliest }
 }
 
 /**
@@ -182,6 +202,10 @@ export default function useOkxJournalBackfill() {
     let cancelled = false
     /** Earliest timestamp at which any incomplete sample matures, or 0 if unknown. */
     let nextMatureAt = 0
+    /** Earliest `sample.at` with any missing horizon, or 0 until the initial scan. */
+    let earliestIncompleteAt = 0
+    let putGeneration = 0
+    let pendingPutMinAt = Infinity
 
     const clearTimer = () => {
       if (timer) {
@@ -208,12 +232,29 @@ export default function useOkxJournalBackfill() {
         return
       }
 
+      const gen = putGeneration
+      const scanSince = earliestIncompleteAt
+      pendingPutMinAt = Infinity
+
       try {
-        const result = await backfillJournalWithSchedule()
-        nextMatureAt = result.nextMatureAt
+        const result = await backfillJournalWithSchedule(Date.now(), scanSince)
+        if (putGeneration === gen) {
+          nextMatureAt = result.nextMatureAt
+          earliestIncompleteAt = result.earliestIncompleteAt
+        } else {
+          earliestIncompleteAt = Math.min(
+            result.earliestIncompleteAt,
+            pendingPutMinAt,
+          )
+          nextMatureAt = Math.min(
+            result.nextMatureAt,
+            pendingPutMinAt + HORIZON_MS.m5 + BAR_5M_MS,
+          )
+        }
       } catch (error) {
         console.error('Failed to backfill journal outcomes:', error)
         nextMatureAt = 0
+        earliestIncompleteAt = 0
       } finally {
         if (
           !cancelled &&
@@ -229,14 +270,33 @@ export default function useOkxJournalBackfill() {
       }
     }
 
-    const unsubscribeJournal = subscribeJournal(() => {
-      // A newly recorded alert will mature at +5m (+ 5m candle buffer). Only
-      // re-arm if active and either completely idle or scheduled further out.
-      const soonest = Date.now() + HORIZON_MS.m5 + BAR_5M_MS
+    const unsubscribeJournal = subscribeJournal((event) => {
+      if (event.kind === 'clear') {
+        if (!event.source) {
+          putGeneration++
+          pendingPutMinAt = Infinity
+          earliestIncompleteAt = Infinity
+          nextMatureAt = Infinity
+          clearTimer()
+        }
+        return
+      }
+
+      if (event.kind !== 'put') return
+
+      putGeneration++
+      if (event.minAt < pendingPutMinAt) pendingPutMinAt = event.minAt
+      if (event.minAt < earliestIncompleteAt) {
+        earliestIncompleteAt = event.minAt
+      }
+
+      // A newly recorded or imported sample matures at `minAt + 5m (+ 5m buffer)`.
+      // Only re-arm if active and either completely idle or scheduled further out.
+      const soonest = event.minAt + HORIZON_MS.m5 + BAR_5M_MS
       if (soonest < nextMatureAt || !Number.isFinite(nextMatureAt)) {
         nextMatureAt = soonest
         if (getBackgroundMode() === 'active') {
-          schedule(BACKFILL_INTERVAL_MS)
+          schedule(Math.max(BACKFILL_INTERVAL_MS, soonest - Date.now()))
         }
       }
     })
