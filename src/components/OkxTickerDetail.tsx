@@ -991,7 +991,7 @@ export default function OkxTickerDetail({
           >
             <Box sx={{ px: 2, py: 1.5 }}>
               <DetailMetricsStrip instId={instId} fallback={metricsFallback} />
-              <ObservationSettings instId={instId} />
+              <ObservationSettings key={instId} instId={instId} />
             </Box>
 
             <Divider />

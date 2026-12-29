@@ -7,6 +7,8 @@ import {
   benchmarkOutcome,
   minute,
   type Reading,
+  type Reference,
+  type Override,
   type ModelPair,
 } from '../utils/observation'
 import {
@@ -47,6 +49,8 @@ export interface Observation extends Reading {
 }
 
 export interface Monitor {
+  benchmark?: Reference
+  override?: Override
   readings: Reading[]
   reference: string
   status: 'ready' | 'warming' | 'missing' | 'stale'

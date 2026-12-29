@@ -262,6 +262,8 @@ export function useObservationMonitor() {
           (assets.get(id) === 'stock' ? 'unknown' : 'continuous')
         const readings: Reading[] = []
         const card: Monitor = {
+          benchmark: ref ?? undefined,
+          override: overrides[id],
           reference: ref
             ? ref.mode +
               ' ' +
