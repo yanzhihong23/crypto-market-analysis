@@ -19,7 +19,7 @@ export default function AlertBell() {
   const unseen = useAlertStore((state) => {
     let count = 0
     for (const alert of state.alerts) {
-      if (alert.at > state.seenAt) count += 1
+      if ((alert.risk?.failedAt ?? alert.at) > state.seenAt) count += 1
     }
     return count
   })

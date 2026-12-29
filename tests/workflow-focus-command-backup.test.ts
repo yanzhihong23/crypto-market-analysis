@@ -108,6 +108,10 @@ describe('workspace backup export, sanitization, and restore', () => {
     useWatchlistStore.setState({
       instIds: ['BTC-USDT-SWAP', 'ETH-USDT-SWAP'],
       pinnedInstIds: ['BTC-USDT-SWAP'],
+      referenceOverrides: {
+        'ETH-USDT-SWAP': 'DOGE-USDT-SWAP',
+        'BTC-USDT-SWAP': 'BTC-USDT-SWAP',
+      },
       openTime: OpenTime.UTC8,
       sortBy: SortBy.FUNDING,
       klineVolume: false,
@@ -136,6 +140,14 @@ describe('workspace backup export, sanitization, and restore', () => {
     useLocaleStore.getState().setPreference('en')
 
     const exported = buildWorkspaceBackup(1_700_000_000_000)
+    const legacy = parseWorkspaceBackup(
+      JSON.stringify({
+        ...exported,
+        watchlist: { ...exported.watchlist, referenceOverrides: undefined },
+      }),
+    )
+    assert.ok(legacy.ok)
+    assert.deepEqual(legacy.backup.watchlist.referenceOverrides, {})
     const serialized = JSON.stringify(exported)
     const parsed = parseWorkspaceBackup(serialized)
     assert.equal(parsed.ok, true)
@@ -155,6 +167,9 @@ describe('workspace backup export, sanitization, and restore', () => {
       useWatchlistStore.setState({ instIds: ['SOL-USDT-SWAP'], groups: [] })
       useAlertStore.setState({ priceRules: [], symbolAlertModes: {} })
       applyWorkspaceBackup(parsed.backup)
+      assert.deepEqual(useWatchlistStore.getState().referenceOverrides, {
+        'ETH-USDT-SWAP': 'DOGE-USDT-SWAP',
+      })
       assert.deepEqual(useWatchlistStore.getState().instIds, [
         'BTC-USDT-SWAP',
         'ETH-USDT-SWAP',

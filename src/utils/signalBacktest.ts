@@ -2,13 +2,23 @@ import type { Messages } from '../i18n/en'
 import type { OkxKline } from '../types/okx'
 
 import {
+  comparisonOf,
+  benchmarkOutcome,
+  matchSessions,
+  referenceFor,
+  sessionOf,
+  compareReference,
+  returnsByTime,
+  type Reference,
+} from './observation'
+import {
   DEFAULT_COOLDOWN_MS,
   memoryOfFlag,
   shouldEmitAlert,
   type AlertMemory,
 } from './alertEngine'
 import { collectBackdrop } from './backdrop'
-import { collectSignals } from './detectors'
+import { collectSignals, strengthSignal } from './detectors'
 import { fundingCarryOf } from './funding'
 import {
   barReturnsOf,
@@ -652,4 +662,151 @@ export function runBacktest(
   }
 
   return samples
+}
+
+// Optional research replay. Never writes into the official backtest sample set.
+export function replayReference(
+  histories: SymbolHistory[],
+  id: string,
+  ref: Reference,
+  at: number,
+) {
+  const data = new Map<string, Map<number, number>>(),
+    moves = new Map<string, number>()
+  for (const history of histories) {
+    const rows = returnsByTime(history.klines5m, at)
+    const end = at - 300000
+    const move = rows.get(end)
+    if (move === undefined) continue
+    moves.set(history.instId, move)
+    rows.delete(end)
+    data.set(history.instId, new Map([...rows].slice(-2400)))
+  }
+  return compareReference(id, ref, matchSessions(id, ref, data, at), moves)
+}
+
+// Research only. Tick-level events cannot be reconstructed from closed candles.
+export function replayModelPairs(
+  histories: SymbolHistory[],
+  ids: string[],
+  t: Messages,
+  fromTs: number,
+) {
+  const bars = new Map(
+    histories.map((h) => [
+      h.instId,
+      sortAscByTs(h.klines5m.filter((b) => b[8] === '1')),
+    ]),
+  )
+  const close = new Map(
+    [...bars].map(([id, rows]) => [
+      id,
+      new Map(rows.map((b) => [+b[0] + BAR_5M_MS, +b[4]])),
+    ]),
+  )
+  const times = [
+    ...new Set([...close.values()].flatMap((x) => [...x.keys()])),
+  ].sort((a, b) => a - b)
+  const counts: Record<string, number> = {}
+  const events = []
+  const series = new Map<string, Map<number, number>>()
+  const previous = new Map<string, string>()
+  const stamps = new Map(
+    [...bars].map(([id, rows]) => [id, rows.map((r) => +r[0] + BAR_5M_MS)]),
+  )
+  const group = (id: string) =>
+    /^(MU|NVDA|SKHYNIX|SNDK|SPCX|ANTHROPIC)-/.test(id)
+      ? 'stock'
+      : /^(XAU|XAG)-/.test(id)
+        ? 'metal'
+        : 'crypto'
+  const categories = new Map(
+    ids.map((id) => [id, group(id) === 'crypto' ? '1' : 'other']),
+  )
+  for (const at of times) {
+    const prior = (id: string) => {
+      const end = lastIndexAtOrBefore(stamps.get(id) ?? [], at - 1) + 1
+      return bars.get(id)?.slice(Math.max(0, end - 100), end)
+    }
+    const moves = new Map<string, number>()
+    for (const [id, prices] of close) {
+      const a = prices.get(at - BAR_5M_MS),
+        b = prices.get(at)
+      if (a && b) moves.set(id, 100 * (b / a - 1))
+    }
+    if (at >= fromTs)
+      for (const id of ids) {
+        const ref = referenceFor(id, ids, {}, categories)
+        const move = moves.get(id)
+        if (
+          !ref ||
+          move == null ||
+          (id === 'XAG-USDT-SWAP' && ids.includes('XAU-USDT-SWAP'))
+        )
+          continue
+        const result = compareReference(
+          id,
+          ref,
+          matchSessions(id, ref, series, at),
+          moves,
+        )
+        const peers = ids
+          .filter((x) => group(x) === group(id) && moves.has(x))
+          .map((x) => moves.get(x)!)
+        const baseline = baselineOf(
+          [...(series.get(id)?.values() ?? [])].slice(-99),
+        )
+        const betaBaseline =
+          id === BENCHMARK_INST_ID || peers.length < MIN_BOARD_SYMBOLS
+            ? null
+            : betaBaselineOf(prior(id), prior(BENCHMARK_INST_ID))
+        const old =
+          peers.length >= MIN_BOARD_SYMBOLS && baseline?.sigma
+            ? strengthSignal(
+                {
+                  pricePercent: move,
+                  boardPercent: medianOf(peers),
+                  baseline,
+                  betaBaseline,
+                },
+                t,
+              )?.direction
+            : null
+        const oldSide =
+          old === null ? null : old === 'up' ? 1 : old === 'down' ? -1 : 0
+        const newSide = result?.side ?? null
+        const comparison = comparisonOf(oldSide, newSide)
+        counts[comparison] = (counts[comparison] ?? 0) + 1
+        const key = [oldSide, newSide].join('/')
+        const same =
+          previous.get(id) === key && close.get(id)?.has(at - 2 * BAR_5M_MS)
+        previous.set(id, key)
+        if (same || (!oldSide && !newSide)) continue
+        const pair = { oldSide, newSide, ref, beta: result?.beta ?? 1 }
+        const legs = (stamp: number) =>
+          ref.ids.map((x) => close.get(x)?.get(stamp) ?? NaN)
+        const outcomes = [5, 15, 60, 240].flatMap((minutes) => {
+          const end = at + minutes * 60000,
+            last = close.get(id)?.get(end)
+          if (!last) return []
+          const own = 100 * (last / close.get(id)!.get(at)! - 1)
+          return [
+            {
+              minutes,
+              own,
+              ...benchmarkOutcome(pair, legs(at), legs(end), own),
+            },
+          ]
+        })
+        events.push({ id, at, comparison, ...pair, outcomes })
+      }
+    for (const [id, value] of moves) {
+      const rows = series.get(id) ?? new Map<number, number>()
+      rows.set(at - BAR_5M_MS, value)
+      if (rows.size > (sessionOf(id, at) ? 2400 : 300))
+        rows.delete(rows.keys().next().value!)
+      series.set(id, rows)
+    }
+  }
+  return { version: 2, resolutionMs: BAR_5M_MS, counts, events }
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { trackQuotes } from '../store/observedQuotes'
 import {
   type OkxMarketStore,
   useOkxMarketStore,
@@ -11,6 +12,7 @@ import { readSignalInput } from '../store/okxSignalInput'
 import { boardExcess30d, readBackdrop } from '../store/okxBackdropInput'
 import {
   boardMedianPricePercent,
+  marketMove,
   subscribeOkxSeriesAny,
 } from '../store/okxRealtimeSeries'
 import { subscribeOkxLiquidationAny } from '../store/okxRealtimeLiquidation'
@@ -26,7 +28,6 @@ import {
   updateOkxSignalActivities,
 } from '../store/okxSignalActivity'
 import {
-  type BackgroundMode,
   getBackgroundMode,
   onBackgroundModeChange,
 } from '../store/backgroundMode'
@@ -37,7 +38,6 @@ import {
   MACRO_BURST_WINDOW_MS,
   type MacroBurstCandidate,
   detectMacroBurstIds,
-  evaluateAlertOutcomes,
   memoryOfFlag,
   resolveSymbolAlertPolicy,
   scoreSignalActivity,
@@ -47,6 +47,9 @@ import { collectSignals } from '../utils/detectors'
 import { type FlagState, flagStateOf } from '../utils/signals'
 import type { BackdropReading } from '../utils/backdrop'
 import { currentMessages } from '../i18n'
+import { registerRisk } from '../store/riskJournal'
+
+import useBreakoutRisk, { riskAtTrigger } from './useBreakoutRisk'
 
 /**
  * Nothing fires in the first minute. The readings a flag is built from are
@@ -62,10 +65,6 @@ const STARTUP_GRACE_MS = 1000 * 60
  * burst into one pass saves redundant work at negligible latency.
  */
 const PASS_DEBOUNCE_MS = 500
-
-/** How often realized +5m/+15m/+1h outcomes are checked for recent alerts. */
-const OUTCOME_TICK_MS = 1000 * 30
-const LIGHT_OUTCOME_TICK_MS = 1000 * 60
 
 /** How many readings a notification body carries before it stops being one line. */
 const MAX_NOTIFIED_REASONS = 3
@@ -90,14 +89,15 @@ const LOCAL_MARKET_FIELDS: ReadonlyArray<keyof OkxMarketStore> = [
 
 /**
  * Watches the same bar the card's ring is drawn from and reports the moment it
- * is crossed — or when an already-ringing symbol escalates into a higher tier,
- * adds a third family, flips direction, or hits a liquidation/major breakout.
+ * is crossed, subject to the hard per-symbol cooldown. Risk updates are
+ * independent of this entry gate.
  *
  * Evaluates incrementally: single-symbol market/basis/spread/liquidation updates
  * only re-run the dirty symbol(s); full-board passes run only when peer medians,
  * benchmark daily stats, or watchlist/group membership change.
  */
 export default function useOkxAlerts() {
+  useBreakoutRisk()
   useEffect(() => {
     const flagged = new Map<string, boolean>()
     const lastAlert = new Map<string, AlertMemory>()
@@ -114,6 +114,7 @@ export default function useOkxAlerts() {
       at: number
       flag: FlagState
       backdropReadings: BackdropReading[]
+      move: ReturnType<typeof marketMove>
       triggerPrice?: number
     }
 
@@ -216,6 +217,7 @@ export default function useOkxAlerts() {
             id: `${instId}-${now}`,
             instId,
             at: now,
+            move: marketMove(instId, now),
             flag,
             backdropReadings,
             triggerPrice,
@@ -237,7 +239,7 @@ export default function useOkxAlerts() {
               id: entry.id,
               instId: entry.instId,
               at: entry.at,
-              direction: entry.flag.direction,
+              direction: entry.move.marketDirection ?? 'neutral',
               tier: entry.flag.tier,
             }),
           )
@@ -284,8 +286,19 @@ export default function useOkxAlerts() {
               highPriorityOnly,
             )
 
+            const risk = riskAtTrigger(instId, flag, now)
+            if (risk)
+              registerRisk({
+                id: alertId,
+                instId,
+                at: now,
+                tier: flag.tier,
+                risk,
+              })
             if (policy.recordAlert) {
               useAlertStore.getState().push({
+                risk,
+                ...entry.move,
                 id: alertId,
                 instId,
                 at: now,
@@ -301,7 +314,9 @@ export default function useOkxAlerts() {
             }
 
             if (triggerPrice) {
+              trackQuotes(alertId, instId, now)
               void putJournalSample({
+                ...entry.move,
                 id: alertId,
                 instId,
                 at: now,
@@ -325,6 +340,7 @@ export default function useOkxAlerts() {
                   detail: reading.detail,
                 })),
                 triggerPrice,
+                analyticsVersion: 2,
                 source: 'live',
               })
             }
@@ -480,34 +496,7 @@ export default function useOkxAlerts() {
     const unsubscribeBasis = subscribeOkxBasisAny(markInstIdsDirty)
     const unsubscribeSpread = subscribeOkxSpreadAny(markInstIdsDirty)
 
-    let outcomeInterval: ReturnType<typeof setInterval> | null = null
-
-    const runOutcomes = () => {
-      const store = useAlertStore.getState()
-      const updates = evaluateAlertOutcomes(
-        store.alerts,
-        (instId) => Number(getOkxLatestTicker(instId)?.last),
-        Date.now(),
-      )
-      if (Object.keys(updates).length) {
-        store.recordOutcomes(updates)
-      }
-    }
-
-    const syncOutcomeTimer = (mode: BackgroundMode) => {
-      if (outcomeInterval) {
-        clearInterval(outcomeInterval)
-        outcomeInterval = null
-      }
-      if (mode === 'hibernated') return
-      const cadence = mode === 'light' ? LIGHT_OUTCOME_TICK_MS : OUTCOME_TICK_MS
-      outcomeInterval = setInterval(runOutcomes, cadence)
-    }
-
-    syncOutcomeTimer(getBackgroundMode())
-
     const unsubscribeMode = onBackgroundModeChange((mode) => {
-      syncOutcomeTimer(mode)
       if (mode === 'hibernated') {
         if (passTimer) {
           clearTimeout(passTimer)
@@ -515,14 +504,12 @@ export default function useOkxAlerts() {
         }
         allDirty = true
       } else if (mode === 'active') {
-        runOutcomes()
         if (allDirty || dirtyInstIds.size) schedulePass()
       }
     })
 
     return () => {
       if (passTimer) clearTimeout(passTimer)
-      if (outcomeInterval) clearInterval(outcomeInterval)
       unsubscribeMode()
       unsubscribeMarket()
       unsubscribeWatchlist()

@@ -37,6 +37,11 @@ export interface AlertReason {
 }
 
 export interface Alert {
+  risk?: import('../utils/breakoutRisk').Risk
+  marketDirection?: SignalDirection
+  observedMovePct?: number
+  observedAt?: number
+
   id: string
   instId: string
   at: number
@@ -182,7 +187,7 @@ export const useAlertStore = create<AlertStore>()(
             const next = updates[alert.id]
             if (!next) return alert
             changed = true
-            return { ...alert, outcomes: { ...alert.outcomes, ...next } }
+            return { ...alert, outcomes: { ...next, ...alert.outcomes } }
           })
           return changed ? { alerts } : state
         }),

@@ -192,6 +192,23 @@ const recompute = (instId: string, now: number) => {
   scheduleAnyNotify()
 }
 
+const oiHistory = new Map<string, Sample[]>()
+
+export function cacheOiHistory(id: string, rows: Sample[]) {
+  oiHistory.set(
+    id,
+    rows
+      .filter((r) => r.value > 0 && Number.isFinite(r.ts))
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, 100),
+  )
+}
+
+export function historicalOi(id: string, at: number) {
+  return oiHistory.get(id)?.find((p) => p.ts <= at && at - p.ts <= 300000)
+    ?.value
+}
+const endpoints = new Map<string, Sample>()
 const record = (
   registry: Map<string, Sample[]>,
   instId: string,
@@ -200,6 +217,12 @@ const record = (
 ) => {
   if (!Number.isFinite(value) || !Number.isFinite(ts)) return
 
+  if (
+    registry === priceSamples &&
+    value > 0 &&
+    ts >= (endpoints.get(instId)?.ts ?? 0)
+  )
+    endpoints.set(instId, { ts, value })
   let samples = registry.get(instId)
   if (!samples) {
     samples = []
@@ -218,6 +241,34 @@ const record = (
   while (samples.length > 1 && samples[0].ts < cutoff) samples.shift()
 
   recompute(instId, ts)
+}
+
+export function marketMove(instId: string, now: number) {
+  const rows = priceSamples.get(instId)
+  if (!rows?.length) return {}
+  const latest = endpoints.get(instId) ?? rows[rows.length - 1]
+  const observedAt = latest.ts
+  if (now - observedAt > 30000 || observedAt > now + 1000) return {}
+  const target = observedAt - SERIES_WINDOW_MS
+  const start = rows.reduce((a, b) =>
+    Math.abs(a.ts - target) <= Math.abs(b.ts - target) ? a : b,
+  )
+  if (
+    !(start.value > 0 && latest.value > 0) ||
+    Math.abs(start.ts - target) > 10000
+  )
+    return {}
+  const percent = (100 * (latest.value - start.value)) / start.value
+  const marketDirection: 'up' | 'down' | 'neutral' =
+    percent > 0 ? 'up' : percent < 0 ? 'down' : 'neutral'
+  return {
+    marketDirection,
+    observedAt,
+    observedMovePct: percent,
+    anchorAt: start.ts,
+    anchorPrice: start.value,
+    observedPrice: latest.value,
+  }
 }
 
 export const recordOkxPrice = (instId: string, price: number, ts: number) =>
@@ -343,13 +394,20 @@ let median: { key: string; version: number; value: number | null } | undefined
  * excess it is netted against comes out at zero and `strength` reports on a
  * market that is not there.
  */
-export const boardMedianPricePercent = (instIds: string[]) => {
-  const key = instIds.join(',')
+export const boardMedianPricePercent = (
+  instIds: string[],
+  now = Date.now(),
+) => {
+  const key = instIds.join(',') + Math.floor(now / 1000)
   if (median && median.version === version && median.key === key) {
     return median.value
   }
 
   const moves = instIds
+    .filter((id) => {
+      const t = endpoints.get(id)?.ts
+      return t != null && now - t <= 30000 && t <= now + 1000
+    })
     .map((instId) => changes.get(instId)?.pricePercent)
     .filter(
       (percent): percent is number => percent !== null && percent !== undefined,
@@ -369,6 +427,8 @@ export const boardMedianPricePercent = (instIds: string[]) => {
 }
 
 export const removeOkxSeries = (instId: string, keepIndex = false) => {
+  oiHistory.delete(instId)
+  endpoints.delete(instId)
   priceSamples.delete(instId)
   oiSamples.delete(instId)
   changes.delete(instId)
@@ -381,4 +441,12 @@ export const removeOkxSeries = (instId: string, keepIndex = false) => {
   version++
   notifyKey(seriesListeners, instId)
   scheduleAnyNotify()
+}
+
+export function currentOi(instId: string, now: number) {
+  const rows = oiSamples.get(instId)
+  const latest = rows?.[rows.length - 1]
+  return latest && now - latest.ts <= 30000 && latest.ts <= now + 1000
+    ? latest.value
+    : 0
 }

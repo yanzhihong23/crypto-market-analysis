@@ -1,5 +1,6 @@
 import { memo, useEffect } from 'react'
 
+import { useObservationMonitor } from '../hooks/useObservationMonitor'
 import useOkxInstrumentsUpdater from '../hooks/useOkxInstrumentsUpdater'
 import useOkxKlinesUpdater from '../hooks/useOkxKlinesUpdater'
 import useOkxRatioUpdater from '../hooks/useOkxRatioUpdater'
@@ -96,6 +97,7 @@ const OkxFeedAndPollersRunner = memo(function OkxFeedAndPollersRunner() {
 })
 
 export default function OkxDataSync() {
+  useObservationMonitor()
   return (
     <>
       <OkxInstrumentsRunner />

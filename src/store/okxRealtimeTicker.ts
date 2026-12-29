@@ -1,5 +1,6 @@
 import type { OkxTicker, OkxTickerFormatted } from '../types/okx'
 
+import { observeQuote } from './observedQuotes'
 import { removeOkxSeries } from './okxRealtimeSeries'
 import { removeOkxBasis } from './okxRealtimeBasis'
 import { removeOkxSpread } from './okxRealtimeSpread'
@@ -373,6 +374,7 @@ export const ingestOkxRawTicker = (
   raw: OkxTicker,
   format: TickerFormatter,
 ) => {
+  observeQuote(instId, Number(raw.last), Number(raw.ts))
   const isUp = computeIsUp(instId, raw.last)
   pendingTickers.delete(instId)
   pendingRawTickers.set(instId, { raw, isUp, format })

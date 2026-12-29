@@ -97,6 +97,7 @@ describe('macro burst detection and tape aggregation', () => {
         at: t0,
         direction: 'down' as const,
         tier: 'standard' as const,
+        marketDirection: 'down' as const,
         macroBurst: true,
       },
       {
@@ -113,6 +114,7 @@ describe('macro burst detection and tape aggregation', () => {
         at: t0 - 20_000,
         direction: 'down' as const,
         tier: 'high' as const,
+        marketDirection: 'down' as const,
         macroBurst: true,
       },
       {
@@ -121,6 +123,7 @@ describe('macro burst detection and tape aggregation', () => {
         at: t0 - 30_000,
         direction: 'down' as const,
         tier: 'standard' as const,
+        marketDirection: 'down' as const,
         macroBurst: true,
       },
     ]

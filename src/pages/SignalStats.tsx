@@ -34,6 +34,8 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router'
 
+import { useLocale } from '../i18n'
+import ObservationStats from '../components/signal-stats/ObservationStats'
 import SignalStatsCharts from '../components/signal-stats/SignalStatsCharts'
 import SignalStatsKpis from '../components/signal-stats/SignalStatsKpis'
 import { signalStatsCardSx } from '../components/signal-stats/shared'
@@ -95,6 +97,8 @@ function isSignalSample(value: unknown): value is SignalSample {
 
 export default function SignalStats() {
   const t = useMessages()
+  const lang = useLocale()
+  const [version, setVersion] = useState<'all' | 'old' | 'v2'>('all')
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -132,16 +136,24 @@ export default function SignalStats() {
 
   const baseSamples = useMemo(
     () =>
-      filterSignalSamples(allSamples, {
-        window: windowFilter,
-        source: sourceFilter,
-        tier: tierFilter,
-        macro: macroFilter,
-        direction: directionFilter,
-        symbolQuery,
-      }),
+      filterSignalSamples(
+        allSamples.filter(
+          (s) =>
+            version === 'all' ||
+            (version === 'v2') === (s.analyticsVersion === 2),
+        ),
+        {
+          window: windowFilter,
+          source: sourceFilter,
+          tier: tierFilter,
+          macro: macroFilter,
+          direction: directionFilter,
+          symbolQuery,
+        },
+      ),
     [
       allSamples,
+      version,
       windowFilter,
       sourceFilter,
       tierFilter,
@@ -157,6 +169,17 @@ export default function SignalStats() {
     [baseSamples, drilldown],
   )
 
+  const partial = useMemo(() => {
+    const rows = activeSamples.flatMap((s) => {
+      const m = s.outcomes?.[horizon]
+      return m?.coverage === 'partial' ? [m] : []
+    })
+    const avg = (k: 'mfe' | 'mae') =>
+      rows.length
+        ? (rows.reduce((v, m) => v + m[k], 0) / rows.length).toFixed(2) + '%'
+        : '—'
+    return { n: rows.length, mfe: avg('mfe'), mae: avg('mae') }
+  }, [activeSamples, horizon])
   const baseReport = useMemo(
     () => buildAnalyticsReport(baseSamples, horizon),
     [baseSamples, horizon],
@@ -520,6 +543,31 @@ export default function SignalStats() {
         </Stack>
       </Stack>
 
+      <ObservationStats />
+      <Stack
+        direction="row"
+        sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}
+      >
+        <Typography variant="caption">
+          {lang === 'zh' ? '正式统计口径' : 'Official metrics'}
+        </Typography>
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={version}
+          onChange={(_, v) => v && setVersion(v)}
+        >
+          <ToggleButton value="v2">
+            {lang === 'zh' ? '新版 · 窗口内' : 'Windowed'}
+          </ToggleButton>
+          <ToggleButton value="old">
+            {lang === 'zh' ? '历史 / 未标记' : 'Legacy'}
+          </ToggleButton>
+          <ToggleButton value="all">
+            {lang === 'zh' ? '合并查看' : 'All versions'}
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </Stack>
       {/* Filter bar */}
       <Stack sx={{ gap: 1.25 }}>
         <Stack
@@ -748,6 +796,14 @@ export default function SignalStats() {
         </Paper>
       ) : (
         <>
+          {partial.n > 0 && (
+            <Typography variant="caption" color="text.secondary">
+              {lang === 'zh'
+                ? '边界覆盖不完整，仅用于收益统计。下列估算单独列示'
+                : 'Partial windows contribute returns only. Separate estimates'}{' '}
+              · n={partial.n} · MFE {partial.mfe} / MAE {partial.mae}
+            </Typography>
+          )}
           <SignalStatsKpis report={activeReport} horizon={horizon} />
           <SignalStatsCharts
             regimeChartData={regimeChartData}

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { quotesFor, clearQuoteTracking } from '../store/observedQuotes'
 import { fetchOkxHistoryKlines, fetchOkxKlines } from '../apis'
 import {
   getBackgroundMode,
@@ -12,7 +13,7 @@ import {
   updateJournalOutcomes,
 } from '../store/signalJournalDb'
 import { useAlertStore } from '../store/useAlertStore'
-import { OkxKline, Period } from '../types/okx'
+import { type OkxKline, Period } from '../types/okx'
 import type { AlertOutcomes } from '../utils/alertEngine'
 import {
   ALL_HORIZONS,
@@ -22,18 +23,19 @@ import {
   type SignalSample,
 } from '../utils/signalAnalytics'
 
-const BAR_5M_MS = 5 * 60 * 1000
+const BAR_MS = 60000
 const BACKFILL_INTERVAL_MS = 1000 * 60 * 5
+const nextDelay = (at: number) =>
+  at <= Date.now() ? BACKFILL_INTERVAL_MS : Math.max(1500, at - Date.now())
 const FIRST_RUN_DELAY_MS = 1000 * 12
-const RECENT_CANDLE_WINDOW_MS = 23 * 60 * 60 * 1000
-const MAX_BACKFILL_PAGES = 3
+const RECENT_CANDLE_WINDOW_MS = 4 * 60 * 60 * 1000
 
 function needsBackfill(sample: SignalSample, now: number) {
   if (!(sample.triggerPrice > 0)) return false
   return ALL_HORIZONS.some(
     (horizon) =>
       sample.outcomes?.[horizon] === undefined &&
-      now >= sample.at + HORIZON_MS[horizon] + BAR_5M_MS,
+      now >= sample.at + HORIZON_MS[horizon] + BAR_MS,
   )
 }
 
@@ -46,27 +48,27 @@ async function fetchCandlesForRange(
   if (now - minAt <= RECENT_CANDLE_WINDOW_MS) {
     const recent = await fetchOkxKlines({
       instId,
-      period: Period.MINUTE_5,
+      period: Period.MINUTE_1,
       limit: 300,
     })
     return Array.isArray(recent) ? recent : []
   }
 
   const rows: OkxKline[] = []
-  let after: string | undefined = String(
-    Math.min(now, maxEndTs + 2 * BAR_5M_MS),
-  )
-  for (let page = 0; page < MAX_BACKFILL_PAGES; page++) {
+  let after: string | undefined = String(Math.min(now, maxEndTs + 2 * BAR_MS))
+  while (Number(after) > minAt) {
     const batch = await fetchOkxHistoryKlines({
       instId,
-      period: Period.MINUTE_5,
+      period: Period.MINUTE_1,
       limit: 300,
       after,
     })
     if (!Array.isArray(batch) || !batch.length) break
     rows.push(...batch)
     const oldest = Number(batch[batch.length - 1][0])
-    if (oldest <= minAt || batch.length < 100) break
+    if (!Number.isFinite(oldest) || oldest <= minAt || oldest >= Number(after))
+      break
+    await new Promise((resolve) => setTimeout(resolve, 180))
     after = String(oldest)
   }
   return rows
@@ -87,7 +89,7 @@ function incompleteBoundsOf(
     for (const horizon of ALL_HORIZONS) {
       if (outcomes?.[horizon] !== undefined) continue
       hasMissing = true
-      const matureAt = sample.at + HORIZON_MS[horizon] + BAR_5M_MS
+      const matureAt = sample.at + HORIZON_MS[horizon] + BAR_MS
       if (matureAt < nextMatureAt) nextMatureAt = matureAt
     }
     if (hasMissing && sample.at < earliestIncompleteAt) {
@@ -98,9 +100,9 @@ function incompleteBoundsOf(
 }
 
 /**
- * Fetches closed 5m OKX candles for any journal samples with matured but
+ * Fetches closed 1m OKX candles for any journal samples with matured but
  * missing +5m/+15m/+1h/+4h outcomes (including windows missed while the tab
- * was closed), computing exact close returns plus MFE and MAE.
+ * was closed), computing time-bounded returns plus MFE and MAE.
  */
 export async function backfillJournalOutcomes(
   now = Date.now(),
@@ -134,17 +136,23 @@ async function backfillJournalWithSchedule(
     return { updated: 0, ...incompleteBoundsOf(samples) }
   }
 
+  // Commit bounded groups independently so resuming after a disconnect
+  // only visits missing windows and never pages across months of empty time.
   const byInst = new Map<string, SignalSample[]>()
   for (const sample of pending) {
-    const bucket = byInst.get(sample.instId)
+    const key = sample.instId + '|' + Math.floor(sample.at / (8 * 3600000))
+    const bucket = byInst.get(key)
     if (bucket) bucket.push(sample)
-    else byInst.set(sample.instId, [sample])
+    else byInst.set(key, [sample])
   }
 
   const journalUpdates: Record<string, HorizonOutcomes> = {}
   const alertUpdates: Record<string, AlertOutcomes> = {}
 
-  for (const [instId, items] of byInst) {
+  let updatedCount = 0
+  for (const items of byInst.values()) {
+    const instId = items[0].instId
+    const chunk: Record<string, HorizonOutcomes> = {}
     let minAt = Infinity
     let maxEndTs = 0
     for (const item of items) {
@@ -158,7 +166,13 @@ async function backfillJournalWithSchedule(
       if (!klines.length) continue
 
       for (const sample of items) {
-        const computed = computeOutcomesFromKlines(sample, klines, now)
+        const computed = computeOutcomesFromKlines(
+          sample,
+          klines,
+          now,
+          BAR_MS,
+          quotesFor(sample.id),
+        )
         const changed = ALL_HORIZONS.some(
           (horizon) =>
             computed[horizon] !== undefined &&
@@ -167,18 +181,23 @@ async function backfillJournalWithSchedule(
         if (!changed) continue
 
         journalUpdates[sample.id] = computed
+        chunk[sample.id] = computed
         alertUpdates[sample.id] = {
           ...(computed.m5 ? { m5: computed.m5.ret } : {}),
           ...(computed.m15 ? { m15: computed.m15.ret } : {}),
           ...(computed.h1 ? { h1: computed.h1.ret } : {}),
         }
       }
+      updatedCount += await updateJournalOutcomes(chunk)
     } catch (error) {
+      for (const item of items) {
+        delete journalUpdates[item.id]
+        delete alertUpdates[item.id]
+      }
       console.error(`Failed to backfill outcomes for ${instId}:`, error)
     }
   }
 
-  const updatedCount = await updateJournalOutcomes(journalUpdates)
   if (Object.keys(alertUpdates).length) {
     useAlertStore.getState().recordOutcomes(alertUpdates)
   }
@@ -194,7 +213,7 @@ async function backfillJournalWithSchedule(
 
 /**
  * Periodically backfills realized K-line outcomes + MFE/MAE for persisted
- * IndexedDB signal samples so closing or reloading the tab never creates gaps.
+ * IndexedDB signal samples after returning to the tab. Missing market data remains unevaluated.
  */
 export default function useOkxJournalBackfill() {
   useEffect(() => {
@@ -227,7 +246,7 @@ export default function useOkxJournalBackfill() {
       if (cancelled || getBackgroundMode() !== 'active') return
       if (nextMatureAt > Date.now()) {
         if (Number.isFinite(nextMatureAt)) {
-          schedule(Math.max(BACKFILL_INTERVAL_MS, nextMatureAt - Date.now()))
+          schedule(nextDelay(nextMatureAt))
         }
         return
       }
@@ -248,7 +267,7 @@ export default function useOkxJournalBackfill() {
           )
           nextMatureAt = Math.min(
             result.nextMatureAt,
-            pendingPutMinAt + HORIZON_MS.m5 + BAR_5M_MS,
+            pendingPutMinAt + HORIZON_MS.m5 + BAR_MS,
           )
         }
       } catch (error) {
@@ -261,17 +280,14 @@ export default function useOkxJournalBackfill() {
           getBackgroundMode() === 'active' &&
           Number.isFinite(nextMatureAt)
         ) {
-          const waitMs = Math.max(
-            BACKFILL_INTERVAL_MS,
-            nextMatureAt - Date.now(),
-          )
-          schedule(waitMs)
+          schedule(nextDelay(nextMatureAt))
         }
       }
     }
 
     const unsubscribeJournal = subscribeJournal((event) => {
       if (event.kind === 'clear') {
+        if (!event.source || event.source === 'live') clearQuoteTracking()
         if (!event.source) {
           putGeneration++
           pendingPutMinAt = Infinity
@@ -290,13 +306,13 @@ export default function useOkxJournalBackfill() {
         earliestIncompleteAt = event.minAt
       }
 
-      // A newly recorded or imported sample matures at `minAt + 5m (+ 5m buffer)`.
+      // A newly recorded or imported sample matures at `minAt + 5m (+ 1m buffer)`.
       // Only re-arm if active and either completely idle or scheduled further out.
-      const soonest = event.minAt + HORIZON_MS.m5 + BAR_5M_MS
+      const soonest = event.minAt + HORIZON_MS.m5 + BAR_MS
       if (soonest < nextMatureAt || !Number.isFinite(nextMatureAt)) {
         nextMatureAt = soonest
         if (getBackgroundMode() === 'active') {
-          schedule(Math.max(BACKFILL_INTERVAL_MS, soonest - Date.now()))
+          schedule(nextDelay(soonest))
         }
       }
     })

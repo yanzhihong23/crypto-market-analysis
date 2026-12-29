@@ -497,6 +497,49 @@ export default function AlertBellPopover({
                   </Stack>
                 </Stack>
                 <Typography sx={{ fontSize: 13 }}>{alert.headline}</Typography>
+                {!alert.risk &&
+                  alert.reasons.some(
+                    (r) => r.kind === 'range-break' || r.kind === 'breakout',
+                  ) && (
+                    <Typography variant="caption" color="text.secondary">
+                      {locale === 'zh'
+                        ? '突破跟踪不可用 · 缺少关键位或波动基线'
+                        : 'Tracking unavailable · missing boundary or baseline'}
+                    </Typography>
+                  )}
+                {alert.risk && (
+                  <Typography
+                    sx={{
+                      fontSize: 12,
+                      color: alert.risk.failedAt
+                        ? 'warning.main'
+                        : 'text.secondary',
+                    }}
+                  >
+                    {alert.risk.window} · {alert.risk.level} ±{' '}
+                    {Number(alert.risk.tolerance.toPrecision(3))} ·{' '}
+                    {locale === 'zh'
+                      ? {
+                          watch: '跟踪突破',
+                          holding: '突破站稳',
+                          testing: '回撤确认中',
+                          failed: '突破失效',
+                          expired: '跟踪结束',
+                          unknown: '行情中断',
+                        }[alert.risk.state]
+                      : alert.risk.state}
+                    {alert.risk.failedAt
+                      ? ' · ' +
+                        new Date(alert.risk.failedAt).toLocaleTimeString() +
+                        (alert.risk.recoveredAt
+                          ? (locale === 'zh' ? ' · 已收复 ' : ' · Recovered ') +
+                            new Date(
+                              alert.risk.recoveredAt,
+                            ).toLocaleTimeString()
+                          : '')
+                      : ''}
+                  </Typography>
+                )}
                 {alert.reasons.map((reason) => (
                   <Typography
                     key={reason.kind}

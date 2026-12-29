@@ -13,6 +13,7 @@ import {
 } from '../store/useWatchlistStore'
 import { OpenTime, SortBy } from '../types/okx'
 
+import { validOverride, type Override } from './observation'
 import type { SymbolAlertMode } from './alertEngine'
 
 export const WORKSPACE_BACKUP_APP = 'vigil'
@@ -33,6 +34,7 @@ export interface WorkspaceBackup {
     groups: TickerGroup[]
     groupOrder: string[]
     defaultGroupCollapsed: boolean
+    referenceOverrides?: Record<string, Override>
     symbolGroup: Record<string, string>
   }
   alerts: {
@@ -68,6 +70,7 @@ export function buildWorkspaceBackup(now = Date.now()): WorkspaceBackup {
       groups: wl.groups.map((g) => ({ ...g })),
       groupOrder: [...wl.groupOrder],
       defaultGroupCollapsed: wl.defaultGroupCollapsed,
+      referenceOverrides: { ...wl.referenceOverrides },
       symbolGroup: { ...wl.symbolGroup },
     },
     alerts: {
@@ -268,6 +271,12 @@ export function parseWorkspaceBackup(
           typeof rawWl.defaultGroupCollapsed === 'boolean'
             ? rawWl.defaultGroupCollapsed
             : false,
+        referenceOverrides: Object.fromEntries(
+          Object.entries(rawWl.referenceOverrides ?? {}).filter(
+            (pair): pair is [string, Override] =>
+              instIds.includes(pair[0]) && validOverride(pair[0], pair[1]),
+          ),
+        ),
         symbolGroup,
       },
       alerts: {
@@ -322,6 +331,7 @@ export function applyWorkspaceBackup(backup: WorkspaceBackup) {
     groups: backup.watchlist.groups,
     groupOrder: backup.watchlist.groupOrder,
     defaultGroupCollapsed: backup.watchlist.defaultGroupCollapsed,
+    referenceOverrides: backup.watchlist.referenceOverrides ?? {},
     symbolGroup: backup.watchlist.symbolGroup,
   })
 

@@ -579,13 +579,13 @@ export const zh: Messages = {
     clearCancel: '取消',
     backfillDone: (updated) =>
       updated > 0
-        ? `已通过 5m 历史 K 线补全 ${updated} 条样本的后续表现。`
+        ? `已通过 1m 历史 K 线和可用报价补全 ${updated} 条样本的后续表现。`
         : '所有已到期样本均已是最新状态。',
     importDone: (count) => `已导入 ${count} 条样本到统计库。`,
     importFailed: '无法解析该 JSON 文件中的样本数据。',
     emptyTitle: '暂无已记录的信号样本',
     emptyBody:
-      'OKX 看板每次触发异动时会自动写入 IndexedDB，并通过历史 5m K 线精确补算 +5m / +15m / +1h / +4h 收益与 MFE/MAE（关闭页面重开也会自动补齐）。也可以先运行离线回测脚本生成 JSON 并导入查看：',
+      'OKX 看板每次触发异动时会自动写入 IndexedDB，优先采用到期前的近期报价，结合完整落在窗口内的 1m K 线补算 +5m / +15m / +1h / +4h 表现。边界不完整的极值为估算，缺失数据保留为空。也可以先运行离线回测脚本生成 JSON 并导入查看：',
     filteredEmptyTitle: '当前筛选条件下无匹配样本',
     filteredEmptyBody: (total) =>
       `样本库共有 ${total} 条记录，但当前筛选或下钻条件未命中任何样本。`,

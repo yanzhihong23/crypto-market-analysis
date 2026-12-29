@@ -13,6 +13,18 @@ import {
 export type OutcomeHorizon = 'm5' | 'm15' | 'h1' | 'h4'
 
 export interface HorizonMetric {
+  benchmark?: number
+  excess?: number
+  ratio?: number
+  relative?: number
+  relativeMax?: number
+  relativeMin?: number
+  range?: number
+  targetAt?: number
+  observedAt?: number
+  source?: 'quote' | 'candle'
+  resolutionMs?: number
+  coverage?: 'partial' | 'complete'
   /** Signed close return at horizon end: (close - entry) / entry * 100. */
   ret: number
   /** Max favorable excursion (%) in the signal's direction during the window. */
@@ -48,6 +60,10 @@ export interface SignalSampleContext {
  * identical analytics.
  */
 export interface SignalSample {
+  marketDirection?: SignalDirection
+  observedMovePct?: number
+  observedAt?: number
+  analyticsVersion?: 2
   id: string
   instId: string
   at: number
@@ -81,18 +97,15 @@ const BAR_5M_MS = 5 * 60 * 1000
 const round2 = (value: number) => Number(value.toFixed(2))
 
 /**
- * Computes exact realized return, MFE, and MAE for every matured horizon using
- * closed 5-minute candles covering `[sample.at, sample.at + 4h]`.
- *
- * Strictly uses candles whose close time (`openTs + barMs`) is past `sample.at`
- * and whose open time is before `sample.at + horizonMs`, requiring the window's
- * end bar to be closed before stamping a horizon as final.
+ * Only fully contained, contiguous bars supply extrema. A closer online
+ * quote can improve the endpoint, never extend it beyond the target.
  */
 export function computeOutcomesFromKlines(
   sample: Pick<SignalSample, 'at' | 'triggerPrice' | 'direction' | 'outcomes'>,
   klines: OkxKline[],
   now = Date.now(),
   barMs = BAR_5M_MS,
+  online: Partial<Record<OutcomeHorizon, { price: number; ts: number }>> = {},
 ): HorizonOutcomes {
   const entry = sample.triggerPrice
   const existing = sample.outcomes ?? {}
@@ -125,24 +138,40 @@ export function computeOutcomesFromKlines(
     const endTs = sample.at + HORIZON_MS[horizon]
     if (now < endTs) continue
 
-    // Bars overlapping (sample.at, endTs], plus the bar that straddles endTs.
+    // Never borrow extrema from before entry or after the horizon.
     const windowBars = closed.filter(
-      (bar) => bar.closeTs > sample.at && bar.openTs < endTs,
+      (bar) => bar.openTs >= sample.at && bar.closeTs <= endTs,
     )
     if (!windowBars.length) continue
 
     const lastBar = windowBars[windowBars.length - 1]
-    // Ensure we actually have candle coverage through the horizon endpoint.
-    if (lastBar.closeTs < endTs) continue
+    if (
+      endTs - lastBar.closeTs >= barMs ||
+      windowBars[0].openTs - sample.at >= barMs ||
+      windowBars.some(
+        (bar, i) => i > 0 && bar.openTs !== windowBars[i - 1].closeTs,
+      )
+    )
+      continue
+    const partial =
+      lastBar.closeTs !== endTs || windowBars[0].openTs !== sample.at
+    const quote = online[horizon]
+    const useQuote =
+      quote &&
+      quote.price > 0 &&
+      quote.ts <= endTs &&
+      endTs - quote.ts <= 10000 &&
+      Math.abs(quote.ts - endTs) <= endTs - lastBar.closeTs
 
-    let maxHigh = -Infinity
-    let minLow = Infinity
+    let maxHigh = useQuote ? quote.price : -Infinity
+    let minLow = useQuote ? quote.price : Infinity
     for (const bar of windowBars) {
       if (bar.high > maxHigh) maxHigh = bar.high
       if (bar.low < minLow) minLow = bar.low
     }
 
-    const ret = ((lastBar.close - entry) / entry) * 100
+    const ret =
+      (((useQuote ? quote.price : lastBar.close) - entry) / entry) * 100
     const maxUp = Math.max(0, ((maxHigh - entry) / entry) * 100)
     const maxDown = Math.max(0, ((entry - minLow) / entry) * 100)
 
@@ -151,6 +180,15 @@ export function computeOutcomesFromKlines(
     const mae = isDown ? maxUp : maxDown
 
     next[horizon] = {
+      ...(barMs !== BAR_5M_MS || partial
+        ? {
+            targetAt: endTs,
+            observedAt: useQuote ? quote.ts : lastBar.closeTs,
+            source: useQuote ? ('quote' as const) : ('candle' as const),
+            resolutionMs: barMs,
+            coverage: partial ? ('partial' as const) : ('complete' as const),
+          }
+        : {}),
       ret: round2(ret),
       mfe: round2(mfe),
       mae: round2(mae),
@@ -223,8 +261,10 @@ export function aggregateSamples(
   for (const sample of evaluatedSamples) {
     const metric = sample.outcomes![horizon]!
     absMoves.push(Math.abs(metric.ret))
-    mfes.push(metric.mfe)
-    maes.push(metric.mae)
+    if (metric.coverage !== 'partial') {
+      mfes.push(metric.mfe)
+      maes.push(metric.mae)
+    }
     if (sample.direction !== 'neutral') {
       dirReturns.push(directionalReturnOf(metric, sample.direction))
     }
@@ -234,9 +274,12 @@ export function aggregateSamples(
     values.reduce((sum, value) => sum + value, 0) / values.length
 
   const avgAbsMove = round2(mean(absMoves))
-  const avgMfe = round2(mean(mfes))
-  const avgMae = round2(mean(maes))
-  const mfeMaeRatio = avgMae > 0 ? round2(avgMfe / avgMae) : null
+  const avgMfe = mfes.length ? round2(mean(mfes)) : null
+  const avgMae = maes.length ? round2(mean(maes)) : null
+  const mfeMaeRatio =
+    avgMfe != null && avgMae != null && avgMae > 0
+      ? round2(avgMfe / avgMae)
+      : null
 
   const directionalCount = dirReturns.length
   if (!directionalCount) {

@@ -1,7 +1,10 @@
 import { useCallback, useRef } from 'react'
 
 import { fetchOkxOpenInterestHistory } from '../apis'
-import { seedOkxOpenInterestSamples } from '../store/okxRealtimeSeries'
+import {
+  cacheOiHistory,
+  seedOkxOpenInterestSamples,
+} from '../store/okxRealtimeSeries'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { sessionStartMs } from '../utils/session'
@@ -64,6 +67,10 @@ export default function useOkxOpenInterestUpdater() {
         { signal },
       )
       if (short?.length) {
+        cacheOiHistory(
+          instId,
+          short.map(([ts, oi]) => ({ ts: +ts, value: +oi })),
+        )
         seedOkxOpenInterestSamples(
           instId,
           short.slice(0, 3).map(([ts, oi]) => ({

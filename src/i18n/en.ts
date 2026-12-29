@@ -741,13 +741,13 @@ export const en = {
     clearCancel: 'Cancel',
     backfillDone: (updated: number) =>
       updated > 0
-        ? `Backfilled ${updated} sample outcomes from 5m candles.`
+        ? `Backfilled ${updated} sample outcomes using 1m candles and available quotes.`
         : 'All matured samples are already up to date.',
     importDone: (count: number) => `Imported ${count} samples into journal.`,
     importFailed: 'Could not read samples from that JSON file.',
     emptyTitle: 'No signal samples recorded yet',
     emptyBody:
-      'Live anomaly alerts on the OKX board are stored automatically in IndexedDB and backfilled from OKX 5m candles (+5m / +15m / +1h / +4h with MFE & MAE). You can also run the offline CLI backtester and import its JSON here:',
+      'Live anomaly alerts on the OKX board are stored automatically in IndexedDB and evaluated at +5m / +15m / +1h / +4h using recent quotes and fully contained 1m candles. Partial extremes are estimates. Missing data stays blank. You can also run the offline CLI backtester and import its JSON here:',
     filteredEmptyTitle: 'No samples match the current filters',
     filteredEmptyBody: (total: number) =>
       `${total} total sample${total === 1 ? '' : 's'} in journal, but none match the active filter or drilldown criteria.`,

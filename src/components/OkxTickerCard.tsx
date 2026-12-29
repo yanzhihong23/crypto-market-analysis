@@ -47,6 +47,7 @@ import { formatNumber } from '../utils'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
+import { ObservationBadge } from './ObservationPanel'
 import OkxKlineChart from './OkxKlineChart'
 import TickerContainer from './TickerContainer'
 import LastPrice from './LastPrice'
@@ -558,6 +559,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
             <OkxKlineChart instId={instId} />
 
             <SignalPulse signals={signals} />
+            <ObservationBadge instId={instId} occupied={signals.length > 0} />
 
             <CardActions
               instId={instId}

@@ -211,3 +211,15 @@ export const removeOkxLiquidation = (instId: string) => {
   listeners.get(instId)?.forEach((listener) => listener())
   scheduleAnyNotify(instId)
 }
+
+export function liquidationPace(instId: string, now: number) {
+  const buffer = events.get(instId) ?? []
+  const totals = [0, 0, 0, 0]
+  for (let i = buffer.length - 1; i >= 0; i--) {
+    const row = buffer[i],
+      age = now - row.ts
+    if (age > 60000) break
+    if (age >= 0) totals[(row.long ? 0 : 2) + (age >= 30000 ? 1 : 0)] += row.sz
+  }
+  return totals
+}

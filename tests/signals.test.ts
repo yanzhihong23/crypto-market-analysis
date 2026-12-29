@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { setObservationEnabled } from '../src/store/observationJournal'
 import { en } from '../src/i18n/en'
 import {
   baselineOf,
@@ -298,6 +299,12 @@ describe('flagStateOf priority, coupling guard, regimes, and tiering', () => {
     assert.ok(flag)
     assert.equal(flag.tier, 'high')
     assert.equal(flag.regime, 'squeeze-cascade')
+    setObservationEnabled(false)
+    try {
+      assert.deepEqual(flagStateOf(signals, en), flag)
+    } finally {
+      setObservationEnabled(true)
+    }
     // Non-breakout liquidation climax flips tradeable direction to snapback while keeping liquidation-side headline
     assert.equal(flag.direction, 'up')
     assert.equal(flag.headline, en.headline.longLiquidation)

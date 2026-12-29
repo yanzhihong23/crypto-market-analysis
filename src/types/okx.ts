@@ -98,6 +98,7 @@ export enum SortBy {
 export type BoardFilter = 'all' | 'active' | 'alerts'
 
 export enum Period {
+  MINUTE_1 = '1m',
   MINUTE_5 = '5m',
   MINUTE_15 = '15m',
   MINUTE_30 = '30m',

@@ -84,6 +84,7 @@ import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
+import { ObservationSettings } from './ObservationPanel'
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxMarketMetrics, {
   type MarketMetricsFallback,
@@ -990,6 +991,7 @@ export default function OkxTickerDetail({
           >
             <Box sx={{ px: 2, py: 1.5 }}>
               <DetailMetricsStrip instId={instId} fallback={metricsFallback} />
+              <ObservationSettings instId={instId} />
             </Box>
 
             <Divider />

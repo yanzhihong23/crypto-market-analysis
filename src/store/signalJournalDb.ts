@@ -239,7 +239,7 @@ export async function updateJournalOutcomes(
       if (!existing) continue
       memoryFallback.set(id, {
         ...existing,
-        outcomes: { ...existing.outcomes, ...updates[id] },
+        outcomes: { ...updates[id], ...existing.outcomes },
       })
       updated++
     }
@@ -262,7 +262,7 @@ export async function updateJournalOutcomes(
     if (!existing) continue
     store.put({
       ...existing,
-      outcomes: { ...existing.outcomes, ...updates[id] },
+      outcomes: { ...updates[id], ...existing.outcomes },
     })
     updated++
   }

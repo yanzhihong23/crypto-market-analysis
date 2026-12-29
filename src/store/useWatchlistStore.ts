@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
+import type { Override } from '../utils/observation'
 import { type BoardFilter, OpenTime, SortBy } from '../types/okx'
 import {
   DEFAULT_GROUP_ID,
@@ -43,6 +44,7 @@ export interface WatchlistStore {
   /** Display order of sections, including `DEFAULT_GROUP_ID` and custom group ids. */
   groupOrder: string[]
   defaultGroupCollapsed: boolean
+  referenceOverrides: Record<string, Override>
   symbolGroup: Record<string, string>
   addGroup: (name: string) => string
   renameGroup: (id: string, name: string) => void
@@ -98,6 +100,7 @@ export const useWatchlistStore = create<WatchlistStore>()(
         set((state) => ({
           instIds: state.instIds.filter((id) => id !== instId),
           // Otherwise the pin outlives the card and reappears if added back later.
+          referenceOverrides: withoutKey(state.referenceOverrides, instId),
           pinnedInstIds: state.pinnedInstIds.filter((id) => id !== instId),
           symbolGroup: withoutKey(state.symbolGroup, instId),
         })),
@@ -121,6 +124,7 @@ export const useWatchlistStore = create<WatchlistStore>()(
       groups: [],
       groupOrder: [DEFAULT_GROUP_ID],
       defaultGroupCollapsed: false,
+      referenceOverrides: {},
       symbolGroup: {},
       addGroup: (name: string) => {
         const trimmed = name.trim()
@@ -228,6 +232,7 @@ export const useWatchlistStore = create<WatchlistStore>()(
         groups: state.groups,
         groupOrder: state.groupOrder,
         defaultGroupCollapsed: state.defaultGroupCollapsed,
+        referenceOverrides: state.referenceOverrides,
         symbolGroup: state.symbolGroup,
       }),
     },

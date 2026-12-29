@@ -1,4 +1,4 @@
-import { OkxKline, OpenTime, Period } from '../types/okx'
+import { type OkxKline, OpenTime, Period } from '../types/okx'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

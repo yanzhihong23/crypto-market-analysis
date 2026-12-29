@@ -32,6 +32,7 @@ import {
 } from '../src/utils/signalAnalytics'
 import {
   runBacktest,
+  replayModelPairs,
   type BacktestFundingRow,
   type SymbolHistory,
 } from '../src/utils/signalBacktest'
@@ -317,6 +318,16 @@ async function main() {
   const requestedSet = new Set(symbols)
   const samples = allSamples.filter((s) => requestedSet.has(s.instId))
   const report = buildAnalyticsReport(samples, horizon)
+  const comparison = process.argv.includes('--compare')
+    ? replayModelPairs(histories, symbols, messages, fromTs)
+    : undefined
+  if (comparison)
+    console.log(
+      'Reference comparison (5m closes)',
+      comparison.counts,
+      comparison.events.length,
+      'events',
+    )
 
   console.log(
     `\n# Signal Backtest Report (${days}d · horizon=${horizon} · ${symbols.length} symbols)`,
@@ -362,6 +373,7 @@ async function main() {
           days,
           horizon,
           report,
+          comparison,
           samples,
         },
         null,

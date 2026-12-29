@@ -213,7 +213,7 @@ const MAX_WEEKLY_CARRY = 40
  * rest of this layer has: a tenth of the board at the extremes rather than
  * nothing on a quiet month. Fifteen would flag 18% and twenty-five 5%.
  */
-const MIN_RELATIVE_EXCESS = 20
+export const MIN_RELATIVE_EXCESS = 20
 
 /**
  * Where the price sits in the month, as a share of the month's range.

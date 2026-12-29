@@ -214,6 +214,7 @@ export interface TapeAlertLike {
   at: number
   tier?: FlagTier
   direction?: SignalDirection
+  marketDirection?: SignalDirection
   macroBurst?: boolean
 }
 
@@ -250,14 +251,14 @@ export function groupAlertsForTape<T extends TapeAlertLike>(
 
     if (
       !current.macroBurst ||
-      (current.direction !== 'up' && current.direction !== 'down')
+      (current.marketDirection !== 'up' && current.marketDirection !== 'down')
     ) {
       consumed.add(current.id)
       result.push({ kind: 'single', alert: current })
       continue
     }
 
-    const dir = current.direction
+    const dir = current.marketDirection
     const group: T[] = [current]
     consumed.add(current.id)
     const seenSymbols = new Set<string>([current.instId])
@@ -265,7 +266,7 @@ export function groupAlertsForTape<T extends TapeAlertLike>(
     for (let j = i + 1; j < alerts.length; j++) {
       const peer = alerts[j]
       if (consumed.has(peer.id)) continue
-      if (!peer.macroBurst || peer.direction !== dir) continue
+      if (!peer.macroBurst || peer.marketDirection !== dir) continue
       if (Math.abs(current.at - peer.at) > windowMs) continue
       consumed.add(peer.id)
       if (!seenSymbols.has(peer.instId)) {
