@@ -1,0 +1,238 @@
+/* Animate the merge independently of the finger's live position. */
+@property --swipe-merge {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --swipe-travel {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.tickerSwipe {
+  height: 100%;
+  min-width: 0;
+}
+
+@media not all and (hover: hover) and (pointer: fine) {
+  .tickerSwipe {
+    overflow: clip;
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .tickerSwipe > .MuiStack-root {
+    overflow: visible;
+  }
+
+  .tickerSwipe > [data-side]:not([data-dragging]) {
+    --settle: 240ms cubic-bezier(0.2, 0.85, 0.25, 1);
+    transition:
+      transform var(--settle),
+      --swipe-travel var(--settle);
+  }
+
+  .tickerSwipe > [data-side] .actionBar {
+    display: flex;
+    top: 50%;
+    bottom: auto;
+    width: max-content;
+    max-width: none;
+    transform: translateY(-50%);
+    padding: 0 10px;
+    gap: 8px;
+    background: none;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    visibility: hidden;
+    transition: visibility 0s 240ms;
+    --inset: 0px;
+  }
+
+  .tickerSwipe > [data-side] .chartActions {
+    /* The chart is inset by the full card's horizontal padding. */
+    --inset: calc(2.5 * var(--mui-spacing, 8px));
+  }
+
+  .tickerSwipe > :not([data-open]) .actionBar,
+  .tickerSwipe > [data-dragging] .actionBar {
+    pointer-events: none;
+  }
+
+  .tickerSwipe > [data-open] .actionBar,
+  .tickerSwipe > [data-dragging] .actionBar {
+    visibility: visible;
+    transition: none;
+  }
+
+  .tickerSwipe > [data-side='left'] .actionBar {
+    right: calc(100% + var(--inset));
+    left: auto;
+  }
+
+  .tickerSwipe > [data-side='right'] .actionBar {
+    left: calc(100% + var(--inset));
+    right: auto;
+  }
+
+  .tickerSwipe > [data-side='left'] .actionBar > :not([data-leading]),
+  .tickerSwipe > [data-side='left'] .actionBar:not(:has([data-leading])),
+  .tickerSwipe > [data-side='right'] .actionBar > [data-leading] {
+    display: none;
+  }
+
+  .tickerSwipe .actionBar .MuiIconButton-root {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    color: white;
+    background-color: #5264cf;
+    transition: transform 140ms ease;
+  }
+
+  .tickerSwipe .actionBar .MuiIconButton-root:active {
+    transform: scale(0.9);
+  }
+  .tickerSwipe .actionBar .MuiIconButton-root.Mui-disabled {
+    opacity: 0.55;
+  }
+  .tickerSwipe .actionBar button[data-action='remove'] {
+    background-color: #cf364d;
+  }
+  .tickerSwipe .actionBar button[data-action='alert'] {
+    background-color: #b8640a;
+  }
+  .tickerSwipe .actionBar button[data-action='chart'] {
+    background-color: #1672ce;
+  }
+
+  /* Keep the rail's measured width constant. The main button grows over
+     its neighbours on one side and into the extra drag space on the other. */
+  .tickerSwipe
+    .actionBar
+    button:is([data-action='chart'], [data-action='remove']) {
+    --swipe-merge: 0;
+    --rail: var(--swipe-rail, 66px);
+    --outer: calc(
+      (var(--swipe-distance, 66px) - var(--rail)) * var(--swipe-merge)
+    );
+    --inner: calc((var(--rail) - 66px) * var(--swipe-merge));
+    z-index: 1;
+    flex: none;
+    width: calc(46px + var(--outer) + var(--inner));
+    margin-inline: calc(-1 * var(--outer)) calc(-1 * var(--inner));
+    border-radius: 23px;
+    overflow: hidden;
+    transition:
+      --swipe-merge 260ms cubic-bezier(0.22, 0.9, 0.28, 1.06),
+      transform 140ms ease;
+  }
+
+  .tickerSwipe .actionBar button[data-action='remove'] {
+    margin-inline: calc(-1 * var(--inner)) calc(-1 * var(--outer));
+  }
+
+  .tickerSwipe
+    .actionBar
+    button:is([data-action='chart'], [data-action='remove'])::after {
+    content: attr(aria-label);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.15;
+    overflow: hidden;
+    max-width: 0;
+    opacity: 0;
+    transition:
+      opacity 80ms ease,
+      max-width 160ms ease,
+      margin 160ms ease;
+  }
+
+  .tickerSwipe
+    > [data-dragging='full']
+    button:is([data-action='chart'], [data-action='remove']) {
+    --swipe-merge: 1;
+    transition: --swipe-merge 340ms cubic-bezier(0.2, 1.36, 0.35, 1);
+  }
+
+  .tickerSwipe
+    > [data-dragging='full']
+    button:is([data-action='chart'], [data-action='remove'])::after {
+    margin-inline-start: 7px;
+    max-width: calc(100% - 48px);
+    opacity: 1;
+    transition:
+      opacity 130ms ease 80ms,
+      max-width 170ms ease,
+      margin 170ms ease;
+  }
+
+  .tickerSwipe
+    .actionBar
+    > :not([data-action='chart'], [data-action='remove']) {
+    transition:
+      transform 240ms cubic-bezier(0.2, 1.3, 0.38, 1),
+      opacity 150ms ease;
+  }
+
+  .tickerSwipe
+    > [data-dragging='full']
+    .actionBar
+    > :not([data-action='chart'], [data-action='remove']) {
+    transform: translateX(var(--gather, -32px)) scale(0.55);
+    opacity: 0;
+    transition:
+      transform 150ms ease-out,
+      opacity 100ms ease-out;
+  }
+
+  .tickerSwipe > [data-side='right'] .actionBar {
+    --gather: 32px;
+  }
+
+  .tickerSwipe .actionBar .MuiSvgIcon-root {
+    font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: none),
+  (prefers-reduced-motion: no-preference) and (pointer: coarse) {
+  /* Count outwards from the card, skipping actions on the opposite side.
+     Each 46px circle plus its gap occupies 54px of finger travel. */
+  .tickerSwipe .actionBar > :nth-last-child(2 of [data-leading]),
+  .tickerSwipe .actionBar > :nth-child(2 of :not([data-leading])) {
+    --start: 54;
+  }
+
+  .tickerSwipe .actionBar > :nth-last-child(3 of [data-leading]),
+  .tickerSwipe .actionBar > :nth-child(3 of :not([data-leading])) {
+    --start: 108;
+  }
+
+  .tickerSwipe > [data-side='right'] .actionBar {
+    --entry-shift: -30px;
+  }
+
+  .tickerSwipe > [data-side] .actionBar > * {
+    --progress: clamp(0, (var(--swipe-travel, 0) - var(--start, 0)) / 66, 1);
+    --remaining: calc(1 - var(--progress));
+    /* A small overshoot that also runs backwards when the finger retreats.
+       Individual transforms leave the merge and press transforms intact. */
+    scale: calc(
+      var(--progress) * var(--progress) * var(--progress) *
+        (1 + 4.6 * var(--remaining))
+    );
+    translate: calc(var(--entry-shift, 30px) * var(--remaining)) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickerSwipe > [data-side]:not([data-dragging]),
+  .tickerSwipe > [data-side] .actionBar,
+  .tickerSwipe > [data-side] .actionBar > *,
+  .tickerSwipe > [data-side] .actionBar > button::after {
+    transition: none !important;
+  }
+}

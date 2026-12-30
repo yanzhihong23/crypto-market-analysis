@@ -1,5 +1,11 @@
 import {
   Box,
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   IconButton,
   Menu,
   MenuItem,
@@ -117,7 +123,7 @@ const CardActions = memo(function CardActions({
   return (
     <Stack
       direction="row"
-      className="actionBar"
+      className={compact ? 'actionBar' : 'actionBar chartActions'}
       sx={compact ? compactCardActionBarSx : cardActionBarSx}
       onMouseDown={stopPropagation}
       onTouchStart={stopPropagation}
@@ -126,6 +132,8 @@ const CardActions = memo(function CardActions({
       <Tooltip title={t.card.openCharts} arrow>
         <IconButton
           size="small"
+          data-leading=""
+          data-action="chart"
           aria-label={t.card.openCharts}
           onClick={onOpenDetail}
           sx={{ color: 'text.secondary' }}
@@ -136,6 +144,8 @@ const CardActions = memo(function CardActions({
       <Tooltip title={t.priceAlert.action} arrow>
         <IconButton
           size="small"
+          data-leading=""
+          data-action="alert"
           aria-label={t.priceAlert.action}
           onClick={onOpenPriceAlert}
           sx={{ color: hasPriceAlerts ? 'signal.main' : 'text.secondary' }}
@@ -150,6 +160,7 @@ const CardActions = memo(function CardActions({
       <Tooltip title={t.card.alertMode} arrow>
         <IconButton
           size="small"
+          data-action="alert"
           aria-label={t.card.alertMode}
           onClick={(event) => {
             event.stopPropagation()
@@ -228,6 +239,7 @@ const CardActions = memo(function CardActions({
       <Tooltip title={pinned ? t.card.unpin : t.card.pin} arrow>
         <IconButton
           size="small"
+          data-leading=""
           aria-label={pinned ? t.card.unpinAria : t.card.pinAria}
           onClick={onTogglePin}
           sx={{ color: pinned ? 'primary.main' : 'text.secondary' }}
@@ -306,6 +318,7 @@ const CardActions = memo(function CardActions({
           size="small"
           aria-label={t.card.removeAria}
           onClick={onRemove}
+          data-action="remove"
           sx={removeButtonSx}
         >
           <BookmarkRemoveIcon />
@@ -434,6 +447,9 @@ function OkxTickerCard({ instId }: { instId: string }) {
     [backdrop.readings],
   )
 
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false)
+  const requestRemoval = useCallback(() => setConfirmingRemoval(true), [])
+  const cancelRemoval = () => setConfirmingRemoval(false)
   const handleRemove = useCallback(() => {
     const indexId = indexInstIdOf(instId)
     const keepIndex = useWatchlistStore
@@ -462,23 +478,21 @@ function OkxTickerCard({ instId }: { instId: string }) {
     [instId],
   )
 
-  if (!ready) {
-    return (
-      <OkxTickerCardSkeleton
-        symbol={instId.split('-')[0]}
-        compact={compact}
-        onRemove={handleRemove}
-      />
-    )
-  }
-
-  return (
+  const card = !ready ? (
+    <OkxTickerCardSkeleton
+      symbol={instId.split('-')[0]}
+      compact={compact}
+      onRemove={requestRemoval}
+    />
+  ) : (
     <TickerContainer
       up={up}
       strong={strong}
       minWidth={compact ? 200 : 236}
       flagged={flagged}
-      tapActions
+      swipeActions
+      onFullSwipeRight={handleOpenDetail}
+      onFullSwipeLeft={requestRemoval}
       onDoubleClick={handleTogglePin}
       sx={compact ? COMPACT_CARD_SX : undefined}
     >
@@ -539,7 +553,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
           onOpenDetail={handleOpenDetail}
           onOpenPriceAlert={handleOpenPriceAlert}
           onTogglePin={handleTogglePin}
-          onRemove={handleRemove}
+          onRemove={requestRemoval}
         />
       ) : (
         <>
@@ -569,7 +583,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
               onOpenDetail={handleOpenDetail}
               onOpenPriceAlert={handleOpenPriceAlert}
               onTogglePin={handleTogglePin}
-              onRemove={handleRemove}
+              onRemove={requestRemoval}
             />
           </Box>
 
@@ -577,6 +591,38 @@ function OkxTickerCard({ instId }: { instId: string }) {
         </>
       )}
     </TickerContainer>
+  )
+
+  return (
+    <>
+      {card}
+      {confirmingRemoval && (
+        <Dialog
+          open
+          onClose={cancelRemoval}
+          maxWidth="xs"
+          onTouchStart={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <DialogTitle sx={{ fontSize: 17, fontWeight: 600 }}>
+            {messages.card.confirmRemoval(instId)}
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText sx={{ fontSize: 14 }}>
+              {messages.card.removalNote}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+            <Button autoFocus onClick={cancelRemoval} color="inherit">
+              {messages.common.cancel}
+            </Button>
+            <Button variant="contained" color="error" onClick={handleRemove}>
+              {messages.card.removeConfirmButton}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </>
   )
 }
 

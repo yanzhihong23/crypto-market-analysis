@@ -268,6 +268,9 @@ export const zh: Messages = {
     unpinAria: '取消该合约置顶',
     moveToGroup: '移至分组',
     remove: '从自选中移除',
+    confirmRemoval: (instId) => `从自选中移除 ${instId}？`,
+    removalNote: '该合约的价格提醒和通知设置也会一并清除。',
+    removeConfirmButton: '确认移除',
     removeAria: '从自选列表中移除该合约',
   },
 

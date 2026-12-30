@@ -1,49 +1,14 @@
 import { Stack, SxProps, Theme } from '@mui/material'
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type MouseEvent,
-} from 'react'
+import { memo, useCallback, useMemo } from 'react'
+
+import { finePointerQuery, useCardSwipe } from './useCardSwipe'
+import './tickerSwipe.css'
 
 /** Above this 24h move a card earns the stronger border and fill. */
 const STRONG_MOVE_PERCENT = 5
 
 /** Card radius. */
 const CORNER_RADIUS = 16
-
-/** True hover with a mouse / trackpad — not a finger that leaves sticky :hover. */
-const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
-
-/**
- * Single shared media-query listener across every card on the board instead of
- * creating one `MediaQueryList` + event subscription per card.
- */
-let finePointerMedia: MediaQueryList | null = null
-const finePointerListeners = new Set<(fine: boolean) => void>()
-
-const ensureFinePointerMedia = () => {
-  if (typeof window === 'undefined') return null
-  if (!finePointerMedia) {
-    finePointerMedia = window.matchMedia(FINE_POINTER_QUERY)
-    finePointerMedia.addEventListener('change', (event) => {
-      finePointerListeners.forEach((listener) => listener(event.matches))
-    })
-  }
-  return finePointerMedia
-}
-
-const isFinePointer = () => ensureFinePointerMedia()?.matches ?? false
-
-const subscribeFinePointer = (listener: (fine: boolean) => void) => {
-  ensureFinePointerMedia()
-  finePointerListeners.add(listener)
-  return () => {
-    finePointerListeners.delete(listener)
-  }
-}
 
 function TickerContainer({
   up,
@@ -54,12 +19,9 @@ function TickerContainer({
   pending = false,
   flagged = false,
   onDoubleClick,
-  /**
-   * Touch has no lasting hover. When set, a single tap toggles the action bar
-   * open; fine-pointer devices keep using hover and ignore the tap path.
-   * Never means "always show the bar on mobile".
-   */
-  tapActions = false,
+  swipeActions = false,
+  onFullSwipeRight,
+  onFullSwipeLeft,
   children,
   sx,
 }: {
@@ -84,7 +46,9 @@ function TickerContainer({
   /** Toggles the pin. Double-click rather than a control, so the card front
    * stays given over to the readings. */
   onDoubleClick?: () => void
-  tapActions?: boolean
+  swipeActions?: boolean
+  onFullSwipeRight?: () => void
+  onFullSwipeLeft?: () => void
   children: React.ReactNode
   sx?: SxProps
 }) {
@@ -103,40 +67,7 @@ function TickerContainer({
     [flagged, pending, up],
   )
 
-  const [actionsOpen, setActionsOpen] = useState(false)
-
-  // Hover owns visibility on fine pointers; drop any leftover tap-open state
-  // only while a card actually has its tap bar open.
-  useEffect(() => {
-    if (!actionsOpen) return
-    const close = () => setActionsOpen(false)
-    const unsubscribePointer = subscribeFinePointer((fine) => {
-      if (fine) close()
-    })
-    // A tap-opened bar must not ride along with a finger scroll the way sticky
-    // :hover used to. Capture so nested scroll parents still clear it.
-    window.addEventListener('scroll', close, true)
-    return () => {
-      unsubscribePointer()
-      window.removeEventListener('scroll', close, true)
-    }
-  }, [actionsOpen])
-
-  const handleClick = useCallback(
-    (event: MouseEvent) => {
-      if (!tapActions || isFinePointer()) return
-      // Second click of a double-tap is reserved for pin; do not flip the bar.
-      if (event.detail > 1) return
-      if ((event.target as Element).closest?.('.actionBar')) return
-      setActionsOpen((open) => !open)
-    },
-    [tapActions],
-  )
-
-  const handleDoubleClick = useCallback(() => {
-    setActionsOpen(false)
-    onDoubleClick?.()
-  }, [onDoubleClick])
+  const swipe = useCardSwipe(onFullSwipeRight, onFullSwipeLeft)
 
   // Memoize the combined sx object so every 150ms ticker tick hands Stack a
   // stable reference instead of allocating a fresh sx array each render.
@@ -177,7 +108,7 @@ function TickerContainer({
       transition: 'box-shadow 0.2s ease-out',
       // Hover chrome only where a fine pointer can leave again. Touch scroll
       // otherwise sticks :hover and flashes the action bar over the sparkline.
-      [`@media ${FINE_POINTER_QUERY}`]: {
+      [`@media ${finePointerQuery}`]: {
         '&:hover': {
           // No transform: a scaling card overlaps its neighbours in a dense grid
           // and forces a repaint of the whole row.
@@ -188,26 +119,22 @@ function TickerContainer({
           },
         },
       },
-      // Tap-to-toggle on touch; never a permanent always-visible mobile bar.
-      '&.actions-open .actionBar': {
-        display: 'flex',
-      },
       ...sx,
     }),
     [width, minWidth, up, strong, flagged, edgeColor, sx],
   )
 
-  return (
+  const card = (
     <Stack
       direction="column"
-      className={actionsOpen ? 'actions-open' : undefined}
-      onClick={tapActions ? handleClick : undefined}
-      onDoubleClick={onDoubleClick ? handleDoubleClick : undefined}
+      {...(swipeActions ? swipe : {})}
+      onDoubleClick={onDoubleClick}
       sx={containerSx}
     >
       {children}
     </Stack>
   )
+  return swipeActions ? <div className="tickerSwipe">{card}</div> : card
 }
 
 export default memo(TickerContainer)

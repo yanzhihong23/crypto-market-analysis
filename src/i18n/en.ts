@@ -303,6 +303,10 @@ export const en = {
     unpinAria: 'Unpin ticker',
     moveToGroup: 'Move to group',
     remove: 'Remove from watchlist',
+    confirmRemoval: (instId: string) => `Remove ${instId} from your watchlist?`,
+    removalNote:
+      'This also clears price alerts and notification settings for this contract.',
+    removeConfirmButton: 'Remove',
     removeAria: 'Remove ticker from watchlist',
   },
 

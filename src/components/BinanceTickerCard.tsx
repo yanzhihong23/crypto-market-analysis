@@ -71,7 +71,12 @@ function BinanceTickerCard({
       : copy.binance.ratio
 
   return (
-    <TickerContainer up={up} changePercent={+t.P} tapActions>
+    <TickerContainer
+      up={up}
+      changePercent={+t.P}
+      swipeActions
+      onFullSwipeRight={okxInstId ? handleOpenDetail : undefined}
+    >
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, zIndex: 2 }}>
         <BinanceSymbolAvatar symbol={t.s} />
         <Typography sx={{ fontSize: 17, fontWeight: 600, letterSpacing: 0.2 }}>
@@ -167,6 +172,8 @@ function BinanceTickerCard({
           <Tooltip title={copy.binance.openOkxDetail} arrow>
             <IconButton
               size="small"
+              data-leading=""
+              data-action="chart"
               aria-label={copy.binance.openOkxDetail}
               onClick={handleOpenDetail}
               sx={{

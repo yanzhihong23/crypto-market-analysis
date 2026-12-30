@@ -52,7 +52,8 @@ function OkxTickerCardSkeleton({
     <TickerContainer
       pending
       minWidth={compact ? 200 : 236}
-      tapActions
+      swipeActions
+      onFullSwipeLeft={onRemove}
       sx={compact ? compactCardSx : undefined}
     >
       <Stack
@@ -131,6 +132,7 @@ function OkxTickerCardSkeleton({
                 size="small"
                 aria-label={t.card.removeAria}
                 onClick={onRemove}
+                data-action="remove"
                 sx={removeButtonSx}
               >
                 <BookmarkRemoveIcon />
@@ -172,12 +174,17 @@ function OkxTickerCardSkeleton({
             <Skeleton variant="rounded" height={100} />
 
             {onRemove && (
-              <Stack direction="row" className="actionBar" sx={cardActionBarSx}>
+              <Stack
+                direction="row"
+                className="actionBar chartActions"
+                sx={cardActionBarSx}
+              >
                 <Tooltip title={t.card.remove} arrow>
                   <IconButton
                     size="small"
                     aria-label={t.card.removeAria}
                     onClick={onRemove}
+                    data-action="remove"
                     sx={removeButtonSx}
                   >
                     <BookmarkRemoveIcon />
