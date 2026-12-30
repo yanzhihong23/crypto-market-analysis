@@ -1,0 +1,321 @@
+import {
+  Autocomplete,
+  Box,
+  ButtonBase,
+  Drawer,
+  IconButton,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from '@mui/material'
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
+import CloseRounded from '@mui/icons-material/CloseRounded'
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded'
+import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
+import { Suspense, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+
+import { useMessages } from '../i18n'
+import { numericFont } from '../fonts'
+import { useAlertStore, type PriceAlertRule } from '../store/useAlertStore'
+import { openOkxDetail } from '../store/useOkxDetailStore'
+import { useWatchlistStore } from '../store/useWatchlistStore'
+import { formatNumber } from '../utils'
+import { lazyPage } from '../utils/lazyPage'
+
+import AlertHistory from './AlertHistory'
+import AlertSettings from './AlertSettings'
+import SymbolAvatar from './SymbolAvatar'
+
+const PriceDialog = lazyPage(() => import('./OkxPriceAlertDialog'))
+
+export default function AlertCenterDrawer({
+  open,
+  onClose,
+  onExited,
+}: {
+  open: boolean
+  onClose: () => void
+  onExited: () => void
+}) {
+  const t = useMessages()
+  const alerts = useAlertStore((s) => s.alerts)
+  const rules = useAlertStore((s) => s.priceRules)
+  const [tab, setTab] = useState(0)
+  const [settings, setSettings] = useState(false)
+  const navigate = useNavigate()
+  const location = useLocation()
+  const openDetail = (instId: string) => {
+    onClose()
+    openOkxDetail(instId)
+    if (location.pathname !== '/') void navigate('/')
+  }
+  return (
+    <Drawer
+      open={open}
+      anchor="right"
+      onClose={onClose}
+      slotProps={{
+        transition: { appear: true, onExited },
+        backdrop: {
+          sx: { backdropFilter: 'none', bgcolor: 'rgba(5,10,22,.24)' },
+        },
+        paper: {
+          'aria-labelledby': 'alerts-title',
+          sx: {
+            width: { xs: '100%', sm: 424 },
+            maxWidth: '100%',
+            backgroundImage: 'none',
+            borderLeft: 1,
+            borderColor: 'divider',
+            pt: 'env(safe-area-inset-top)',
+            pb: 'env(safe-area-inset-bottom)',
+            '& .MuiIconButton-root': { color: 'text.secondary' },
+            '& .MuiButtonBase-root.Mui-focusVisible': {
+              outline: '2px solid',
+              outlineColor: 'primary.main',
+              outlineOffset: -2,
+            },
+          },
+        },
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{ px: 2, py: 1.5, gap: 0.5, alignItems: 'center' }}
+      >
+        {settings ? (
+          <IconButton
+            aria-label={t.alerts.back}
+            onClick={() => setSettings(false)}
+          >
+            <ArrowBackRounded />
+          </IconButton>
+        ) : (
+          <NotificationsNoneRounded sx={{ mx: 0.75, color: 'primary.main' }} />
+        )}
+        <Typography
+          id="alerts-title"
+          component="h2"
+          sx={{ flex: 1, fontSize: 18, fontWeight: 600 }}
+        >
+          {settings ? t.alerts.settings : t.alerts.title}
+        </Typography>
+        {!settings && (
+          <IconButton
+            aria-label={t.alerts.settings}
+            onClick={() => setSettings(true)}
+          >
+            <SettingsOutlined sx={{ fontSize: 21 }} />
+          </IconButton>
+        )}
+        <IconButton aria-label={t.common.close} onClick={onClose}>
+          <CloseRounded />
+        </IconButton>
+      </Stack>
+      {settings ? (
+        <Box sx={{ overflowY: 'auto', borderTop: 1, borderColor: 'divider' }}>
+          <AlertSettings />
+        </Box>
+      ) : (
+        <>
+          <Tabs
+            aria-label={t.alerts.title}
+            variant="fullWidth"
+            value={tab}
+            onChange={(_, value: number) => setTab(value)}
+            sx={{ borderBottom: 1, borderColor: 'divider', flexShrink: 0 }}
+          >
+            {[t.alerts.history, t.priceAlert.action].map((label, index) => (
+              <Tab
+                key={label}
+                id={'alerts-tab-' + index}
+                aria-controls="alerts-panel"
+                label={
+                  <Stack
+                    component="span"
+                    direction="row"
+                    sx={{ alignItems: 'center', gap: 1 }}
+                  >
+                    {label}
+                    <Box
+                      component="span"
+                      sx={{
+                        ...numericFont,
+                        fontSize: 12,
+                        px: 0.875,
+                        py: 0.25,
+                        bgcolor: 'surface.subtle',
+                        borderRadius: 2,
+                      }}
+                    >
+                      {index === 0 ? alerts.length : rules.length}
+                    </Box>
+                  </Stack>
+                }
+              />
+            ))}
+          </Tabs>
+          <Box
+            key={tab}
+            role="tabpanel"
+            id="alerts-panel"
+            aria-labelledby={'alerts-tab-' + tab}
+            sx={{
+              overflowY: 'auto',
+              overscrollBehavior: 'contain',
+              px: 2.5,
+              py: 2,
+            }}
+          >
+            {tab === 0 ? (
+              <AlertHistory alerts={alerts} openDetail={openDetail} />
+            ) : (
+              <PriceRules rules={rules} openDetail={openDetail} />
+            )}
+          </Box>
+        </>
+      )}
+    </Drawer>
+  )
+}
+
+function PriceRules({
+  rules,
+  openDetail,
+}: {
+  rules: PriceAlertRule[]
+  openDetail: (id: string) => void
+}) {
+  const t = useMessages()
+  const instIds = useWatchlistStore((s) => s.instIds)
+  const remove = useAlertStore((s) => s.removePriceRule)
+  const [selected, setSelected] = useState<string | null>(null)
+  return (
+    <>
+      <Autocomplete
+        size="small"
+        options={instIds}
+        value={null}
+        disabled={!instIds.length}
+        getOptionLabel={(id) => id.split('-')[0]}
+        noOptionsText={t.addTicker.noOptions}
+        onChange={(_, id) => setSelected(id)}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            placeholder={instIds.length ? t.alerts.choose : t.alerts.noSymbols}
+            slotProps={{
+              ...params.slotProps,
+              htmlInput: {
+                ...params.slotProps.htmlInput,
+                'aria-label': t.priceAlert.add,
+              },
+            }}
+          />
+        )}
+      />
+      <Typography sx={{ color: 'text.secondary', fontSize: 13, my: 1.5 }}>
+        {t.alerts.ruleHint}
+      </Typography>
+      {!rules.length && (
+        <Typography
+          sx={{
+            textAlign: 'center',
+            py: 6,
+            color: 'text.secondary',
+            fontSize: 14,
+          }}
+        >
+          {t.alerts.noRules}
+        </Typography>
+      )}
+      {rules.map((rule) => {
+        const symbol = rule.instId.split('-')[0]
+        return (
+          <Stack
+            key={rule.id}
+            direction="row"
+            sx={{
+              alignItems: 'center',
+              borderBottom: 1,
+              borderColor: 'divider',
+              gap: 1,
+            }}
+          >
+            <ButtonBase
+              aria-label={t.alerts.openDetail(symbol)}
+              onClick={() => openDetail(rule.instId)}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                textAlign: 'left',
+                justifyContent: 'start',
+                gap: 1.25,
+                py: 1.75,
+                '&:hover': { color: 'primary.main' },
+              }}
+            >
+              <SymbolAvatar instId={rule.instId} size={28} />
+              <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+                <Box
+                  component="span"
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    flexWrap: 'wrap',
+                    gap: 1,
+                    fontWeight: 600,
+                    fontSize: 15,
+                  }}
+                >
+                  {symbol}
+                  <Box
+                    component="span"
+                    sx={{ ...numericFont, color: 'signal.main', fontSize: 14 }}
+                  >
+                    {t.priceAlert.ruleShort(
+                      rule.direction === 'above',
+                      formatNumber(rule.price, 8),
+                    )}
+                  </Box>
+                </Box>
+                {rule.note && (
+                  <Typography
+                    component="span"
+                    sx={{
+                      fontSize: 13,
+                      color: 'text.secondary',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {rule.note}
+                  </Typography>
+                )}
+              </Box>
+            </ButtonBase>
+            <IconButton
+              aria-label={t.priceAlert.delete + ' ' + symbol}
+              onClick={() => remove(rule.id)}
+            >
+              <DeleteOutlineRounded fontSize="small" />
+            </IconButton>
+          </Stack>
+        )
+      })}
+      {selected && (
+        <Suspense fallback={null}>
+          <PriceDialog
+            key={selected}
+            open
+            instId={selected}
+            onClose={() => setSelected(null)}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+}

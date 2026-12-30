@@ -91,16 +91,25 @@ export const en = {
   },
 
   alerts: {
-    title: 'Alerts',
-    titleUnseen: (unseen: number) => `Alerts, ${unseen} new`,
-    // Says what the list is a list of, so an empty one reads as nothing having
-    // happened rather than as nothing working.
-    what: "When two of a symbol's readings leave their usual range at once — what the price did, whether the volume, the side crossing the spread, open interest and forced closures were behind it, and what the book was already holding and charging.",
-    /**
-     * Sits apart from the two below it, and above them: this is the channel
-     * that speaks on the page rather than off it, so the away condition that
-     * closes the group must not look like it applies here too.
-     */
+    title: 'Alert center',
+    titleUnseen: (unseen: number) => `Alert center, ${unseen} new`,
+    history: 'History',
+    settings: 'Alert settings',
+    channels: 'Delivery channels',
+    filters: 'Desktop and sound filters',
+    back: 'Back to alert center',
+    what: 'Market activity and triggered price targets from your watchlist will appear here.',
+    confirmClear: 'Clear history',
+    clearTitle: 'Clear alert history?',
+    clearHint:
+      'This deletes all records and tracking statistics. Active price alerts will stay in place.',
+    metrics: ['Tracked', '15m follow-through', 'Avg. signed move'],
+    expand: 'Show details',
+    collapse: 'Hide details',
+    choose: 'Add an alert for a watchlist symbol',
+    noRules: 'No active price alerts',
+    ruleHint: 'Each target fires once. Triggered alerts appear in History.',
+    noSymbols: 'Add a symbol to your watchlist first.',
     tape: 'Tape along the bottom',
     desktopNotifications: 'Desktop notifications',
     blocked: 'Blocked for this site in your browser settings.',
@@ -122,8 +131,6 @@ export const en = {
       `Market burst — ${count} symbols ${up ? 'up' : 'down'}`,
     macroBurstNotificationBody: (symbols: string[], extra: number) =>
       extra > 0 ? `${symbols.join(' · ')} +${extra} more` : symbols.join(' · '),
-    outcomeSummary: (count: number, hitRate: number, avgMove: string) =>
-      `${count} tracked · 15m follow-through ${hitRate}% · avg ${avgMove}`,
     outcomeLine: (parts: string[]) => `After: ${parts.join(' · ')}`,
     empty: 'Nothing has fired yet',
     /** Names the strip along the bottom, which has no room to name itself. */

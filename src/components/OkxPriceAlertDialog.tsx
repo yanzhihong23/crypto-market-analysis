@@ -14,7 +14,7 @@ import {
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded'
 import TrendingDownRounded from '@mui/icons-material/TrendingDownRounded'
 import CloseIcon from '@mui/icons-material/Close'
-import { type FormEvent, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 
 import useOkxTicker from '../hooks/useOkxTicker'
 import { type PriceAlertDirection, useAlertStore } from '../store/useAlertStore'
@@ -58,6 +58,7 @@ export default function OkxPriceAlertDialog({
     [allRules, instId],
   )
 
+  const targetInput = useRef<HTMLInputElement>(null)
   const [priceInput, setPriceInput] = useState('')
   const [direction, setDirection] = useState<PriceAlertDirection>('above')
   const [directionManual, setDirectionManual] = useState(false)
@@ -144,6 +145,7 @@ export default function OkxPriceAlertDialog({
       direction,
       note,
     })
+    targetInput.current?.focus()
     setPriceInput('')
     setCustomNote(null)
     setPresetNote('')
@@ -297,6 +299,7 @@ export default function OkxPriceAlertDialog({
               </Stack>
               <TextField
                 id="alert-target"
+                inputRef={targetInput}
                 autoFocus
                 fullWidth
                 size="small"

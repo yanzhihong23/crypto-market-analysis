@@ -1,18 +1,18 @@
 import { Badge, IconButton, Tooltip } from '@mui/material'
 import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone'
-import { Suspense, useCallback, useState, type MouseEvent } from 'react'
+import { Suspense, useState } from 'react'
 
 import { useAlertStore } from '../store/useAlertStore'
 import { useMessages } from '../i18n'
 import { lazyPage } from '../utils/lazyPage'
 
-const AlertBellPopover = lazyPage(() => import('./AlertBellPopover'))
+const AlertCenterDrawer = lazyPage(() => import('./AlertCenterDrawer'))
 
 /**
  * Lightweight resident bell button in `TopBar`.
  *
  * Subscribes only to the unseen alert count while closed; the 50-entry log,
- * outcome summary, and channel switches live in `AlertBellPopover` and mount
+ * outcome summary, and channel switches live in `AlertCenterDrawer` and mount
  * only when opened.
  */
 export default function AlertBell() {
@@ -26,19 +26,8 @@ export default function AlertBell() {
   const markSeen = useAlertStore((state) => state.markSeen)
   const t = useMessages()
 
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
-
-  const handleOpen = useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      setAnchorEl(event.currentTarget)
-      markSeen()
-    },
-    [markSeen],
-  )
-
-  const handleClose = useCallback(() => {
-    setAnchorEl(null)
-  }, [])
+  const [open, setOpen] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
   return (
     <>
@@ -46,7 +35,13 @@ export default function AlertBell() {
         <IconButton
           size="small"
           aria-label={unseen ? t.alerts.titleUnseen(unseen) : t.alerts.title}
-          onClick={handleOpen}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            setMounted(true)
+            setOpen(true)
+            markSeen()
+          }}
           sx={{ color: 'text.secondary' }}
         >
           <Badge
@@ -65,9 +60,13 @@ export default function AlertBell() {
         </IconButton>
       </Tooltip>
 
-      {anchorEl && (
+      {mounted && (
         <Suspense fallback={null}>
-          <AlertBellPopover anchorEl={anchorEl} onClose={handleClose} />
+          <AlertCenterDrawer
+            open={open}
+            onClose={() => setOpen(false)}
+            onExited={() => setMounted(false)}
+          />
         </Suspense>
       )}
     </>

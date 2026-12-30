@@ -79,9 +79,24 @@ export const zh: Messages = {
   },
 
   alerts: {
-    title: '提醒',
-    titleUnseen: (unseen) => `提醒，${unseen} 条未读`,
-    what: '当一个品种有两类指标同时偏离常态时提醒：价格做了什么、成交量与主动成交方向、持仓量与强平是否跟上，以及盘口原本持有什么、开价多少。',
+    title: '提醒中心',
+    titleUnseen: (unseen) => `提醒中心，${unseen} 条未读`,
+    history: '提醒记录',
+    settings: '提醒设置',
+    channels: '提醒方式',
+    filters: '桌面通知与提示音条件',
+    back: '返回提醒中心',
+    what: '自选合约出现异动或触发目标价后，记录会显示在这里。',
+    confirmClear: '确认清空',
+    clearTitle: '清空提醒记录？',
+    clearHint: '所有历史记录和跟踪统计将被删除。监控中的价格预警会保留。',
+    metrics: ['已跟踪', '15 分钟延续率', '方向均幅'],
+    expand: '展开详情',
+    collapse: '收起详情',
+    choose: '选择自选合约，添加预警',
+    noRules: '暂无监控中的价格预警',
+    ruleHint: '达到目标价后提醒一次，触发后可在提醒记录中查看。',
+    noSymbols: '请先将合约加入自选。',
     tape: '底部提示条',
     desktopNotifications: '桌面通知',
     blocked: '已在浏览器设置中对本站禁用。',
@@ -103,8 +118,6 @@ export const zh: Messages = {
       extra > 0
         ? `${symbols.join(' · ')} 等共 ${symbols.length + extra} 个`
         : symbols.join(' · '),
-    outcomeSummary: (count, hitRate, avgMove) =>
-      `已跟踪 ${count} 条 · 15分钟延续率 ${hitRate}% · 均幅 ${avgMove}`,
     outcomeLine: (parts) => `后续表现：${parts.join(' · ')}`,
     empty: '暂无触发记录',
     recent: '最近提醒',
