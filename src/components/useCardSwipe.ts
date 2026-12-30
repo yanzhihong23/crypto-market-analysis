@@ -93,7 +93,8 @@ export function useCardSwipe(
       !event.isPrimary ||
       event.pointerType === 'mouse' ||
       !event.currentTarget.contains(target) ||
-      (target.closest('button,a') && !target.closest('.actionBar')) ||
+      (target.closest('button:not([data-card-detail]),a') &&
+        !target.closest('.actionBar')) ||
       window.matchMedia(finePointerQuery).matches
     )
       return

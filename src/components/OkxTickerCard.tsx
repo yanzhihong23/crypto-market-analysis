@@ -1,6 +1,8 @@
 import {
   Box,
   Button,
+  ButtonBase,
+  Divider,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,16 +14,19 @@ import {
   Stack,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
 import {
   memo,
   useMemo,
   useCallback,
   useState,
-  type MouseEvent,
-  type TouchEvent,
+  type SyntheticEvent,
 } from 'react'
-import AddAlertOutlinedIcon from '@mui/icons-material/AddAlertOutlined'
+import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import BookmarkRemoveIcon from '@mui/icons-material/BookmarkRemoveOutlined'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
@@ -62,25 +67,14 @@ import OkxMarketMetrics from './OkxMarketMetrics'
 import OkxLogoSymbol from './OkxLogoSymbol'
 import OkxTickerCardSkeleton from './OkxTickerCardSkeleton'
 import SignalPulse from './SignalPulse'
-import {
-  cardActionBarSx,
-  compactCardActionBarSx,
-  removeButtonSx,
-} from './cardActionBarSx'
+import { finePointerQuery } from './useCardSwipe'
 
-/**
- * Its own component so that it renders when the pin changes and not otherwise.
- * Inline on the card it was rebuilt on every ticker message — three tooltips,
- * three buttons and a popper each, for chrome that is hidden until a cursor
- * arrives and says nothing about the price. It was the single largest share of
- * the board's render work.
- */
+// Keep menu state and the swipe rail out of the live price render path.
 const CardActions = memo(function CardActions({
   instId,
   pinned,
-  hasPriceAlerts,
+  priceAlertTooltip,
   alertMode,
-  compact = false,
   onOpenDetail,
   onOpenPriceAlert,
   onTogglePin,
@@ -88,243 +82,284 @@ const CardActions = memo(function CardActions({
 }: {
   instId: string
   pinned: boolean
-  hasPriceAlerts: boolean
+  priceAlertTooltip: string
   alertMode: SymbolAlertMode
-  compact?: boolean
   onOpenDetail: () => void
   onOpenPriceAlert: () => void
   onTogglePin: () => void
   onRemove: () => void
 }) {
   const t = useMessages()
+  const desktop = useMediaQuery(finePointerQuery, { noSsr: true })
   const groups = useWatchlistStore((state) => state.groups)
   const assignedGroup = useWatchlistStore((state) => state.symbolGroup[instId])
   const setSymbolGroup = useWatchlistStore((state) => state.setSymbolGroup)
   const setSymbolAlertMode = useAlertStore((state) => state.setSymbolAlertMode)
-  const [groupMenuAnchor, setGroupMenuAnchor] = useState<HTMLElement | null>(
-    null,
-  )
-  const [alertMenuAnchor, setAlertMenuAnchor] = useState<HTMLElement | null>(
-    null,
-  )
-
+  const [menu, setMenu] = useState<{
+    anchor: HTMLElement
+    page: 'main' | 'mode' | 'group'
+  } | null>(null)
   const currentGroupId = groupIdOf(
     instId,
     groups,
     assignedGroup ? { [instId]: assignedGroup } : {},
   )
-
-  // The action bar sits on top of the card, so clicks and pointer-downs here
-  // must not trigger the card's double-click pin or start a drag gesture.
-  const stopPropagation = useCallback((event: MouseEvent | TouchEvent) => {
-    event.stopPropagation()
-  }, [])
-
+  const stop = (event: SyntheticEvent) => event.stopPropagation()
+  const close = () => setMenu(null)
+  const modes = [
+    { mode: 'default', label: t.card.alertModeDefault },
+    { mode: 'high-only', label: t.card.alertModeHighOnly },
+    { mode: 'muted', label: t.card.alertModeMuted },
+  ] as const
+  const pinIcon = pinned ? <StarIcon /> : <StarBorderIcon />
+  const bell = priceAlertTooltip ? (
+    <NotificationsActiveOutlinedIcon />
+  ) : (
+    <NotificationsNoneOutlinedIcon />
+  )
+  const modeIcon =
+    alertMode === 'muted' ? (
+      <NotificationsOffOutlinedIcon />
+    ) : (
+      <TuneRoundedIcon />
+    )
+  const guard = { onMouseDown: stop, onTouchStart: stop, onDoubleClick: stop }
   return (
-    <Stack
-      direction="row"
-      className={compact ? 'actionBar' : 'actionBar chartActions'}
-      sx={compact ? compactCardActionBarSx : cardActionBarSx}
-      onMouseDown={stopPropagation}
-      onTouchStart={stopPropagation}
-      onDoubleClick={stopPropagation}
-    >
-      <Tooltip title={t.card.openCharts} arrow>
-        <IconButton
-          size="small"
-          data-leading=""
-          data-action="chart"
-          aria-label={t.card.openCharts}
-          onClick={onOpenDetail}
-          sx={{ color: 'text.secondary' }}
+    <>
+      {priceAlertTooltip && (
+        <Tooltip title={priceAlertTooltip} arrow>
+          <NotificationsActiveOutlinedIcon
+            sx={{ fontSize: 14, color: 'signal.main' }}
+          />
+        </Tooltip>
+      )}
+      {desktop ? (
+        <Tooltip title={t.card.more} arrow>
+          <IconButton
+            {...guard}
+            aria-label={t.card.more}
+            aria-haspopup="menu"
+            aria-expanded={!!menu}
+            onClick={(event) =>
+              setMenu({ anchor: event.currentTarget, page: 'main' })
+            }
+            sx={{
+              width: 28,
+              height: 28,
+              p: 0,
+              borderRadius: '8px',
+              color: 'text.secondary',
+              opacity: menu ? 1 : 0,
+              transition: 'opacity 120ms ease, background-color 120ms ease',
+              '.tickerSwipe:hover &, .tickerSwipe:focus-within &': {
+                opacity: 1,
+              },
+              '&:hover': { color: 'text.primary', bgcolor: 'surface.raised' },
+              '&.Mui-focusVisible': { outline: '1px solid currentColor' },
+            }}
+          >
+            <MoreHorizRoundedIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </Tooltip>
+      ) : (
+        <Stack
+          direction="row"
+          className="actionBar"
+          {...guard}
+          sx={{ position: 'absolute', display: 'none', zIndex: 3 }}
         >
-          <QueryStatsIcon />
-        </IconButton>
-      </Tooltip>
-      <Tooltip title={t.priceAlert.action} arrow>
-        <IconButton
-          size="small"
-          data-leading=""
-          data-action="alert"
-          aria-label={t.priceAlert.action}
-          onClick={onOpenPriceAlert}
-          sx={{ color: hasPriceAlerts ? 'signal.main' : 'text.secondary' }}
-        >
-          {hasPriceAlerts ? (
-            <NotificationsActiveOutlinedIcon />
-          ) : (
-            <AddAlertOutlinedIcon />
-          )}
-        </IconButton>
-      </Tooltip>
-      <Tooltip title={t.card.alertMode} arrow>
-        <IconButton
-          size="small"
-          data-action="alert"
-          aria-label={t.card.alertMode}
-          onClick={(event) => {
-            event.stopPropagation()
-            setAlertMenuAnchor(event.currentTarget)
-          }}
-          sx={{
-            color:
-              alertMode === 'muted'
-                ? 'text.disabled'
-                : alertMode === 'high-only'
-                  ? 'signal.main'
-                  : 'text.secondary',
-          }}
-        >
-          {alertMode === 'muted' ? (
-            <NotificationsOffOutlinedIcon />
-          ) : (
-            <NotificationsNoneOutlinedIcon />
-          )}
-        </IconButton>
-      </Tooltip>
-      <Menu
-        anchorEl={alertMenuAnchor}
-        open={Boolean(alertMenuAnchor)}
-        onClose={() => setAlertMenuAnchor(null)}
-        onClick={stopPropagation}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        slotProps={{
-          paper: {
-            sx: (theme) => ({
-              minWidth: 168,
-              borderRadius: '12px',
-              border: `1px solid ${theme.vars.palette.surface.border}`,
-              backgroundImage: 'none',
-              boxShadow: theme.vars.palette.surface.shadow,
-            }),
-          },
-        }}
-      >
-        {(
-          [
-            { mode: 'default', label: t.card.alertModeDefault },
-            { mode: 'high-only', label: t.card.alertModeHighOnly },
-            { mode: 'muted', label: t.card.alertModeMuted },
-          ] as const
-        ).map((option) => {
-          const selected = option.mode === alertMode
-          return (
-            <MenuItem
-              key={option.mode}
-              dense
-              selected={selected}
-              onClick={() => {
-                setSymbolAlertMode(instId, option.mode)
-                setAlertMenuAnchor(null)
-              }}
-              sx={{
-                justifyContent: 'space-between',
-                gap: 1.5,
-                fontWeight: selected ? 600 : 400,
-              }}
-            >
-              {option.label}
-              {selected && (
-                <CheckRoundedIcon
-                  sx={{ fontSize: 16, color: 'primary.main' }}
-                />
-              )}
-            </MenuItem>
-          )
-        })}
-      </Menu>
-      {/* The pin is reachable by double-clicking the card, which nothing on the
-          card announces; this is where that gesture is discoverable. */}
-      <Tooltip title={pinned ? t.card.unpin : t.card.pin} arrow>
-        <IconButton
-          size="small"
-          data-leading=""
-          aria-label={pinned ? t.card.unpinAria : t.card.pinAria}
-          onClick={onTogglePin}
-          sx={{ color: pinned ? 'primary.main' : 'text.secondary' }}
-        >
-          {pinned ? <StarIcon /> : <StarBorderIcon />}
-        </IconButton>
-      </Tooltip>
-      {groups.length > 0 && (
-        <>
-          <Tooltip title={t.card.moveToGroup} arrow>
+          <IconButton
+            data-leading=""
+            data-action="chart"
+            aria-label={t.card.openCharts}
+            onClick={onOpenDetail}
+          >
+            <QueryStatsIcon />
+          </IconButton>
+          <IconButton
+            data-leading=""
+            data-action="alert"
+            aria-label={t.priceAlert.action}
+            onClick={onOpenPriceAlert}
+          >
+            {bell}
+          </IconButton>
+          <IconButton
+            data-action="alert"
+            aria-label={t.card.alertMode}
+            onClick={(event) => {
+              stop(event)
+              setMenu({ anchor: event.currentTarget, page: 'mode' })
+            }}
+          >
+            {modeIcon}
+          </IconButton>
+          <IconButton
+            data-leading=""
+            aria-label={pinned ? t.card.unpinAria : t.card.pinAria}
+            onClick={onTogglePin}
+          >
+            {pinIcon}
+          </IconButton>
+          {groups.length > 0 && (
             <IconButton
-              size="small"
               aria-label={t.card.moveToGroup}
               onClick={(event) => {
-                event.stopPropagation()
-                setGroupMenuAnchor(event.currentTarget)
+                stop(event)
+                setMenu({ anchor: event.currentTarget, page: 'group' })
               }}
-              sx={{ color: 'text.secondary' }}
             >
               <DriveFileMoveOutlinedIcon />
             </IconButton>
-          </Tooltip>
-          <Menu
-            anchorEl={groupMenuAnchor}
-            open={Boolean(groupMenuAnchor)}
-            onClose={() => setGroupMenuAnchor(null)}
-            onClick={stopPropagation}
-            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-            slotProps={{
-              paper: {
-                sx: (theme) => ({
-                  minWidth: 156,
-                  borderRadius: '12px',
-                  border: `1px solid ${theme.vars.palette.surface.border}`,
-                  backgroundImage: 'none',
-                  boxShadow: theme.vars.palette.surface.shadow,
-                }),
-              },
-            }}
+          )}
+          <IconButton
+            data-action="remove"
+            aria-label={t.card.removeAria}
+            onClick={onRemove}
           >
-            {[
-              { id: DEFAULT_GROUP_ID, name: t.groups.defaultName },
-              ...groups,
-            ].map((group) => {
-              const selected = group.id === currentGroupId
-              return (
+            <BookmarkRemoveIcon />
+          </IconButton>
+        </Stack>
+      )}
+      {menu && (
+        <Menu
+          open
+          variant="menu"
+          anchorEl={menu.anchor}
+          onClose={close}
+          onClick={stop}
+          {...guard}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          slotProps={{
+            backdrop: { sx: { backdropFilter: 'none' } },
+            paper: {
+              sx: (theme) => ({
+                mt: 0.5,
+                minWidth: 188,
+                maxWidth: 'min(300px, 90vw)',
+                borderRadius: '12px',
+                border: `1px solid ${theme.vars.palette.surface.border}`,
+                backgroundImage: 'none',
+                boxShadow: theme.vars.palette.surface.shadow,
+                '& .MuiMenuItem-root': {
+                  gap: 1.25,
+                  fontSize: 14,
+                  minHeight: 38,
+                  '@media (pointer: coarse)': { minHeight: 46 },
+                },
+                '& .MuiSvgIcon-root': { fontSize: 18 },
+              }),
+            },
+          }}
+        >
+          {menu.page === 'main'
+            ? [
                 <MenuItem
-                  key={group.id}
-                  dense
-                  selected={selected}
+                  key="price"
                   onClick={() => {
-                    setSymbolGroup(instId, group.id)
-                    setGroupMenuAnchor(null)
-                  }}
-                  sx={{
-                    justifyContent: 'space-between',
-                    gap: 1.5,
-                    fontWeight: selected ? 600 : 400,
+                    close()
+                    onOpenPriceAlert()
                   }}
                 >
-                  {group.name}
-                  {selected && (
-                    <CheckRoundedIcon
-                      sx={{ fontSize: 16, color: 'primary.main' }}
-                    />
-                  )}
-                </MenuItem>
-              )
-            })}
-          </Menu>
-        </>
+                  {bell}
+                  {t.priceAlert.action}
+                </MenuItem>,
+                <MenuItem
+                  key="pin"
+                  onClick={() => {
+                    close()
+                    onTogglePin()
+                  }}
+                >
+                  {pinIcon}
+                  {pinned ? t.card.unpin : t.card.pin}
+                </MenuItem>,
+                <MenuItem
+                  key="mode"
+                  onClick={() => setMenu({ ...menu, page: 'mode' })}
+                >
+                  {modeIcon}
+                  {t.card.alertMode}
+                  <ChevronRightRoundedIcon sx={{ ml: 'auto' }} />
+                </MenuItem>,
+                groups.length > 0 && (
+                  <MenuItem
+                    key="group"
+                    onClick={() => setMenu({ ...menu, page: 'group' })}
+                  >
+                    <DriveFileMoveOutlinedIcon />
+                    {t.card.moveToGroup}
+                    <ChevronRightRoundedIcon sx={{ ml: 'auto' }} />
+                  </MenuItem>
+                ),
+                <Divider key="divider" />,
+                <MenuItem
+                  key="remove"
+                  sx={{ color: 'error.main' }}
+                  onClick={() => {
+                    close()
+                    onRemove()
+                  }}
+                >
+                  <BookmarkRemoveIcon />
+                  {t.card.remove}
+                </MenuItem>,
+              ]
+            : [
+                desktop && (
+                  <MenuItem
+                    key="back"
+                    onClick={() => setMenu({ ...menu, page: 'main' })}
+                    sx={{ color: 'text.secondary' }}
+                  >
+                    <ChevronLeftRoundedIcon />
+                    {menu.page === 'mode'
+                      ? t.card.alertMode
+                      : t.card.moveToGroup}
+                  </MenuItem>
+                ),
+                desktop && <Divider key="divider" />,
+                ...(menu.page === 'mode'
+                  ? modes.map(({ mode, label }) => (
+                      <MenuItem
+                        key={mode}
+                        selected={mode === alertMode}
+                        onClick={() => {
+                          setSymbolAlertMode(instId, mode)
+                          close()
+                        }}
+                      >
+                        {label}
+                        {mode === alertMode && (
+                          <CheckRoundedIcon sx={{ ml: 'auto' }} />
+                        )}
+                      </MenuItem>
+                    ))
+                  : [
+                      { id: DEFAULT_GROUP_ID, name: t.groups.defaultName },
+                      ...groups,
+                    ].map((group) => (
+                      <MenuItem
+                        key={group.id}
+                        selected={group.id === currentGroupId}
+                        onClick={() => {
+                          setSymbolGroup(instId, group.id)
+                          close()
+                        }}
+                      >
+                        <Typography noWrap sx={{ fontSize: 14 }}>
+                          {group.name}
+                        </Typography>
+                        {group.id === currentGroupId && (
+                          <CheckRoundedIcon sx={{ ml: 'auto' }} />
+                        )}
+                      </MenuItem>
+                    ))),
+              ]}
+        </Menu>
       )}
-      <Tooltip title={t.card.remove} arrow>
-        <IconButton
-          size="small"
-          aria-label={t.card.removeAria}
-          onClick={onRemove}
-          data-action="remove"
-          sx={removeButtonSx}
-        >
-          <BookmarkRemoveIcon />
-        </IconButton>
-      </Tooltip>
-    </Stack>
+    </>
   )
 })
 
@@ -333,17 +368,15 @@ const STRONG_MOVE_PERCENT = 5
 const cardHeaderSx = {
   alignItems: 'center',
   justifyContent: 'space-between',
-  gap: 1,
-  zIndex: 2,
+  gap: 0.75,
 } as const
-const cardIdentitySx = { alignItems: 'center', gap: 0.75, minWidth: 0 } as const
+const cardIdentitySx = {
+  alignItems: 'center',
+  gap: 0.5,
+  minWidth: 0,
+} as const
 const pinIconSx = { fontSize: 14, color: 'primary.main' } as const
-const alertIconSx = {
-  fontSize: 14,
-  color: 'signal.main',
-  flexShrink: 0,
-} as const
-const changeColSx = { alignItems: 'end', flexShrink: 0 } as const
+const changeColSx = { alignItems: 'end', flexShrink: 0, ml: 'auto' } as const
 const chartSlotSx = { position: 'relative' } as const
 const PERCENT_SX = {
   defaultUp: {
@@ -400,7 +433,6 @@ function OkxTickerCard({ instId }: { instId: string }) {
   const priceRules = usePriceRulesForInstId(instId)
   const alertMode = useSymbolAlertMode(instId)
   const messages = useMessages()
-  const hasPriceAlerts = priceRules.length > 0
 
   // A chip or the badge carries any single reading on its own; the card only
   // claims the ring once two of the three kinds of reading agree, which is the
@@ -469,10 +501,14 @@ function OkxTickerCard({ instId }: { instId: string }) {
     useWatchlistStore.getState().togglePinned(instId)
   }, [instId])
 
-  // Opening the detail is deliberately a button rather than a click on the
-  // card: the card already answers a double-click by pinning, and a single
-  // click that opened a dialog would fire on the way to every one of those.
   const handleOpenDetail = useCallback(() => openOkxDetail(instId), [instId])
+  const handleDetailClick = useCallback(
+    (event: SyntheticEvent<HTMLButtonElement>) => {
+      // Tapping the card while its swipe actions are visible only closes the rail.
+      if (!event.currentTarget.closest('[data-open]')) handleOpenDetail()
+    },
+    [handleOpenDetail],
+  )
   const handleOpenPriceAlert = useCallback(
     () => openOkxPriceAlert(instId),
     [instId],
@@ -498,13 +534,23 @@ function OkxTickerCard({ instId }: { instId: string }) {
     >
       <Stack direction="row" sx={cardHeaderSx}>
         <Stack direction="row" sx={cardIdentitySx}>
-          <OkxLogoSymbol instId={instId} />
+          <ButtonBase
+            data-card-detail=""
+            disableRipple
+            aria-label={messages.alerts.openDetail(instId.split('-')[0])}
+            onClick={handleDetailClick}
+            title={messages.alerts.openDetail(instId.split('-')[0])}
+            sx={{
+              minWidth: 0,
+              minHeight: 32,
+              borderRadius: 1,
+              '@media (hover: hover)': { '&:hover': { color: 'primary.main' } },
+              '&.Mui-focusVisible': { outline: '1px solid currentColor' },
+            }}
+          >
+            <OkxLogoSymbol instId={instId} />
+          </ButtonBase>
           {pinned && <StarIcon sx={pinIconSx} />}
-          {hasPriceAlerts && (
-            <Tooltip title={priceAlertTooltip} arrow>
-              <NotificationsActiveOutlinedIcon sx={alertIconSx} />
-            </Tooltip>
-          )}
           {alertMode !== 'default' && (
             <Tooltip
               title={
@@ -526,6 +572,16 @@ function OkxTickerCard({ instId }: { instId: string }) {
           )}
         </Stack>
 
+        <CardActions
+          instId={instId}
+          pinned={pinned}
+          priceAlertTooltip={priceAlertTooltip}
+          alertMode={alertMode}
+          onOpenDetail={handleOpenDetail}
+          onOpenPriceAlert={handleOpenPriceAlert}
+          onTogglePin={handleTogglePin}
+          onRemove={requestRemoval}
+        />
         {/* Both readings of the same 24h change, so they sit together. */}
         <Stack sx={changeColSx}>
           <Typography sx={percentSx}>
@@ -543,19 +599,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
         compact={compact}
       />
 
-      {compact ? (
-        <CardActions
-          instId={instId}
-          compact
-          pinned={pinned}
-          hasPriceAlerts={hasPriceAlerts}
-          alertMode={alertMode}
-          onOpenDetail={handleOpenDetail}
-          onOpenPriceAlert={handleOpenPriceAlert}
-          onTogglePin={handleTogglePin}
-          onRemove={requestRemoval}
-        />
-      ) : (
+      {!compact && (
         <>
           <PriceRange
             low={t.low24h}
@@ -567,24 +611,11 @@ function OkxTickerCard({ instId }: { instId: string }) {
             monthLabel={monthLabel}
           />
 
-          {/* The action bar is positioned against the chart, so the chart owns
-              the containing block rather than the card. */}
           <Box sx={chartSlotSx}>
             <OkxKlineChart instId={instId} />
 
             <SignalPulse signals={signals} />
             <ObservationBadge instId={instId} occupied={signals.length > 0} />
-
-            <CardActions
-              instId={instId}
-              pinned={pinned}
-              hasPriceAlerts={hasPriceAlerts}
-              alertMode={alertMode}
-              onOpenDetail={handleOpenDetail}
-              onOpenPriceAlert={handleOpenPriceAlert}
-              onTogglePin={handleTogglePin}
-              onRemove={requestRemoval}
-            />
           </Box>
 
           <OkxMarketMetrics instId={instId} signals={signals} />

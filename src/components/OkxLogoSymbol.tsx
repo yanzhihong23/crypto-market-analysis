@@ -1,5 +1,4 @@
-import { Typography } from '@mui/material'
-import { Stack } from '@mui/material'
+import { Stack, Typography } from '@mui/material'
 import { memo, useMemo } from 'react'
 
 import SymbolAvatar from './SymbolAvatar'
@@ -9,15 +8,19 @@ function OkxLogoSymbol({ instId }: { instId: string }) {
 
   return (
     <Stack
+      component="span"
       direction="row"
       sx={{
         alignItems: 'center',
-        gap: 1,
+        gap: 0.75,
+        minWidth: 0,
         zIndex: 2,
       }}
     >
       <SymbolAvatar instId={instId} />
       <Typography
+        component="span"
+        noWrap
         sx={{
           fontSize: 17,
           fontWeight: 600,

@@ -278,6 +278,7 @@ export const zh: Messages = {
   },
 
   card: {
+    more: '更多操作',
     openCharts: '查看图表',
     alertMode: '单品种提醒模式',
     alertModeDefault: '跟随全局提醒',

@@ -302,6 +302,7 @@ export const en = {
   },
 
   card: {
+    more: 'More actions',
     openCharts: 'Open charts',
     alertMode: 'Symbol alert mode',
     alertModeDefault: 'Default alerts',
