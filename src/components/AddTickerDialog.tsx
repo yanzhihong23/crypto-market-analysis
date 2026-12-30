@@ -111,18 +111,6 @@ export default function AddTickerDialog({
                 {...params}
                 autoFocus
                 placeholder={t.addTicker.placeholder}
-                sx={(theme) => ({
-                  // Same radius and focus treatment as the selects elsewhere,
-                  // instead of the default outlined field's squarer corner.
-                  '& .MuiOutlinedInput-root': { borderRadius: '12px' },
-                  '& .MuiOutlinedInput-notchedOutline': {
-                    borderColor: theme.vars.palette.divider,
-                  },
-                  '& .Mui-focused .MuiOutlinedInput-notchedOutline': {
-                    borderWidth: '1px',
-                    borderColor: theme.vars.palette.text.primary,
-                  },
-                })}
               />
             )}
             renderOption={({ key, ...props }, option) => {
@@ -159,20 +147,6 @@ export default function AddTickerDialog({
                 </Box>
               )
             }}
-            slotProps={{
-              paper: {
-                sx: (theme) => ({
-                  mt: 0.5,
-                  borderRadius: '12px',
-                  border: `1px solid ${theme.vars.palette.surface.border}`,
-                  backgroundImage: 'none',
-                  boxShadow: theme.vars.palette.surface.shadow,
-                }),
-              },
-              // Thirty rows is taller than most viewports; scroll them instead
-              // of letting the list run off the bottom of the screen.
-              listbox: { sx: { py: 0.5, maxHeight: 264 } },
-            }}
           />
 
           {groups.length > 0 && (
@@ -182,9 +156,10 @@ export default function AddTickerDialog({
               </Typography>
               <Select
                 size="small"
+                inputProps={{ 'aria-label': t.addTicker.group }}
                 value={groupId}
                 onChange={(event) => setGroupId(event.target.value)}
-                sx={{ fontSize: 14, fontWeight: 500 }}
+                sx={{ height: 40, fontSize: 14, fontWeight: 500 }}
               >
                 <MenuItem value={DEFAULT_GROUP_ID}>
                   {t.groups.defaultName}

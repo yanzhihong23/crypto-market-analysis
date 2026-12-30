@@ -1,4 +1,4 @@
-import { createTheme } from '@mui/material'
+import { createTheme, type Theme } from '@mui/material'
 
 import { SANS_STACK } from './fonts'
 
@@ -157,6 +157,51 @@ const grey = {
   700: '#364152',
   900: '#121926',
 }
+
+// Select opens a Menu, while Autocomplete uses a Popper with its own listbox.
+const dropdownField = (theme: Theme) => ({
+  borderRadius: '12px',
+  '&:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': {
+    borderColor: theme.vars.palette.divider,
+  },
+  '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': {
+    borderWidth: '1px',
+    borderColor: theme.vars.palette.text.primary,
+  },
+})
+
+const dropdownPaper = {
+  sx: (theme: Theme) => ({
+    mt: 0.5,
+    borderRadius: '12px',
+    border: `1px solid ${theme.vars.palette.surface.border}`,
+    backgroundImage: 'none',
+    boxShadow: theme.vars.palette.surface.shadow,
+  }),
+}
+
+const dropdownList = {
+  sx: {
+    py: 0.5,
+    maxHeight: 264,
+    overflowY: 'auto',
+    '& [role="option"]': {
+      fontSize: 14,
+      minHeight: { xs: 48, sm: 34 },
+      py: 0.75,
+      '&[aria-selected="true"]': {
+        bgcolor: 'action.hover',
+        fontWeight: 600,
+      },
+      '&:hover, &.Mui-focused, &[aria-selected="true"].Mui-focused': {
+        bgcolor: 'action.hover',
+      },
+      '&.Mui-focusVisible, &[aria-selected="true"].Mui-focusVisible': {
+        bgcolor: 'action.focus',
+      },
+    },
+  },
+} as const
 
 const theme = createTheme({
   cssVariables: { colorSchemeSelector: 'class' },
@@ -520,21 +565,38 @@ const theme = createTheme({
         },
       },
     },
-    MuiSelect: {
+    // TextField select supplies its own OutlinedInput and bypasses Select's styled root.
+    MuiOutlinedInput: {
       styleOverrides: {
         root: ({ theme }) => ({
-          fontSize: '14px',
-          fontWeight: 600,
-          borderRadius: '12px',
-          '& .MuiOutlinedInput-notchedOutline': {
-            borderWidth: '1px',
-            borderColor: theme.vars.palette.divider,
-          },
-          '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-            borderWidth: '1px',
-            borderColor: theme.vars.palette.text.primary,
+          '&.MuiSelect-root, .MuiAutocomplete-root &': dropdownField(theme),
+        }),
+      },
+    },
+    MuiAutocomplete: {
+      defaultProps: {
+        slotProps: { paper: dropdownPaper, listbox: dropdownList },
+      },
+      styleOverrides: {
+        root: ({ theme }) => ({
+          '& .MuiInputLabel-root.Mui-focused:not(.Mui-error)': {
+            color: theme.vars.palette.text.primary,
           },
         }),
+      },
+    },
+    MuiSelect: {
+      defaultProps: {
+        MenuProps: {
+          slotProps: {
+            backdrop: { sx: { backdropFilter: 'none' } },
+            paper: dropdownPaper,
+            list: dropdownList,
+          },
+        },
+      },
+      styleOverrides: {
+        root: { fontSize: '14px', fontWeight: 600 },
       },
     },
     MuiMenuItem: {

@@ -145,7 +145,7 @@ const TickerPickerRow = memo(function TickerPickerRow({
           }}
         >
           {selected && (
-            <CheckRoundedIcon sx={{ fontSize: 15, color: 'primary.main' }} />
+            <CheckRoundedIcon sx={{ fontSize: 15, color: 'text.primary' }} />
           )}
         </Box>
       </Stack>
@@ -354,7 +354,7 @@ export default function OkxTickerSwitcher({
               backgroundColor: theme.vars.palette.surface.subtle,
             },
             '&:focus-visible': {
-              outline: `2px solid ${theme.vars.palette.primary.main}`,
+              outline: `1px solid ${theme.vars.palette.text.primary}`,
               outlineOffset: 1,
             },
           })}
