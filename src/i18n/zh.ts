@@ -52,7 +52,7 @@ export const zh: Messages = {
     groupGuides: '知识与纪律',
     descriptions: {
       okx: '自选监控与异动看板',
-      binance: '全市场多空比与宽度',
+      binance: '全市场多空比与涨跌分布',
       signals: '异动回测与胜率分布',
       theories: '七大流派与图表框架',
       indicators: '12 个核心指标与误读对照',
@@ -396,7 +396,8 @@ export const zh: Messages = {
     filterAll: '全部',
     filterAnomalous: '多空比异动',
     searchPlaceholder: '筛选品种…',
-    breadthHint: (count) => `Binance 全市场 ${count} 个活跃 USDT 永续涨跌宽度`,
+    breadthHint: (count) =>
+      `Binance ${count} 个活跃 USDT 永续合约的涨跌分布与涨跌幅中位数`,
     openOkxDetail: '查看 OKX 详情',
     addToOkxWatchlist: '加入 OKX 自选',
     inOkxWatchlist: '已在 OKX 自选',
