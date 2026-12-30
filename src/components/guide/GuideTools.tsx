@@ -7,6 +7,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import CheckRounded from '@mui/icons-material/CheckRounded'
 import LinkIcon from '@mui/icons-material/Link'
 import ZoomInIcon from '@mui/icons-material/ZoomIn'
 import { useState, type ReactNode } from 'react'
@@ -34,9 +35,23 @@ export function CopySection({ id }: { id: string }) {
   return (
     <>
       <IconButton size="small" aria-label={label} title={label} onClick={copy}>
-        <LinkIcon fontSize="small" />
+        {status ? (
+          <CheckRounded color="success" fontSize="small" />
+        ) : (
+          <LinkIcon fontSize="small" />
+        )}
       </IconButton>
-      <Typography component="span" role="status" variant="caption">
+      <Typography
+        component="span"
+        role="status"
+        sx={{
+          position: 'absolute',
+          width: '1px',
+          height: '1px',
+          clipPath: 'inset(50%)',
+          overflow: 'hidden',
+        }}
+      >
         {status}
       </Typography>
     </>

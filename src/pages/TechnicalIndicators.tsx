@@ -128,7 +128,7 @@ function IndicatorCard({
           sx={{
             display: 'grid',
             gap: 2.5,
-            gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) 360px' },
+            gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' },
             alignItems: 'start',
           }}
         >
@@ -185,8 +185,8 @@ function IndicatorCard({
 
           <Box
             sx={{
-              position: { md: 'sticky' },
-              top: { md: GUIDE_STICKY_TOP_MD },
+              position: { lg: 'sticky' },
+              top: { lg: GUIDE_STICKY_TOP_MD },
               minWidth: 0,
             }}
           >
@@ -441,7 +441,7 @@ function DivergenceSection({
       </Stack>
 
       <Stack
-        direction={{ xs: 'column', md: 'row' }}
+        direction={{ xs: 'column', lg: 'row' }}
         sx={{ gap: 2.5, alignItems: 'stretch' }}
       >
         <Stack sx={{ gap: 2, flex: 1, minWidth: 0 }}>
@@ -489,11 +489,11 @@ function DivergenceSection({
 
         <Box
           sx={{
-            flex: { md: '0 0 320px' },
-            width: { xs: '100%', md: 320 },
-            alignSelf: { md: 'flex-start' },
-            position: { md: 'sticky' },
-            top: { md: GUIDE_STICKY_TOP_MD },
+            flex: { lg: '0 0 320px' },
+            width: { xs: '100%', lg: 320 },
+            alignSelf: { lg: 'flex-start' },
+            position: { lg: 'sticky' },
+            top: { lg: GUIDE_STICKY_TOP_MD },
           }}
         >
           <ZoomFigure title={divergence.title}>

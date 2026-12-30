@@ -2,7 +2,8 @@ import {
   Box,
   Button,
   ButtonBase,
-  Chip,
+  Drawer,
+  IconButton,
   Paper,
   Stack,
   Table,
@@ -15,9 +16,13 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material'
+import CloseRounded from '@mui/icons-material/CloseRounded'
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
+import FormatListBulletedRounded from '@mui/icons-material/FormatListBulletedRounded'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation } from 'react-router'
 
+import { useMessages } from '../../i18n'
 import { MONO_STACK } from '../../fonts'
 
 import { CopySection } from './GuideTools'
@@ -467,19 +472,38 @@ export function GuideRelatedCard({
   )
 }
 
-function TableOfContents({
-  label,
-  entries,
-  activeId,
-}: {
+interface TocProps {
   label: string
   entries: GuideTocEntry[]
   activeId: string
-}) {
-  const nav = useRef<HTMLElement>(null)
+}
+
+function ChapterCount({ entries, activeId }: TocProps) {
+  return (
+    <Typography
+      component="span"
+      sx={{
+        fontFamily: MONO_STACK,
+        fontSize: 12,
+        color: 'text.secondary',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {entries.findIndex((item) => item.id === activeId) + 1} / {entries.length}
+    </Typography>
+  )
+}
+
+function TableOfContents({
+  onClose,
+  ...toc
+}: TocProps & { onClose?: () => void }) {
+  const { label, entries, activeId } = toc
+  const t = useMessages()
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const item = nav.current?.querySelector('[aria-current="true"]')
-    const container = nav.current?.parentElement
+    const container = list.current
+    const item = container?.querySelector('[aria-current="true"]')
     if (!item || !container) return
     const bounds = container.getBoundingClientRect()
     const rect = item.getBoundingClientRect()
@@ -487,25 +511,49 @@ function TableOfContents({
       container.scrollTop += rect.top - bounds.top - bounds.height / 3
   }, [activeId])
   return (
-    <Paper
-      ref={nav}
-      component="nav"
-      aria-label={label}
-      variant="outlined"
-      sx={{
-        p: 1.5,
-        borderColor: 'surface.border',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Typography
-        variant="caption"
-        color="text.secondary"
-        sx={{ pl: 1.75, pr: 1.25, mb: 0.75, display: 'block', fontWeight: 600 }}
+    <Stack component="nav" aria-label={label} sx={{ minHeight: 0 }}>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: 'center',
+          gap: 1,
+          pl: 2,
+          pr: 1,
+          minHeight: onClose ? 54 : 46,
+          borderBottom: 1,
+          borderColor: 'divider',
+        }}
       >
-        {label} <CopySection id={activeId} />
-      </Typography>
-      <Stack sx={{ gap: 0.25 }}>
+        <Typography
+          component="span"
+          sx={{ fontSize: onClose ? 16 : 14, fontWeight: 600 }}
+        >
+          {label}
+        </Typography>
+        <ChapterCount {...toc} />
+        <Box sx={{ ml: 'auto' }} />
+        {onClose ? (
+          <IconButton
+            onClick={onClose}
+            aria-label={t.common.close}
+            sx={{ width: 44, height: 44 }}
+          >
+            <CloseRounded fontSize="small" />
+          </IconButton>
+        ) : (
+          <CopySection id={activeId} />
+        )}
+      </Stack>
+      <Stack
+        ref={list}
+        sx={{
+          p: 1,
+          gap: 0.25,
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          scrollbarWidth: 'thin',
+        }}
+      >
         {entries.map((item) => {
           const active = item.id === activeId
           return (
@@ -524,7 +572,10 @@ function TableOfContents({
                 </Typography>
               )}
               <ButtonBase
-                onClick={() => scrollToGuideId(item.id)}
+                onClick={() => {
+                  onClose?.()
+                  scrollToGuideId(item.id)
+                }}
                 aria-current={active ? 'true' : undefined}
                 sx={{
                   position: 'relative',
@@ -538,10 +589,15 @@ function TableOfContents({
                   // 16px base radius would turn a single-line item into a full
                   // pill and bend any left border into a curved crescent.
                   borderRadius: '8px',
-                  color: active ? 'primary.main' : 'text.secondary',
+                  color: active
+                    ? 'primary.main'
+                    : item.nested
+                      ? 'text.secondary'
+                      : 'text.primary',
                   bgcolor: active ? 'surface.subtle' : 'transparent',
-                  fontWeight: active ? 600 : 400,
-                  fontSize: item.nested ? 12 : 13,
+                  fontWeight: active ? 600 : item.nested ? 400 : 500,
+                  minHeight: onClose ? 44 : 34,
+                  fontSize: onClose ? 15 : 13,
                   lineHeight: 1.35,
                   transition: 'background-color 140ms ease, color 140ms ease',
                   '&::before': {
@@ -569,84 +625,78 @@ function TableOfContents({
           )
         })}
       </Stack>
-    </Paper>
+    </Stack>
   )
 }
 
-function MobileToc({
-  label,
-  entries,
-  activeId,
-}: {
-  label: string
-  entries: GuideTocEntry[]
-  activeId: string
-}) {
-  const scrollerRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const container = scrollerRef.current
-    if (!container) return
-    const activeChip = container.querySelector<HTMLElement>(
-      `[data-toc-id="${CSS.escape(activeId)}"]`,
-    )
-    if (!activeChip) return
-    const targetLeft =
-      activeChip.offsetLeft -
-      container.clientWidth / 2 +
-      activeChip.clientWidth / 2
-    container.scrollTo({
-      left: Math.max(0, targetLeft),
-      behavior: 'smooth',
-    })
-  }, [activeId])
-
+function MobileToc(toc: TocProps) {
+  const { label, entries, activeId } = toc
+  const [open, setOpen] = useState(false)
+  const active = entries.find((item) => item.id === activeId) ?? entries[0]
   return (
-    <Box
-      component="nav"
-      aria-label={label}
+    <Stack
+      direction="row"
       sx={{
-        display: { xs: 'flex', md: 'none' },
         alignItems: 'center',
         position: 'sticky',
         top: 'calc(64px + env(safe-area-inset-top, 0px))',
         zIndex: 2,
         mx: -2,
-        px: 2,
-        py: 1,
+        px: 1,
+        height: 48,
         bgcolor: 'background.default',
-        borderBottom: '1px solid',
+        borderBottom: 1,
         borderColor: 'surface.border',
+        '& .MuiIconButton-root': { width: 44, height: 44 },
       }}
     >
-      <Stack
-        ref={scrollerRef}
-        direction="row"
+      <ButtonBase
+        aria-label={label + ' · ' + active?.label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
         sx={{
-          gap: 1,
-          flex: 1,
           minWidth: 0,
-          overflowX: 'auto',
-          scrollbarWidth: 'none',
-          '&::-webkit-scrollbar': { display: 'none' },
+          flex: 1,
+          height: 44,
+          px: 1,
+          gap: 1,
+          borderRadius: '10px',
         }}
       >
-        {entries.map((item) => (
-          <Chip
-            key={item.id}
-            data-toc-id={item.id}
-            size="small"
-            label={item.label}
-            onClick={() => scrollToGuideId(item.id)}
-            color={item.id === activeId ? 'primary' : 'default'}
-            variant={item.id === activeId ? 'filled' : 'outlined'}
-            aria-current={item.id === activeId ? 'true' : undefined}
-            sx={{ flexShrink: 0 }}
-          />
-        ))}
-      </Stack>
+        <FormatListBulletedRounded
+          sx={{ fontSize: 20, color: 'primary.main' }}
+        />
+        <Typography noWrap sx={{ fontWeight: 600 }}>
+          {active?.label}
+        </Typography>
+        <ExpandMoreRounded sx={{ fontSize: 18, color: 'text.secondary' }} />
+        <Box sx={{ ml: 'auto' }} />
+        <ChapterCount {...toc} />
+      </ButtonBase>
       <CopySection id={activeId} />
-    </Box>
+      <Drawer
+        anchor="bottom"
+        open={open}
+        onClose={() => setOpen(false)}
+        slotProps={{
+          paper: {
+            'aria-label': label,
+            sx: {
+              maxHeight: '78dvh',
+              width: '100%',
+              maxWidth: 620,
+              mx: 'auto',
+              borderRadius: '18px 18px 0 0',
+              backgroundImage: 'none',
+              pb: 'env(safe-area-inset-bottom, 0px)',
+            },
+          },
+        }}
+      >
+        <TableOfContents {...toc} onClose={() => setOpen(false)} />
+      </Drawer>
+    </Stack>
   )
 }
 
@@ -663,7 +713,8 @@ export default function GuideLayout({
   const [activeId, setActiveId] = useState(entries[0]?.id ?? '')
   const theme = useTheme()
   const mdUp = useMediaQuery(theme.breakpoints.up('md'))
-  const entryIdsKey = entries.map((e) => e.id).join('|')
+  const toc = { label: tocLabel, entries, activeId }
+  const progress = useRef<HTMLDivElement>(null)
 
   // Scroll to URL `#hash` target on initial mount or cross-page navigation
   // (e.g. jumping from Cmd+K to `/indicators#rsi` or `/discipline#sizer`).
@@ -679,13 +730,13 @@ export default function GuideLayout({
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(decoded)
       if (!target) return
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      target.scrollIntoView({ behavior: 'instant', block: 'start' })
       if (entries.some((e) => e.id === decoded)) {
         setActiveId(decoded)
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [location.hash, entryIdsKey, entries])
+  }, [location.hash, entries])
 
   useEffect(() => {
     const ids = entries.map((e) => e.id)
@@ -709,7 +760,15 @@ export default function GuideLayout({
         }
       }
       const doc = document.documentElement
-      if (window.scrollY + window.innerHeight >= doc.scrollHeight - 2) {
+      const range = doc.scrollHeight - window.innerHeight
+      if (progress.current) {
+        const fraction = Math.min(
+          1,
+          Math.max(0, window.scrollY / Math.max(1, range)),
+        )
+        progress.current.style.transform = `scaleX(${fraction})`
+      }
+      if (range > 0 && window.scrollY >= range - 2) {
         current = ids[ids.length - 1]
       }
       setActiveId(current)
@@ -721,51 +780,87 @@ export default function GuideLayout({
     }
 
     sync()
+    const observer = new ResizeObserver(onScroll)
+    observer.observe(document.body)
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
     return () => {
+      observer.disconnect()
       if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
     }
-  }, [entryIdsKey, entries, mdUp])
+  }, [entries, mdUp])
 
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
-      <MobileToc label={tocLabel} entries={entries} activeId={activeId} />
+      <Box
+        ref={progress}
+        aria-hidden
+        sx={{
+          position: 'fixed',
+          top: 'calc(65px + env(safe-area-inset-top, 0px))',
+          left: 0,
+          width: '100%',
+          height: 2,
+          zIndex: 3,
+          pointerEvents: 'none',
+          bgcolor: 'primary.main',
+          transformOrigin: 'left',
+          transform: 'scaleX(0)',
+        }}
+      />
+      {!mdUp && <MobileToc {...toc} />}
 
       <Box
         sx={{
           display: 'grid',
           gap: 3,
-          gridTemplateColumns: { xs: '1fr', md: '200px minmax(0, 1fr)' },
+          gridTemplateColumns: {
+            xs: '1fr',
+            md: '212px minmax(0, 1fr)',
+            lg: '232px minmax(0, 1fr)',
+          },
           alignItems: 'start',
           mt: { xs: 1.5, md: 0 },
         }}
       >
-        <Box
-          sx={{
-            display: { xs: 'none', md: 'block' },
-            position: 'sticky',
-            top: GUIDE_STICKY_TOP_MD,
-            maxHeight: 'calc(100dvh - 104px - env(safe-area-inset-top, 0px))',
-            overflowY: 'auto',
-          }}
-        >
-          <TableOfContents
-            label={tocLabel}
-            entries={entries}
-            activeId={activeId}
-          />
-        </Box>
+        {mdUp && (
+          <Paper
+            variant="outlined"
+            sx={{
+              position: 'sticky',
+              top: GUIDE_STICKY_TOP_MD,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              maxHeight: 'calc(100dvh - 104px - env(safe-area-inset-top, 0px))',
+              borderColor: 'surface.border',
+            }}
+          >
+            <TableOfContents {...toc} />
+          </Paper>
+        )}
 
         <Stack
           sx={{
             gap: 2.5,
             minWidth: 0,
             overflowWrap: 'anywhere',
-            '& h1': { letterSpacing: '-0.025em' },
             '& h2': { textWrap: 'balance' },
+            '& h1': {
+              fontSize: { xs: 26, sm: 32 },
+              letterSpacing: '-0.025em',
+              lineHeight: 1.3,
+            },
+            '& p.MuiTypography-body2, & li.MuiTypography-body2, & p.MuiTypography-body1':
+              {
+                fontSize: 15,
+                lineHeight: 1.8,
+                maxWidth: '72ch',
+                textWrap: 'pretty',
+              },
+            '& .MuiTableCell-body': { lineHeight: 1.7, py: 1.25 },
           }}
         >
           {children}

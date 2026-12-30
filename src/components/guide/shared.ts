@@ -25,7 +25,13 @@ export function scrollToGuideId(
 ) {
   const el = document.getElementById(id)
   if (!el) return
-  el.scrollIntoView({ behavior, block: 'start' })
+  const reduceMotion = window.matchMedia(
+    '(prefers-reduced-motion: reduce)',
+  ).matches
+  el.scrollIntoView({
+    behavior: reduceMotion ? 'instant' : behavior,
+    block: 'start',
+  })
   if (updateHash && typeof window !== 'undefined') {
     const nextHash = `#${encodeURIComponent(id)}`
     if (window.location.hash !== nextHash) {
