@@ -109,7 +109,7 @@ export default function TopBar() {
           sx={{
             alignItems: 'center',
             gap: 1,
-            pr: 3,
+            pr: { xs: 0, md: 3 },
           }}
         >
           <Box
@@ -161,7 +161,17 @@ export default function TopBar() {
             sx={{ height: 18, display: { xs: 'none', sm: 'block' } }}
           />
 
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: 'center',
+              gap: { xs: 0, md: 0.5 },
+              '& .MuiIconButton-root': {
+                minWidth: { xs: 44, md: 0 },
+                minHeight: { xs: 44, md: 0 },
+              },
+            }}
+          >
             <Tooltip title={t.command.triggerHint} arrow>
               <ButtonBase
                 aria-label={t.command.triggerHint}

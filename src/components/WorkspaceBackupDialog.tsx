@@ -131,16 +131,6 @@ export default function WorkspaceBackupDialog({
       }}
       fullWidth
       maxWidth="xs"
-      slotProps={{
-        paper: {
-          sx: (theme) => ({
-            border: `1px solid ${theme.vars.palette.surface.border}`,
-            m: { xs: 1.5, sm: 4 },
-            width: { xs: 'calc(100% - 24px)', sm: '100%' },
-            backgroundImage: 'none',
-          }),
-        },
-      }}
     >
       <DialogTitle
         sx={{
@@ -166,7 +156,7 @@ export default function WorkspaceBackupDialog({
         </IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ px: { xs: 2, sm: 3 }, pb: 3 }}>
+      <DialogContent sx={{ pb: 3 }}>
         <Stack sx={{ gap: 2.5 }}>
           <Stack sx={{ gap: 1.25 }}>
             <Typography variant="subtitle2">{t.backup.currentTitle}</Typography>
@@ -280,9 +270,8 @@ const actions = {
   gap: 1.25,
   '& .MuiButton-root': {
     px: 1,
-    minHeight: 40,
+    minHeight: { xs: 44, sm: 40 },
     fontSize: 13,
-    borderRadius: '10px',
   },
 }
 

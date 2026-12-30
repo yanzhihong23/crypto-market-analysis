@@ -877,13 +877,9 @@ export default function OkxTickerDetail({
               transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               slotProps={{
                 paper: {
-                  sx: (th) => ({
+                  sx: {
                     minWidth: 168,
-                    borderRadius: '12px',
-                    border: `1px solid ${th.vars.palette.surface.border}`,
-                    backgroundImage: 'none',
-                    boxShadow: th.vars.palette.surface.shadow,
-                  }),
+                  },
                 },
               }}
             >

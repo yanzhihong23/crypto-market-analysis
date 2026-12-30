@@ -159,8 +159,8 @@ export default function MobileNavMenu() {
             aria-label={t.navMenu.close}
             onClick={() => setOpen(false)}
             sx={{
-              width: 32,
-              height: 32,
+              width: 44,
+              height: 44,
               borderRadius: '8px',
               bgcolor: 'surface.subtle',
               border: '1px solid',

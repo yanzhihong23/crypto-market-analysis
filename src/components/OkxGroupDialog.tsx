@@ -46,25 +46,10 @@ export default function OkxGroupDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="xs"
-      slotProps={{
-        paper: {
-          sx: (theme) => ({
-            border: `1px solid ${theme.vars.palette.surface.border}`,
-            backgroundImage: 'none',
-          }),
-        },
-      }}
-    >
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <form onSubmit={handleSubmit}>
-        <DialogTitle sx={{ fontSize: 16, fontWeight: 600, px: 3, pt: 2.5 }}>
-          {title}
-        </DialogTitle>
-        <DialogContent sx={{ px: 3, pb: 0 }}>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogContent sx={{ pb: 0 }}>
           <TextField
             autoFocus
             fullWidth
@@ -78,38 +63,21 @@ export default function OkxGroupDialog({
                 'aria-label': t.groups.nameLabel,
               },
             }}
-            sx={(theme) => ({
-              '& .MuiOutlinedInput-root': { borderRadius: '12px' },
-              '& .MuiOutlinedInput-notchedOutline': {
-                borderColor: theme.vars.palette.divider,
-              },
-              '& .Mui-focused .MuiOutlinedInput-notchedOutline': {
-                borderWidth: '1px',
-                borderColor: theme.vars.palette.text.primary,
-              },
-            })}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, pt: 2.5, gap: 1 }}>
+        <DialogActions>
           <Button
-            size="small"
+            variant="outlined"
+
             onClick={onClose}
-            sx={{ color: 'text.secondary' }}
           >
             {t.common.cancel}
           </Button>
           <Button
             type="submit"
-            size="small"
+
             variant="contained"
             disabled={!trimmed}
-            sx={(theme) => ({
-              px: 2.5,
-              '&:disabled': {
-                color: theme.vars.palette.text.secondary,
-                background: theme.vars.palette.surface.subtle,
-              },
-            })}
           >
             {submitLabel}
           </Button>

@@ -189,13 +189,9 @@ function OkxGroupSection({
                 transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 slotProps={{
                   paper: {
-                    sx: (theme) => ({
+                    sx: {
                       minWidth: 148,
-                      borderRadius: '12px',
-                      border: `1px solid ${theme.vars.palette.surface.border}`,
-                      backgroundImage: 'none',
-                      boxShadow: theme.vars.palette.surface.shadow,
-                    }),
+                    },
                   },
                 }}
               >

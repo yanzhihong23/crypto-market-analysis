@@ -836,24 +836,21 @@ export default function SignalStats() {
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>
-          {t.signalLab.clearDialogTitle}
-        </DialogTitle>
+        <DialogTitle>{t.signalLab.clearDialogTitle}</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ fontSize: 13 }}>
             {t.signalLab.clearDialogBody(clearTargetCount, clearScopeLabel)}
           </DialogContentText>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions>
           <Button
-            size="small"
-            color="inherit"
+            variant="outlined"
+
             onClick={() => setClearDialogOpen(false)}
           >
             {t.signalLab.clearCancel}
           </Button>
           <Button
-            size="small"
             variant="contained"
             color="error"
             onClick={() => void handleConfirmClear()}

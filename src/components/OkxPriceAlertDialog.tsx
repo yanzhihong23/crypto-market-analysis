@@ -159,22 +159,7 @@ export default function OkxPriceAlertDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="xs"
-      slotProps={{
-        paper: {
-          sx: (theme) => ({
-            border: `1px solid ${theme.vars.palette.surface.border}`,
-            m: { xs: 1.5, sm: 4 },
-            width: { xs: 'calc(100% - 24px)', sm: '100%' },
-            backgroundImage: 'none',
-          }),
-        },
-      }}
-    >
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <Box
         component="form"
         onSubmit={handleSubmit}
@@ -222,11 +207,10 @@ export default function OkxPriceAlertDialog({
           </IconButton>
         </DialogTitle>
 
-        <DialogContent sx={{ px: { xs: 2, sm: 3 }, pb: 3, pt: 0.5 }}>
+        <DialogContent sx={{ pb: 3, pt: 0.5 }}>
           <Stack
             sx={{
               gap: 1.75,
-              '& .MuiOutlinedInput-root': { borderRadius: '10px' },
             }}
           >
             <Box
@@ -406,14 +390,7 @@ export default function OkxPriceAlertDialog({
               variant="contained"
               fullWidth
               disabled={!validPrice}
-              sx={{
-                minHeight: 44,
-                borderRadius: '10px',
-                '&.Mui-disabled': {
-                  color: 'text.secondary',
-                  bgcolor: 'surface.subtle',
-                },
-              }}
+              size="large"
             >
               {t.priceAlert.add}
             </Button>

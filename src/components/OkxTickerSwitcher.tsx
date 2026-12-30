@@ -370,23 +370,13 @@ export default function OkxTickerSwitcher({
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
         slotProps={{
-          // The app's global MuiBackdrop style adds blur(2px) for modal
-          // dialogs; clear it on the popover's invisible backdrop so the
-          // detail dialog stays sharp behind the ticker list.
-          backdrop: {
-            sx: { backdropFilter: 'none' },
-          },
           paper: {
             onKeyDown: handleKeyDown,
-            sx: (theme) => ({
+            sx: {
               mt: 0.75,
               width: { xs: 'min(320px, calc(100vw - 32px))', sm: 300 },
-              borderRadius: '12px',
-              border: `1px solid ${theme.vars.palette.surface.border}`,
-              backgroundImage: 'none',
-              boxShadow: theme.vars.palette.surface.shadow,
               overflow: 'hidden',
-            }),
+            },
           },
         }}
       >

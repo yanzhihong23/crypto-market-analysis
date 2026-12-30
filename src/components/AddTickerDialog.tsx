@@ -74,24 +74,9 @@ export default function AddTickerDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="xs"
-      slotProps={{
-        paper: {
-          sx: (theme) => ({
-            border: `1px solid ${theme.vars.palette.surface.border}`,
-            backgroundImage: 'none',
-          }),
-        },
-      }}
-    >
-      <DialogTitle sx={{ fontSize: 16, fontWeight: 600, px: 3, pt: 2.5 }}>
-        {t.addTicker.action}
-      </DialogTitle>
-      <DialogContent sx={{ px: 3, pb: 0 }}>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{t.addTicker.action}</DialogTitle>
+      <DialogContent sx={{ pb: 0 }}>
         <Stack sx={{ gap: 2 }}>
           <Autocomplete
             autoHighlight
@@ -174,25 +159,11 @@ export default function AddTickerDialog({
           )}
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, pt: 2.5, gap: 1 }}>
-        <Button size="small" onClick={onClose} sx={{ color: 'text.secondary' }}>
+      <DialogActions>
+        <Button variant="outlined" onClick={onClose}>
           {t.common.cancel}
         </Button>
-        <Button
-          size="small"
-          variant="contained"
-          disabled={!newInstId}
-          onClick={add}
-          sx={(theme) => ({
-            px: 2.5,
-            // The theme's disabled contained style is a fixed pale blue that
-            // glares against the dark background.
-            '&:disabled': {
-              color: theme.vars.palette.text.secondary,
-              background: theme.vars.palette.surface.subtle,
-            },
-          })}
-        >
+        <Button variant="contained" disabled={!newInstId} onClick={add}>
           {t.common.add}
         </Button>
       </DialogActions>

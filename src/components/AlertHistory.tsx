@@ -130,20 +130,8 @@ export default function AlertHistory({
         maxWidth="xs"
         fullWidth
         aria-describedby="clear-alerts-description"
-        slotProps={{
-          paper: {
-            sx: (theme) => ({
-              border: `1px solid ${theme.vars.palette.surface.border}`,
-              m: { xs: 1.5, sm: 4 },
-              width: { xs: 'calc(100% - 24px)', sm: '100%' },
-              backgroundImage: 'none',
-            }),
-          },
-        }}
       >
-        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>
-          {t.alerts.clearTitle}
-        </DialogTitle>
+        <DialogTitle>{t.alerts.clearTitle}</DialogTitle>
         <DialogContent>
           <Typography
             id="clear-alerts-description"
@@ -152,12 +140,15 @@ export default function AlertHistory({
             {t.alerts.clearHint}
           </Typography>
         </DialogContent>
-        <DialogActions sx={{ px: 2, pb: 2 }}>
-          <Button autoFocus size="small" onClick={() => setConfirm(false)}>
+        <DialogActions>
+          <Button
+            variant="outlined"
+            autoFocus
+            onClick={() => setConfirm(false)}
+          >
             {t.common.cancel}
           </Button>
           <Button
-            size="small"
             variant="contained"
             color="error"
             onClick={() => {

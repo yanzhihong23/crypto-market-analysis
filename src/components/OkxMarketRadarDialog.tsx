@@ -289,16 +289,13 @@ export default function OkxMarketRadarDialog({
               ),
             },
           }}
-          sx={(th) => ({
+          sx={{
             width: { xs: '100%', sm: 200 },
             '& .MuiOutlinedInput-root': {
-              borderRadius: '10px',
               fontSize: 13,
+              height: { xs: 40, sm: 34 },
             },
-            '& .MuiOutlinedInput-notchedOutline': {
-              borderColor: th.vars.palette.divider,
-            },
-          })}
+          }}
         />
       </Box>
 

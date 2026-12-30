@@ -158,25 +158,19 @@ const grey = {
   900: '#121926',
 }
 
-// Select opens a Menu, while Autocomplete uses a Popper with its own listbox.
-const dropdownField = (theme: Theme) => ({
-  borderRadius: '12px',
-  '&:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': {
-    borderColor: theme.vars.palette.divider,
-  },
-  '&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline': {
-    borderWidth: '1px',
-    borderColor: theme.vars.palette.text.primary,
-  },
+const popupSurface = (theme: Theme) => ({
+  border: `1px solid ${theme.vars.palette.surface.border}`,
+  backgroundColor: theme.vars.palette.background.paper,
+  backgroundImage: 'none',
+  boxShadow: theme.vars.palette.surface.shadow,
 })
 
+// Select renders a Menu, Autocomplete renders its own Paper in a Popper.
 const dropdownPaper = {
   sx: (theme: Theme) => ({
+    ...popupSurface(theme),
     mt: 0.5,
     borderRadius: '12px',
-    border: `1px solid ${theme.vars.palette.surface.border}`,
-    backgroundImage: 'none',
-    boxShadow: theme.vars.palette.surface.shadow,
   }),
 }
 
@@ -264,6 +258,7 @@ const theme = createTheme({
       },
     },
   },
+  transitions: { duration: { short: 180, shorter: 150 } },
   shape: {
     borderRadius: 16,
   },
@@ -379,53 +374,35 @@ const theme = createTheme({
         },
       },
     },
-    MuiButton: {
+    MuiButtonBase: {
       styleOverrides: {
-        sizeMedium: {
-          height: '44px',
-          borderRadius: '100px',
-          textTransform: 'none',
-          fontSize: '16px',
-          fontWeight: 600,
-        },
-        sizeSmall: {
-          height: '36px',
-          borderRadius: '100px',
-          textTransform: 'none',
-          fontSize: '14px',
-          fontWeight: 600,
-        },
+        root: ({ theme }) => ({
+          '&.Mui-focusVisible': {
+            outline: `2px solid ${theme.vars.palette.text.secondary}`,
+            outlineOffset: -2,
+          },
+        }),
       },
-      variants: [
-        {
-          props: { variant: 'contained', color: 'primary' },
-          style: ({ theme }) => ({
-            '&:hover': {
-              background: theme.vars.palette.primary.main,
-              filter: 'brightness(1.08)',
-            },
-            '&:disabled': {
-              color: theme.vars.palette.primary.contrastText,
-              background: theme.vars.palette.action.disabledBackground,
-              cursor: 'not-allowed',
-              filter: 'none',
-            },
-          }),
+    },
+    MuiButton: {
+      defaultProps: { disableElevation: true },
+      styleOverrides: {
+        root: {
+          borderRadius: '10px',
+          textTransform: 'none',
+          fontSize: 14,
+          fontWeight: 600,
         },
-        {
-          props: { variant: 'outlined', color: 'primary' },
-          // Was hardcoded to the light scheme's ink (#364152) — on a dark
-          // surface that read as an empty pill with invisible label text.
-          style: ({ theme }) => ({
-            color: theme.vars.palette.primary.main,
-            borderColor: theme.vars.palette.primary.main,
-            '&:hover': {
-              borderColor: theme.vars.palette.primary.main,
-              backgroundColor: theme.vars.palette.action.hover,
-            },
-          }),
-        },
-      ],
+        sizeSmall: { minHeight: 36 },
+        sizeMedium: { minHeight: 40 },
+        sizeLarge: { minHeight: 44, fontSize: 15 },
+        contained: ({ theme }) => ({
+          '&.Mui-disabled': {
+            color: theme.vars.palette.text.secondary,
+            backgroundColor: theme.vars.palette.surface.subtle,
+          },
+        }),
+      },
     },
     MuiLink: {
       styleOverrides: {
@@ -471,7 +448,7 @@ const theme = createTheme({
           ownerState.fullScreen ? {} : { maxWidth: '464px' },
         paperWidthMd: ({ ownerState }) =>
           ownerState.fullScreen ? {} : { maxWidth: '680px' },
-        paper: ({ ownerState }) =>
+        paper: ({ ownerState, theme }) =>
           ownerState.fullScreen
             ? {
                 margin: 0,
@@ -481,38 +458,91 @@ const theme = createTheme({
                 maxHeight: 'none',
                 borderRadius: 0,
               }
-            : { margin: '16px' },
+            : {
+                ...popupSurface(theme),
+                margin: 16,
+                borderRadius: 16,
+                [theme.breakpoints.down('sm')]: {
+                  margin: 12,
+                  ...(ownerState.fullWidth && { width: 'calc(100% - 24px)' }),
+                  maxHeight: 'calc(100% - 24px)',
+                },
+              },
+      },
+    },
+    MuiDialogTitle: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          fontSize: 16,
+          fontWeight: 600,
+          padding: '20px 24px 16px',
+          [theme.breakpoints.down('sm')]: {
+            padding: 16,
+            '& .MuiIconButton-root': { width: 44, height: 44 },
+          },
+        }),
+      },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          [theme.breakpoints.down('sm')]: { paddingInline: 16 },
+        }),
+      },
+    },
+    MuiDialogActions: {
+      defaultProps: { disableSpacing: true },
+      styleOverrides: {
+        root: ({ theme }) => ({
+          display: 'grid',
+          gridAutoFlow: 'column',
+          gridAutoColumns: 'minmax(0, 1fr)',
+          alignItems: 'stretch',
+          padding: '24px',
+          gap: 12,
+          '& > .MuiButton-root': {
+            minHeight: 40,
+            minWidth: 0,
+            paddingInline: 10,
+            lineHeight: 1.4,
+            overflowWrap: 'anywhere',
+          },
+          '& > .MuiButton-outlined': {
+            color: theme.vars.palette.text.primary,
+            borderColor: theme.vars.palette.surface.border,
+            '&:hover': {
+              backgroundColor: theme.vars.palette.action.hover,
+              borderColor: theme.vars.palette.text.secondary,
+            },
+          },
+          [theme.breakpoints.down('sm')]: {
+            padding: '20px 16px 16px',
+            gap: 10,
+            '& > .MuiButton-root': { minHeight: 44 },
+          },
+        }),
+      },
+    },
+    MuiPopover: {
+      styleOverrides: {
+        paper: ({ theme }) => ({ ...popupSurface(theme), borderRadius: 12 }),
       },
     },
     MuiAlert: {
       styleOverrides: {
-        // No width or margin here. This used to pin every outlined alert to
-        // 480px with 40px of outer margin, which suits a toast floating in a
-        // corner and nothing else — dropped in a page column it stayed 480
-        // wide while the rest of the column filled the width, and on a phone
-        // it pushed the text off the right edge. Let the container decide.
-        outlined: {
-          fontWeight: 600,
+        outlined: ({ theme, ownerState }) => {
+          const color =
+            theme.vars.palette[
+              ownerState.color ?? ownerState.severity ?? 'success'
+            ].main
+          return {
+            fontWeight: 600,
+            color: theme.vars.palette.text.primary,
+            backgroundColor: theme.alpha(color, 0.08),
+            borderColor: theme.alpha(color, 0.4),
+          }
         },
       },
-      variants: [
-        {
-          props: { variant: 'outlined', color: 'success' },
-          style: {
-            color: '#067647',
-            background: '#F6FEF9',
-            border: '1px solid #75E0A7',
-          },
-        },
-        {
-          props: { variant: 'outlined', color: 'error' },
-          style: {
-            color: '#B42318',
-            background: '#FFFBFA',
-            border: '1px solid #FDA29B',
-          },
-        },
-      ],
     },
     MuiAlertTitle: {
       styleOverrides: {
@@ -538,9 +568,9 @@ const theme = createTheme({
     },
     MuiBackdrop: {
       styleOverrides: {
-        root: {
-          backdropFilter: 'blur(2px)',
-        },
+        root: ({ ownerState }) => ({
+          backdropFilter: ownerState.invisible ? 'none' : 'blur(2px)',
+        }),
       },
     },
     MuiLinearProgress: {
@@ -565,11 +595,31 @@ const theme = createTheme({
         },
       },
     },
-    // TextField select supplies its own OutlinedInput and bypasses Select's styled root.
     MuiOutlinedInput: {
       styleOverrides: {
         root: ({ theme }) => ({
-          '&.MuiSelect-root, .MuiAutocomplete-root &': dropdownField(theme),
+          borderRadius: 12,
+          '&:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline': {
+            borderColor: theme.vars.palette.divider,
+          },
+          '&:hover:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline':
+            {
+              borderColor: theme.vars.palette.text.secondary,
+            },
+          '&.Mui-focused:not(.Mui-error, .Mui-disabled) .MuiOutlinedInput-notchedOutline':
+            {
+              borderWidth: 1,
+              borderColor: theme.vars.palette.text.primary,
+            },
+        }),
+      },
+    },
+    MuiInputLabel: {
+      styleOverrides: {
+        root: ({ theme }) => ({
+          '&.Mui-focused:not(.Mui-error)': {
+            color: theme.vars.palette.text.primary,
+          },
         }),
       },
     },
@@ -577,19 +627,11 @@ const theme = createTheme({
       defaultProps: {
         slotProps: { paper: dropdownPaper, listbox: dropdownList },
       },
-      styleOverrides: {
-        root: ({ theme }) => ({
-          '& .MuiInputLabel-root.Mui-focused:not(.Mui-error)': {
-            color: theme.vars.palette.text.primary,
-          },
-        }),
-      },
     },
     MuiSelect: {
       defaultProps: {
         MenuProps: {
           slotProps: {
-            backdrop: { sx: { backdropFilter: 'none' } },
             paper: dropdownPaper,
             list: dropdownList,
           },
@@ -602,11 +644,12 @@ const theme = createTheme({
     MuiMenuItem: {
       styleOverrides: {
         root: ({ theme }) => ({
-          '&.Mui-selected': {
-            backgroundColor: 'transparent',
-            '&:hover': {
-              backgroundColor: theme.vars.palette.surface.subtle,
-            },
+          minHeight: 36,
+          fontSize: 14,
+          [theme.breakpoints.down('sm')]: { minHeight: 44 },
+          '&.Mui-selected, &.Mui-selected:hover': {
+            backgroundColor: theme.vars.palette.action.hover,
+            fontWeight: 600,
           },
           '&:hover': {
             backgroundColor: theme.vars.palette.surface.subtle,

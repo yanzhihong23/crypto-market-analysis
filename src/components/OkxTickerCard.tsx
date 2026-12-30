@@ -232,16 +232,11 @@ const CardActions = memo(function CardActions({
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
           slotProps={{
-            backdrop: { sx: { backdropFilter: 'none' } },
             paper: {
-              sx: (theme) => ({
+              sx: {
                 mt: 0.5,
                 minWidth: 188,
                 maxWidth: 'min(300px, 90vw)',
-                borderRadius: '12px',
-                border: `1px solid ${theme.vars.palette.surface.border}`,
-                backgroundImage: 'none',
-                boxShadow: theme.vars.palette.surface.shadow,
                 '& .MuiMenuItem-root': {
                   gap: 1.25,
                   fontSize: 14,
@@ -249,7 +244,7 @@ const CardActions = memo(function CardActions({
                   '@media (pointer: coarse)': { minHeight: 46 },
                 },
                 '& .MuiSvgIcon-root': { fontSize: 18 },
-              }),
+              },
             },
           }}
         >
@@ -635,16 +630,14 @@ function OkxTickerCard({ instId }: { instId: string }) {
           onTouchStart={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
         >
-          <DialogTitle sx={{ fontSize: 17, fontWeight: 600 }}>
-            {messages.card.confirmRemoval(instId)}
-          </DialogTitle>
+          <DialogTitle>{messages.card.confirmRemoval(instId)}</DialogTitle>
           <DialogContent>
             <DialogContentText sx={{ fontSize: 14 }}>
               {messages.card.removalNote}
             </DialogContentText>
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-            <Button autoFocus onClick={cancelRemoval} color="inherit">
+          <DialogActions>
+            <Button variant="outlined" autoFocus onClick={cancelRemoval}>
               {messages.common.cancel}
             </Button>
             <Button variant="contained" color="error" onClick={handleRemove}>

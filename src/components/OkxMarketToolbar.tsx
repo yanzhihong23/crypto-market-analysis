@@ -208,7 +208,7 @@ export default function OkxMarketToolbar() {
 
     const hasActiveFilter = boardFilter !== 'all'
 
-    return (
+    const mobileToolbar = (
       <Box
         sx={(th) => ({
           mb: 2,
@@ -421,8 +421,15 @@ export default function OkxMarketToolbar() {
             </Stack>
           </Stack>
         </Collapse>
-        {newGroupDialog}
       </Box>
+    )
+
+    // Keep the dialog mounted when rotating across the mobile breakpoint.
+    return (
+      <>
+        {mobileToolbar}
+        {newGroupDialog}
+      </>
     )
   }
 
