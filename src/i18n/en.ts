@@ -209,20 +209,19 @@ export const en = {
   backup: {
     title: 'Workspace Backup',
     actionHint: 'Export or import watchlist, groups, and alert settings',
-    subtitle:
-      'Back up or migrate your watchlist, groups, pins, target price alerts, and per-symbol mute rules as a single JSON file.',
-    currentTitle: 'Current workspace',
-    previewTitle: 'Ready to restore',
-    summary: (
-      symbols: number,
-      groups: number,
-      rules: number,
-      overrides: number,
-    ) =>
-      `${symbols} symbols · ${groups} groups · ${rules} price alerts · ${overrides} overrides`,
+    currentTitle: 'Back up current settings',
+    metrics: ['Symbols', 'Groups', 'Price alerts', 'Overrides'],
+    restoreTitle: 'Restore from backup',
+    restoreHint:
+      'Choose a file or paste JSON. You’ll review it before replacing your settings.',
+    previewTitle: 'Backup preview',
+    warning: 'Restoring will replace your current workspace settings.',
     exportFile: 'Export JSON',
-    copyJson: 'Copy',
-    importFile: 'Choose JSON file',
+    copyJson: 'Copy JSON',
+    importFile: 'Choose file',
+    pasteJson: 'Paste JSON',
+    pasteFailed:
+      'Clipboard unavailable. Press ⌘V or Ctrl+V here, or choose a backup file.',
     confirmImport: 'Restore workspace',
     exported: 'Workspace backup downloaded.',
     copied: 'Workspace JSON copied to clipboard.',

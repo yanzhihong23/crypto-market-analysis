@@ -185,20 +185,23 @@ export const zh: Messages = {
   backup: {
     title: '配置备份与恢复',
     actionHint: '导出或导入自选列表、分组、价格预警与静音配置',
-    subtitle:
-      '将当前自选、自定义分组、置顶、价格预警与单品种静音配置导出为 JSON，方便跨设备同步或备份恢复。',
-    currentTitle: '当前工作区配置',
-    previewTitle: '即将恢复的配置',
-    summary: (symbols, groups, rules, overrides) =>
-      `${symbols} 个合约 · ${groups} 个分组 · ${rules} 条价格预警 · ${overrides} 个单独提醒规则`,
+    currentTitle: '备份当前配置',
+    metrics: ['自选合约', '分组', '价格预警', '单独提醒'],
+    restoreTitle: '从备份恢复',
+    restoreHint: '选择文件或直接粘贴 JSON，确认后才会覆盖当前配置。',
+    previewTitle: '待恢复的配置',
+    warning: '恢复后将覆盖当前工作区配置。',
     exportFile: '导出 JSON',
-    copyJson: '复制',
-    importFile: '选择备份 JSON',
+    copyJson: '复制 JSON',
+    importFile: '选择文件',
+    pasteJson: '粘贴 JSON',
+    pasteFailed:
+      '无法读取剪贴板。请在此窗口按 ⌘V 或 Ctrl+V 粘贴，或选择备份文件。',
     confirmImport: '确认恢复配置',
     exported: '已下载工作区配置备份文件。',
     copied: '已将配置 JSON 复制到剪贴板。',
     copyFailed: '无法写入剪贴板。',
-    invalidFile: '不是有效的 Vigil 工作区备份 JSON 文件。',
+    invalidFile: '无效的备份，请选择或粘贴 Vigil 导出的 JSON。',
     imported: (symbols) => `已恢复工作区配置（共 ${symbols} 个自选合约）。`,
   },
 

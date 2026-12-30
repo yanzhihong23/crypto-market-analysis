@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Dialog,
-  DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
@@ -13,6 +12,7 @@ import {
 } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
+import ContentPasteRoundedIcon from '@mui/icons-material/ContentPasteRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
 import { type ChangeEvent, useCallback, useRef, useState } from 'react'
@@ -82,23 +82,33 @@ export default function WorkspaceBackupDialog({
     }
   }, [t.backup])
 
-  const handleFileChange = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0]
-      event.target.value = ''
-      if (!file) return
+  const readId = useRef(0)
 
-      const result = parseWorkspaceBackup(await file.text())
-      if (!result.ok) {
-        setPendingBackup(null)
+  const previewBackup = async (
+    read: () => Promise<string>,
+    failure: string,
+  ) => {
+    const id = ++readId.current
+    setNotice(null)
+    setPendingBackup(null)
+    try {
+      const result = parseWorkspaceBackup(await read())
+      if (id !== readId.current) return
+      if (result.ok) {
+        setPendingBackup(result.backup)
+      } else {
         setNotice({ severity: 'error', text: t.backup.invalidFile })
-        return
       }
-      setNotice(null)
-      setPendingBackup(result.backup)
-    },
-    [t.backup],
-  )
+    } catch {
+      if (id === readId.current) setNotice({ severity: 'error', text: failure })
+    }
+  }
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) void previewBackup(() => file.text(), t.backup.invalidFile)
+  }
 
   const handleConfirmImport = useCallback(() => {
     if (!pendingBackup) return
@@ -114,12 +124,19 @@ export default function WorkspaceBackupDialog({
     <Dialog
       open={open}
       onClose={handleClose}
+      onPaste={(event) => {
+        event.preventDefault()
+        const text = event.clipboardData.getData('text/plain')
+        void previewBackup(async () => text, t.backup.pasteFailed)
+      }}
       fullWidth
       maxWidth="xs"
       slotProps={{
         paper: {
           sx: (theme) => ({
             border: `1px solid ${theme.vars.palette.surface.border}`,
+            m: { xs: 1.5, sm: 4 },
+            width: { xs: 'calc(100% - 24px)', sm: '100%' },
             backgroundImage: 'none',
           }),
         },
@@ -127,7 +144,7 @@ export default function WorkspaceBackupDialog({
     >
       <DialogTitle
         sx={{
-          px: 3,
+          px: { xs: 2, sm: 3 },
           pt: 2.5,
           pb: 1.5,
           display: 'flex',
@@ -149,122 +166,99 @@ export default function WorkspaceBackupDialog({
         </IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ px: 3, pb: 1, pt: 0.5 }}>
-        <Stack sx={{ gap: 2 }}>
-          <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
-            {t.backup.subtitle}
-          </Typography>
-
-          <Box
-            sx={(theme) => ({
-              p: 1.5,
-              borderRadius: '10px',
-              backgroundColor: theme.vars.palette.surface.subtle,
-            })}
-          >
-            <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 0.5 }}>
-              {t.backup.currentTitle}
-            </Typography>
-            <Typography sx={{ fontSize: 13, fontWeight: 500, ...numericFont }}>
-              {t.backup.summary(
-                instCount,
-                groupCount,
-                priceRuleCount,
-                overrideCount,
-              )}
-            </Typography>
-          </Box>
-
-          <Stack direction="row" sx={{ gap: 1 }}>
-            <Button
-              size="small"
-              variant="contained"
-              fullWidth
-              startIcon={<DownloadRoundedIcon sx={{ fontSize: 17 }} />}
-              onClick={handleDownload}
-            >
-              {t.backup.exportFile}
-            </Button>
-            <Button
-              size="small"
-              variant="outlined"
-              startIcon={<ContentCopyRoundedIcon sx={{ fontSize: 16 }} />}
-              onClick={() => void handleCopy()}
-              sx={{ flexShrink: 0 }}
-            >
-              {t.backup.copyJson}
-            </Button>
-          </Stack>
-
-          <Divider />
-
-          <Stack sx={{ gap: 1 }}>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              hidden
-              onChange={(event) => void handleFileChange(event)}
+      <DialogContent sx={{ px: { xs: 2, sm: 3 }, pb: 3 }}>
+        <Stack sx={{ gap: 2.5 }}>
+          <Stack sx={{ gap: 1.25 }}>
+            <Typography variant="subtitle2">{t.backup.currentTitle}</Typography>
+            <BackupMetrics
+              counts={[instCount, groupCount, priceRuleCount, overrideCount]}
             />
-            <Button
-              size="small"
-              variant="outlined"
-              fullWidth
-              startIcon={<UploadFileOutlinedIcon sx={{ fontSize: 17 }} />}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              {t.backup.importFile}
-            </Button>
-
-            {pendingBackup && (
-              <Box
-                sx={(theme) => ({
-                  p: 1.5,
-                  borderRadius: '10px',
-                  border: `1px solid ${theme.vars.palette.signal.main}`,
-                  backgroundColor: theme.vars.palette.signal.surface,
-                })}
+            <Box sx={actions}>
+              <Button
+                variant="contained"
+                startIcon={<DownloadRoundedIcon />}
+                onClick={handleDownload}
               >
-                <Typography
-                  sx={{ fontSize: 12, fontWeight: 600, color: 'signal.main' }}
-                >
-                  {t.backup.previewTitle}
-                </Typography>
-                <Typography
-                  sx={{
-                    fontSize: 12,
-                    color: 'text.primary',
-                    mt: 0.5,
-                    ...numericFont,
-                  }}
-                >
-                  {t.backup.summary(
+                {t.backup.exportFile}
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<ContentCopyRoundedIcon />}
+                onClick={handleCopy}
+              >
+                {t.backup.copyJson}
+              </Button>
+            </Box>
+          </Stack>
+          <Divider />
+          <Stack sx={{ gap: 1.25 }} aria-live="polite">
+            <Box>
+              <Typography variant="subtitle2">
+                {pendingBackup ? t.backup.previewTitle : t.backup.restoreTitle}
+              </Typography>
+              <Typography
+                sx={{
+                  mt: 0.5,
+                  fontSize: 13,
+                  color: pendingBackup ? 'warning.main' : 'text.secondary',
+                }}
+              >
+                {pendingBackup ? t.backup.warning : t.backup.restoreHint}
+              </Typography>
+            </Box>
+            {pendingBackup ? (
+              <>
+                <BackupMetrics
+                  counts={[
                     pendingBackup.watchlist.instIds.length,
                     pendingBackup.watchlist.groups.length,
                     pendingBackup.alerts.priceRules.length,
                     Object.keys(pendingBackup.alerts.symbolAlertModes).length,
-                  )}
-                </Typography>
-                <Stack direction="row" sx={{ gap: 1, mt: 1.25 }}>
+                  ]}
+                />
+                <Box sx={actions}>
                   <Button
-                    size="small"
-                    variant="contained"
-                    onClick={handleConfirmImport}
-                  >
-                    {t.backup.confirmImport}
-                  </Button>
-                  <Button
-                    size="small"
+                    variant="outlined"
                     onClick={() => setPendingBackup(null)}
-                    sx={{ color: 'text.secondary' }}
                   >
                     {t.common.cancel}
                   </Button>
-                </Stack>
+                  <Button variant="contained" onClick={handleConfirmImport}>
+                    {t.backup.confirmImport}
+                  </Button>
+                </Box>
+              </>
+            ) : (
+              <Box sx={actions}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  onChange={handleFileChange}
+                />
+                <Button
+                  variant="outlined"
+                  startIcon={<UploadFileOutlinedIcon />}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {t.backup.importFile}
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<ContentPasteRoundedIcon />}
+                  onClick={() =>
+                    void previewBackup(
+                      () => navigator.clipboard.readText(),
+                      t.backup.pasteFailed,
+                    )
+                  }
+                >
+                  {t.backup.pasteJson}
+                </Button>
               </Box>
             )}
           </Stack>
-
           {notice && (
             <Alert
               severity={notice.severity}
@@ -276,16 +270,65 @@ export default function WorkspaceBackupDialog({
           )}
         </Stack>
       </DialogContent>
-
-      <DialogActions sx={{ px: 3, pb: 2, pt: 1 }}>
-        <Button
-          size="small"
-          onClick={handleClose}
-          sx={{ color: 'text.secondary' }}
-        >
-          {t.common.close}
-        </Button>
-      </DialogActions>
     </Dialog>
+  )
+}
+
+const actions = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+  gap: 1.25,
+  '& .MuiButton-root': {
+    px: 1,
+    minHeight: 40,
+    fontSize: 13,
+    borderRadius: '10px',
+  },
+}
+
+function BackupMetrics({
+  counts,
+}: {
+  counts: [number, number, number, number]
+}) {
+  const t = useMessages()
+  return (
+    <Box
+      component="dl"
+      sx={(theme) => ({
+        display: 'grid',
+        gridTemplateColumns: 'repeat(4, 1fr)',
+        m: 0,
+        py: 1.5,
+        borderRadius: '10px',
+        bgcolor: theme.vars.palette.surface.subtle,
+        textAlign: 'center',
+      })}
+    >
+      {t.backup.metrics.map((label, index) => (
+        <Stack
+          key={label}
+          sx={{
+            flexDirection: 'column-reverse',
+            gap: 0.25,
+            borderLeft: index ? 1 : 0,
+            borderColor: 'divider',
+          }}
+        >
+          <Typography
+            component="dt"
+            sx={{ fontSize: 12, color: 'text.secondary' }}
+          >
+            {label}
+          </Typography>
+          <Typography
+            component="dd"
+            sx={{ ...numericFont, fontWeight: 600, fontSize: 18 }}
+          >
+            {counts[index]}
+          </Typography>
+        </Stack>
+      ))}
+    </Box>
   )
 }
