@@ -66,10 +66,8 @@ export function formatNumber(num: number, digits?: number) {
 /**
  * Formats a number to a compact format.
  *
- * Stays English on a Chinese board, which is the one deliberate exception to the
- * translation: Chinese groups by ten thousands, so `4.2b` reads `42亿` there, and
- * the wider label wraps a card's four chips onto a second line. The row fits on
- * one only because these abbreviations are this short.
+ * Use en-US for K/M/B/T in both interface languages. The short uppercase
+ * suffixes keep the four metric chips on one line and distinguish M from minutes.
  *
  * @param val - The number to format.
  * @returns The formatted number.
@@ -78,7 +76,7 @@ export function compactNumberFormatter(
   val: number,
   minimumFractionDigits?: number,
 ) {
-  return formatterOf(`compact:${minimumFractionDigits}`, 'en-GB', {
+  return formatterOf(`compact:${minimumFractionDigits}`, 'en-US', {
     notation: 'compact',
     compactDisplay: 'short',
     minimumFractionDigits,
