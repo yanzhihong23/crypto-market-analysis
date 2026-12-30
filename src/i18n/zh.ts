@@ -243,6 +243,8 @@ export const zh: Messages = {
   },
 
   toolbar: {
+    radar: '雷达',
+    backup: '备份',
     controls: '显示设置',
     sortBy: '排序',
     sortDefault: '默认',

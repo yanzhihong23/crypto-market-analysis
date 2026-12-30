@@ -12,7 +12,6 @@ import {
 } from '@dnd-kit/core'
 import { Box, ButtonBase, Stack, Typography } from '@mui/material'
 import AddIcon from '@mui/icons-material/Add'
-import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutlined'
 import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded'
 import { Suspense, memo, useCallback, useMemo, useState } from 'react'
 
@@ -26,6 +25,7 @@ import {
 import { lazyPage } from '../utils/lazyPage'
 import { useMessages } from '../i18n'
 
+import MarketToolbarIcon from './MarketToolbarIcon'
 import OkxGroupSection from './OkxGroupSection'
 import OkxTickerCard from './OkxTickerCard'
 import SymbolAvatar from './SymbolAvatar'
@@ -301,7 +301,7 @@ function OkxGroupedBoard({
                 },
               })}
             >
-              <CreateNewFolderOutlinedIcon sx={{ fontSize: 17 }} />
+              <MarketToolbarIcon name="group" />
               {t.groups.newGroup}
             </ButtonBase>
           </Stack>

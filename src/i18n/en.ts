@@ -262,6 +262,8 @@ export const en = {
   },
 
   toolbar: {
+    radar: 'Radar',
+    backup: 'Backup',
     controls: 'Display options',
     sortBy: 'Sort by',
     sortDefault: 'Default',
