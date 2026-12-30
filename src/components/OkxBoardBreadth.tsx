@@ -113,7 +113,8 @@ function OkxBoardBreadth({
           display: isSection ? 'flex' : { xs: 'none', md: 'flex' },
           alignItems: 'center',
           gap: isSection ? 0.75 : 1,
-          ml: isSection ? 0 : 'auto',
+          ml: isSection ? 0 : 1,
+          whiteSpace: 'nowrap',
           flexShrink: 0,
           userSelect: 'none',
         }}
@@ -124,7 +125,9 @@ function OkxBoardBreadth({
         <Box
           aria-hidden
           sx={{
-            display: isSection ? { xs: 'none', sm: 'block' } : 'block',
+            display: isSection
+              ? { xs: 'none', sm: 'block' }
+              : { xs: 'none', lg: 'block' },
             position: 'relative',
             width: isSection ? 36 : 48,
             height: 4,

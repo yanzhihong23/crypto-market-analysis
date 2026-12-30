@@ -2,7 +2,6 @@ import {
   Box,
   ButtonBase,
   Collapse,
-  Divider,
   Stack,
   ToggleButton,
   ToggleButtonGroup,
@@ -25,7 +24,7 @@ import {
 } from '../store/useOkxDetailStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { lazyPage } from '../utils/lazyPage'
-import { useMessages } from '../i18n'
+import { useLocale, useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
 import MarketToolbarIcon from './MarketToolbarIcon'
@@ -71,6 +70,7 @@ export default function OkxMarketToolbar() {
   const activity = useOkxSignalActivitySummary(instIds)
   const t = useMessages()
   const theme = useTheme()
+  const english = useLocale() === 'en'
   const compact = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })
   const [expanded, setExpanded] = useState(false)
   const [newGroupOpen, setNewGroupOpen] = useState(false)
@@ -426,40 +426,79 @@ export default function OkxMarketToolbar() {
     )
   }
 
+  // Reserve a full row before the first quote arrives. Live counts should
+  // never push the summary below the controls or move the cards under a pointer.
+  const singleRow = english ? 1680 : theme.breakpoints.values.xl
+  const denseRow = theme.breakpoints.between(singleRow, singleRow + 192)
   return (
     <>
       <Stack
         direction="row"
         sx={{
           alignItems: 'center',
-          gap: 2,
           flexWrap: 'wrap',
+          columnGap: 2,
+          rowGap: 1.25,
           mb: 2.5,
-          '@media (min-width: 1200px) and (max-width: 1359px)': {
-            '& .MuiToggleButtonGroup-root .MuiToggleButton-root': { px: 1 },
-          },
         }}
       >
-        <SegmentedToggle
-          label={t.toolbar.sortBy}
-          value={sortBy}
-          options={sorts}
-          onChange={setSortBy}
-        />
-        <SegmentedToggle
-          label={t.toolbar.openTime}
-          value={openTime}
-          options={openTimes}
-          onChange={setOpenTime}
-        />
         <Stack
           direction="row"
-          sx={{ alignItems: 'center', gap: 1.25, flexWrap: 'wrap' }}
+          sx={{
+            alignItems: 'center',
+            gap: 2,
+            flexWrap: 'wrap',
+            rowGap: 1,
+            whiteSpace: 'nowrap',
+            '& > *': { flexShrink: 0 },
+            '& .MuiToggleButtonGroup-root .MuiToggleButton-root': {
+              [denseRow]: { px: 0.75 },
+              [theme.breakpoints.down(840)]: { px: 0.75 },
+            },
+            [theme.breakpoints.down(710)]: {
+              gap: 1,
+              '& .MuiToggleButtonGroup-root .MuiToggleButton-root': {
+                px: 0.375,
+                fontSize: 12,
+              },
+            },
+          }}
+        >
+          <SegmentedToggle
+            label={t.toolbar.sortBy}
+            value={sortBy}
+            options={sorts}
+            onChange={setSortBy}
+          />
+          <SegmentedToggle
+            label={t.toolbar.openTime}
+            value={openTime}
+            options={openTimes}
+            onChange={setOpenTime}
+          />
+        </Stack>
+        <Stack
+          direction="row"
+          sx={{
+            flex: '1 0 100%',
+            [theme.breakpoints.up(singleRow)]: { flexBasis: 'auto' },
+            alignItems: 'center',
+            gap: 1.25,
+            [denseRow]: { '& button': { px: 0.625, gap: 0.5 } },
+            [theme.breakpoints.down(1040)]: {
+              gap: 0.75,
+              '& button': { px: 0.5, gap: 0.5, fontSize: 12 },
+              [theme.breakpoints.down(640)]: { '& button': { px: 0.375 } },
+            },
+          }}
         >
           {displayButtons}
           {focusFilterButtons}
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.25 }}>
-            <Divider orientation="vertical" sx={{ height: 18, mr: 0.75 }} />
+          <OkxBoardBreadth />
+          <Stack
+            direction="row"
+            sx={{ alignItems: 'center', gap: 0.25, ml: 'auto' }}
+          >
             {actions.map((action) => (
               <Tooltip key={action.icon} title={action.hint} arrow>
                 <ButtonBase
@@ -483,7 +522,6 @@ export default function OkxMarketToolbar() {
             ))}
           </Stack>
         </Stack>
-        <OkxBoardBreadth />
       </Stack>
       {newGroupDialog}
     </>
