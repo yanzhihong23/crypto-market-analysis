@@ -102,7 +102,7 @@ export const en = {
     confirmClear: 'Clear history',
     clearTitle: 'Clear alert history?',
     clearHint:
-      'This deletes all records and tracking statistics. Active price alerts will stay in place.',
+      'Only recent alerts and their tracking summary will be cleared. History on the Stats page, active price alerts and notification settings will be preserved.',
     metrics: ['Tracked', '15m follow-through', 'Avg. signed move'],
     expand: 'Show details',
     collapse: 'Hide details',

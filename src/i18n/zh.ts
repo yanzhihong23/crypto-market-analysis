@@ -89,7 +89,8 @@ export const zh: Messages = {
     what: '自选合约出现异动或触发目标价后，记录会显示在这里。',
     confirmClear: '确认清空',
     clearTitle: '清空提醒记录？',
-    clearHint: '所有历史记录和跟踪统计将被删除。监控中的价格预警会保留。',
+    clearHint:
+      '仅清空最近提醒及其跟踪摘要。「统计」页的历史数据、价格预警和提醒设置都会保留。',
     metrics: ['已跟踪', '15 分钟延续率', '方向均幅'],
     expand: '展开详情',
     collapse: '收起详情',

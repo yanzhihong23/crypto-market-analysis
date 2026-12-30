@@ -124,10 +124,31 @@ export default function AlertHistory({
           openDetail={openDetail}
         />
       ))}
-      <Dialog open={confirm} onClose={() => setConfirm(false)} maxWidth="xs">
-        <DialogTitle>{t.alerts.clearTitle}</DialogTitle>
+      <Dialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        maxWidth="xs"
+        fullWidth
+        aria-describedby="clear-alerts-description"
+        slotProps={{
+          paper: {
+            sx: (theme) => ({
+              border: `1px solid ${theme.vars.palette.surface.border}`,
+              m: { xs: 1.5, sm: 4 },
+              width: { xs: 'calc(100% - 24px)', sm: '100%' },
+              backgroundImage: 'none',
+            }),
+          },
+        }}
+      >
+        <DialogTitle sx={{ fontSize: 16, fontWeight: 600 }}>
+          {t.alerts.clearTitle}
+        </DialogTitle>
         <DialogContent>
-          <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>
+          <Typography
+            id="clear-alerts-description"
+            sx={{ fontSize: 14, lineHeight: 1.65, color: 'text.secondary' }}
+          >
             {t.alerts.clearHint}
           </Typography>
         </DialogContent>
