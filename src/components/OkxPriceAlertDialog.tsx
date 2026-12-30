@@ -3,7 +3,6 @@ import {
   Button,
   ButtonBase,
   Dialog,
-  DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
@@ -12,6 +11,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded'
+import TrendingDownRounded from '@mui/icons-material/TrendingDownRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 
@@ -26,7 +27,6 @@ import {
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
-import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import SymbolAvatar from './SymbolAvatar'
 
 const QUICK_OFFSETS = [-5, -2, 2, 5] as const
@@ -61,14 +61,17 @@ export default function OkxPriceAlertDialog({
   const [priceInput, setPriceInput] = useState('')
   const [direction, setDirection] = useState<PriceAlertDirection>('above')
   const [directionManual, setDirectionManual] = useState(false)
-  const [note, setNote] = useState('')
+  const [customNote, setCustomNote] = useState<string | null>(null)
+  const [presetNote, setPresetNote] = useState('')
+  const note = customNote ?? presetNote
 
   useEffect(() => {
     if (open) {
       setPriceInput('')
       setDirection('above')
       setDirectionManual(false)
-      setNote('')
+      setCustomNote(null)
+      setPresetNote('')
     }
   }, [open, instId])
 
@@ -81,12 +84,13 @@ export default function OkxPriceAlertDialog({
 
   const symbol = instId.split('-')[0]
 
-  const directionOptions: SegmentedOption<PriceAlertDirection>[] = [
-    { value: 'above', label: t.priceAlert.above },
-    { value: 'below', label: t.priceAlert.below },
-  ]
+  const directionOptions = [
+    { value: 'above', label: t.priceAlert.above, Icon: TrendingUpRounded },
+    { value: 'below', label: t.priceAlert.below, Icon: TrendingDownRounded },
+  ] as const
 
   const handlePriceChange = (raw: string) => {
+    setPresetNote('')
     setPriceInput(raw)
     if (directionManual || !hasLivePrice) return
     const num = Number(raw)
@@ -97,6 +101,7 @@ export default function OkxPriceAlertDialog({
 
   const handlePreset = (offsetPercent: number) => {
     if (!hasLivePrice) return
+    setPresetNote('')
     const next = livePrice * (1 + offsetPercent / 100)
     setPriceInput(roundToPrecision(next, ticker.last))
     setDirection(offsetPercent > 0 ? 'above' : 'below')
@@ -122,17 +127,11 @@ export default function OkxPriceAlertDialog({
   )
 
   const handleQuickLevel = (level: QuickPriceLevel) => {
-    setPriceInput(
-      hasLivePrice
-        ? roundToPrecision(level.price, ticker.last)
-        : String(level.price),
-    )
+    setPriceInput(String(level.price))
+    setPresetNote(level.note)
     if (hasLivePrice) {
       setDirection(level.price >= livePrice ? 'above' : 'below')
       setDirectionManual(false)
-    }
-    if (!note.trim()) {
-      setNote(level.note)
     }
   }
 
@@ -146,7 +145,8 @@ export default function OkxPriceAlertDialog({
       note,
     })
     setPriceInput('')
-    setNote('')
+    setCustomNote(null)
+    setPresetNote('')
     setDirectionManual(false)
   }
 
@@ -166,15 +166,21 @@ export default function OkxPriceAlertDialog({
         paper: {
           sx: (theme) => ({
             border: `1px solid ${theme.vars.palette.surface.border}`,
+            m: { xs: 1.5, sm: 4 },
+            width: { xs: 'calc(100% - 24px)', sm: '100%' },
             backgroundImage: 'none',
           }),
         },
       }}
     >
-      <form onSubmit={handleSubmit}>
+      <Box
+        component="form"
+        onSubmit={handleSubmit}
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      >
         <DialogTitle
           sx={{
-            px: 3,
+            px: { xs: 2, sm: 3 },
             pt: 2.5,
             pb: 1.5,
             display: 'flex',
@@ -184,7 +190,7 @@ export default function OkxPriceAlertDialog({
           }}
         >
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25 }}>
-            <SymbolAvatar instId={instId} size={24} />
+            <SymbolAvatar instId={instId} size={32} />
             <Stack>
               <Typography
                 sx={{ fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}
@@ -214,20 +220,83 @@ export default function OkxPriceAlertDialog({
           </IconButton>
         </DialogTitle>
 
-        <DialogContent sx={{ px: 3, pb: 0, pt: 0.5 }}>
-          <Stack sx={{ gap: 1.75 }}>
-            <SegmentedToggle
-              label={t.priceAlert.direction}
-              value={direction}
-              options={directionOptions}
-              onChange={(next) => {
-                setDirection(next)
-                setDirectionManual(true)
+        <DialogContent sx={{ px: { xs: 2, sm: 3 }, pb: 3, pt: 0.5 }}>
+          <Stack
+            sx={{
+              gap: 1.75,
+              '& .MuiOutlinedInput-root': { borderRadius: '10px' },
+            }}
+          >
+            <Box
+              role="group"
+              aria-label={t.priceAlert.direction}
+              sx={{
+                display: 'flex',
+                p: 0.5,
+                gap: 0.5,
+                bgcolor: 'surface.subtle',
+                borderRadius: '12px',
               }}
-            />
-
+            >
+              {directionOptions.map(({ value, label, Icon }) => {
+                const active = direction === value
+                const color = value === 'above' ? 'market.up' : 'market.down'
+                return (
+                  <ButtonBase
+                    key={value}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setDirection(value)
+                      setDirectionManual(true)
+                    }}
+                    sx={{
+                      flex: 1,
+                      gap: 0.75,
+                      minHeight: 36,
+                      borderRadius: '9px',
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: active ? color : 'text.secondary',
+                      bgcolor: active ? 'background.paper' : 'transparent',
+                      '&:hover': { color },
+                      '&.Mui-focusVisible': {
+                        outline: '2px solid currentColor',
+                      },
+                    }}
+                  >
+                    <Icon sx={{ fontSize: 19 }} />
+                    {label}
+                  </ButtonBase>
+                )
+              })}
+            </Box>
             <Stack sx={{ gap: 1 }}>
+              <Stack
+                direction="row"
+                sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+              >
+                <Typography
+                  component="label"
+                  htmlFor="alert-target"
+                  variant="subtitle2"
+                >
+                  {t.priceAlert.targetLabel}
+                </Typography>
+                {validPrice && hasLivePrice && (
+                  <Typography
+                    sx={{
+                      ...numericFont,
+                      fontSize: 13,
+                      color:
+                        parsedPrice >= livePrice ? 'market.up' : 'market.down',
+                    }}
+                  >
+                    {distanceText(parsedPrice)}
+                  </Typography>
+                )}
+              </Stack>
               <TextField
+                id="alert-target"
                 autoFocus
                 fullWidth
                 size="small"
@@ -236,101 +305,115 @@ export default function OkxPriceAlertDialog({
                 placeholder={
                   hasLivePrice ? ticker.last : t.priceAlert.targetPlaceholder
                 }
-                slotProps={{
-                  htmlInput: {
-                    inputMode: 'decimal',
-                    'aria-label': t.priceAlert.targetLabel,
-                  },
+                error={!!priceInput && !validPrice}
+                helperText={
+                  priceInput && !validPrice ? t.priceAlert.invalidPrice : null
+                }
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                sx={{
+                  '& input': { ...numericFont, fontSize: 20, fontWeight: 500 },
                 }}
-                sx={(theme) => ({
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '12px',
-                    ...numericFont,
-                  },
-                  '& .MuiOutlinedInput-notchedOutline': {
-                    borderColor: theme.vars.palette.divider,
-                  },
-                  '& .Mui-focused .MuiOutlinedInput-notchedOutline': {
-                    borderWidth: '1px',
-                    borderColor: theme.vars.palette.text.primary,
-                  },
-                })}
               />
-
               {hasLivePrice && (
-                <Stack direction="row" sx={{ gap: 0.75, flexWrap: 'wrap' }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4,1fr)',
+                    gap: 1,
+                  }}
+                >
                   {QUICK_OFFSETS.map((offset) => (
                     <ButtonBase
                       key={offset}
                       onClick={() => handlePreset(offset)}
-                      sx={(theme) => ({
-                        px: 1.25,
-                        py: 0.375,
-                        borderRadius: '8px',
-                        fontSize: 12,
-                        fontWeight: 500,
+                      sx={{
+                        ...presetStyle,
                         ...numericFont,
                         color: offset > 0 ? 'market.up' : 'market.down',
-                        backgroundColor: theme.vars.palette.surface.subtle,
-                        '&:hover': {
-                          backgroundColor: theme.vars.palette.action.hover,
-                        },
-                      })}
+                        fontSize: 13,
+                      }}
                     >
-                      {offset > 0 ? `+${offset}%` : `${offset}%`}
+                      {offset > 0 ? '+' : ''}
+                      {offset}%
                     </ButtonBase>
                   ))}
-                </Stack>
+                </Box>
               )}
-
               {quickLevels.length > 0 && (
-                <Stack direction="row" sx={{ gap: 0.75, flexWrap: 'wrap' }}>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2,minmax(0,1fr))',
+                    gap: 1,
+                  }}
+                >
                   {quickLevels.map((level) => (
                     <ButtonBase
                       key={level.key}
                       onClick={() => handleQuickLevel(level)}
-                      sx={(theme) => ({
-                        px: 1,
-                        py: 0.375,
-                        borderRadius: '8px',
-                        fontSize: 11,
-                        fontWeight: 500,
-                        color: 'text.secondary',
-                        backgroundColor: theme.vars.palette.surface.subtle,
-                        '&:hover': {
-                          color: 'text.primary',
-                          backgroundColor: theme.vars.palette.action.hover,
-                        },
-                      })}
+                      sx={{
+                        ...presetStyle,
+                        px: 1.25,
+                        gap: 0.5,
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        py: 0.75,
+                        color:
+                          validPrice && parsedPrice === level.price
+                            ? 'primary.main'
+                            : 'text.primary',
+                      }}
                     >
-                      {level.label}
+                      <Typography
+                        component="span"
+                        sx={{ fontSize: 12, color: 'text.secondary' }}
+                      >
+                        {level.label}
+                      </Typography>
+                      <Typography
+                        component="span"
+                        sx={{
+                          ...numericFont,
+                          fontSize: 12,
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {level.price}
+                      </Typography>
                     </ButtonBase>
                   ))}
-                </Stack>
+                </Box>
               )}
             </Stack>
-
             <TextField
               fullWidth
               size="small"
               value={note}
-              onChange={(event) => setNote(event.target.value)}
+              onChange={(event) => setCustomNote(event.target.value)}
               placeholder={t.priceAlert.notePlaceholder}
               slotProps={{
-                htmlInput: { maxLength: 40 },
+                htmlInput: {
+                  maxLength: 40,
+                  'aria-label': t.priceAlert.notePlaceholder,
+                },
               }}
-              sx={(theme) => ({
-                '& .MuiOutlinedInput-root': { borderRadius: '12px' },
-                '& .MuiOutlinedInput-notchedOutline': {
-                  borderColor: theme.vars.palette.divider,
-                },
-                '& .Mui-focused .MuiOutlinedInput-notchedOutline': {
-                  borderWidth: '1px',
-                  borderColor: theme.vars.palette.text.primary,
-                },
-              })}
             />
-
+            <Button
+              type="submit"
+              variant="contained"
+              fullWidth
+              disabled={!validPrice}
+              sx={{
+                minHeight: 44,
+                borderRadius: '10px',
+                '&.Mui-disabled': {
+                  color: 'text.secondary',
+                  bgcolor: 'surface.subtle',
+                },
+              }}
+            >
+              {t.priceAlert.add}
+            </Button>
             {rules.length > 0 && (
               <>
                 <Divider />
@@ -415,32 +498,16 @@ export default function OkxPriceAlertDialog({
             )}
           </Stack>
         </DialogContent>
-
-        <DialogActions sx={{ px: 3, pb: 2.5, pt: 2.5, gap: 1 }}>
-          <Button
-            size="small"
-            onClick={onClose}
-            sx={{ color: 'text.secondary' }}
-          >
-            {t.common.close}
-          </Button>
-          <Button
-            type="submit"
-            size="small"
-            variant="contained"
-            disabled={!validPrice}
-            sx={(theme) => ({
-              px: 2.5,
-              '&:disabled': {
-                color: theme.vars.palette.text.secondary,
-                background: theme.vars.palette.surface.subtle,
-              },
-            })}
-          >
-            {t.common.add}
-          </Button>
-        </DialogActions>
-      </form>
+      </Box>
     </Dialog>
   )
+}
+
+const presetStyle = {
+  minHeight: 34,
+  borderRadius: '8px',
+  fontWeight: 500,
+  bgcolor: 'surface.subtle',
+  '&:hover': { bgcolor: 'action.hover' },
+  '&.Mui-focusVisible': { outline: '2px solid currentColor' },
 }
