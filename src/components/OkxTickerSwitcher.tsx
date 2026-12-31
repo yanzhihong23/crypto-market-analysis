@@ -12,7 +12,6 @@ import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
-import StarIcon from '@mui/icons-material/Star'
 import {
   Fragment,
   memo,
@@ -29,6 +28,7 @@ import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import type { WatchlistSection } from '../utils/watchlistOrder'
 
+import TickerPinIcon from './TickerPinIcon'
 import SymbolAvatar from './SymbolAvatar'
 
 const SEARCH_THRESHOLD = 6
@@ -96,11 +96,7 @@ const TickerPickerRow = memo(function TickerPickerRow({
         >
           {symbol}
         </Typography>
-        {pinned && (
-          <StarIcon
-            sx={{ fontSize: 12, color: 'primary.main', flexShrink: 0 }}
-          />
-        )}
+        {pinned && <TickerPinIcon pinned size={14} />}
       </Stack>
 
       <Stack

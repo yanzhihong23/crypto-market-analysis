@@ -26,16 +26,10 @@ import {
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
-import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import BookmarkRemoveIcon from '@mui/icons-material/BookmarkRemoveOutlined'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import DriveFileMoveOutlinedIcon from '@mui/icons-material/DriveFileMoveOutlined'
-import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
-import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
-import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined'
 import QueryStatsIcon from '@mui/icons-material/QueryStats'
-import StarIcon from '@mui/icons-material/Star'
-import StarBorderIcon from '@mui/icons-material/StarBorder'
 
 import useOkxSignals from '../hooks/useOkxSignals'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
@@ -58,6 +52,8 @@ import { formatNumber } from '../utils'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
+import TickerPinIcon from './TickerPinIcon'
+import { AlertModeIcon, PriceAlertIcon } from './TickerAlertIcons'
 import { ObservationBadge } from './ObservationPanel'
 import OkxKlineChart from './OkxKlineChart'
 import TickerContainer from './TickerContainer'
@@ -111,26 +107,20 @@ const CardActions = memo(function CardActions({
     { mode: 'high-only', label: t.card.alertModeHighOnly },
     { mode: 'muted', label: t.card.alertModeMuted },
   ] as const
-  const pinIcon = pinned ? <StarIcon /> : <StarBorderIcon />
-  const bell = priceAlertTooltip ? (
-    <NotificationsActiveOutlinedIcon />
-  ) : (
-    <NotificationsNoneOutlinedIcon />
+  const pinIcon = <TickerPinIcon pinned={pinned} />
+  const priceAlertIcon = (
+    <PriceAlertIcon
+      active={Boolean(priceAlertTooltip)}
+      sx={{ color: priceAlertTooltip ? 'signal.main' : 'inherit' }}
+    />
   )
-  const modeIcon =
-    alertMode === 'muted' ? (
-      <NotificationsOffOutlinedIcon />
-    ) : (
-      <TuneRoundedIcon />
-    )
+  const modeIcon = <AlertModeIcon mode={alertMode} />
   const guard = { onMouseDown: stop, onTouchStart: stop, onDoubleClick: stop }
   return (
     <>
       {priceAlertTooltip && (
         <Tooltip title={priceAlertTooltip} arrow>
-          <NotificationsActiveOutlinedIcon
-            sx={{ fontSize: 14, color: 'signal.main' }}
-          />
+          <PriceAlertIcon active sx={{ fontSize: 14, color: 'signal.main' }} />
         </Tooltip>
       )}
       {desktop ? (
@@ -182,7 +172,7 @@ const CardActions = memo(function CardActions({
             aria-label={t.priceAlert.action}
             onClick={onOpenPriceAlert}
           >
-            {bell}
+            {priceAlertIcon}
           </IconButton>
           <IconButton
             data-action="alert"
@@ -257,7 +247,7 @@ const CardActions = memo(function CardActions({
                     onOpenPriceAlert()
                   }}
                 >
-                  {bell}
+                  {priceAlertIcon}
                   {t.priceAlert.action}
                 </MenuItem>,
                 <MenuItem
@@ -370,7 +360,6 @@ const cardIdentitySx = {
   gap: 0.5,
   minWidth: 0,
 } as const
-const pinIconSx = { fontSize: 14, color: 'primary.main' } as const
 const changeColSx = { alignItems: 'end', flexShrink: 0, ml: 'auto' } as const
 const chartSlotSx = { position: 'relative' } as const
 const PERCENT_SX = {
@@ -545,7 +534,7 @@ function OkxTickerCard({ instId }: { instId: string }) {
           >
             <OkxLogoSymbol instId={instId} />
           </ButtonBase>
-          {pinned && <StarIcon sx={pinIconSx} />}
+          {pinned && <TickerPinIcon pinned size={15} />}
           {alertMode !== 'default' && (
             <Tooltip
               title={
@@ -555,7 +544,8 @@ function OkxTickerCard({ instId }: { instId: string }) {
               }
               arrow
             >
-              <NotificationsOffOutlinedIcon
+              <AlertModeIcon
+                mode={alertMode}
                 sx={{
                   fontSize: 13,
                   color:

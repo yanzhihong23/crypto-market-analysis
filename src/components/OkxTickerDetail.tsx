@@ -15,15 +15,11 @@ import {
   useMediaQuery,
 } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
-import AddAlertOutlinedIcon from '@mui/icons-material/AddAlertOutlined'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseIcon from '@mui/icons-material/Close'
-import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined'
-import NotificationsNoneOutlinedIcon from '@mui/icons-material/NotificationsNoneOutlined'
-import NotificationsOffOutlinedIcon from '@mui/icons-material/NotificationsOffOutlined'
 import {
   memo,
   useCallback,
@@ -84,6 +80,7 @@ import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import type { Messages } from '../i18n/en'
 
+import { AlertModeIcon, PriceAlertIcon } from './TickerAlertIcons'
 import { ObservationSettings } from './ObservationPanel'
 import SegmentedToggle, { SegmentedOption } from './SegmentedToggle'
 import OkxMarketMetrics, {
@@ -841,6 +838,8 @@ export default function OkxTickerDetail({
               <IconButton
                 size={fullScreen ? 'small' : 'medium'}
                 aria-label={t.card.alertMode}
+                aria-haspopup="menu"
+                aria-expanded={Boolean(alertModeAnchor)}
                 onClick={(event) => setAlertModeAnchor(event.currentTarget)}
                 sx={(th) => ({
                   color:
@@ -858,15 +857,10 @@ export default function OkxTickerDetail({
                   }),
                 })}
               >
-                {alertMode === 'muted' ? (
-                  <NotificationsOffOutlinedIcon
-                    sx={{ fontSize: fullScreen ? 18 : 20 }}
-                  />
-                ) : (
-                  <NotificationsNoneOutlinedIcon
-                    sx={{ fontSize: fullScreen ? 18 : 20 }}
-                  />
-                )}
+                <AlertModeIcon
+                  mode={alertMode}
+                  sx={{ fontSize: fullScreen ? 18 : 20 }}
+                />
               </IconButton>
             </Tooltip>
             <Menu
@@ -931,15 +925,10 @@ export default function OkxTickerDetail({
                   }),
                 })}
               >
-                {priceRules.length ? (
-                  <NotificationsActiveOutlinedIcon
-                    sx={{ fontSize: fullScreen ? 18 : 20 }}
-                  />
-                ) : (
-                  <AddAlertOutlinedIcon
-                    sx={{ fontSize: fullScreen ? 18 : 20 }}
-                  />
-                )}
+                <PriceAlertIcon
+                  active={priceRules.length > 0}
+                  sx={{ fontSize: fullScreen ? 18 : 20 }}
+                />
               </IconButton>
             </Tooltip>
           </Stack>

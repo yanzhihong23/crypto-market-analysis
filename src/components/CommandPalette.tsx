@@ -10,7 +10,6 @@ import {
   Typography,
 } from '@mui/material'
 import { useColorScheme } from '@mui/material/styles'
-import AddAlertOutlinedIcon from '@mui/icons-material/AddAlertOutlined'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import BackupOutlinedIcon from '@mui/icons-material/BackupOutlined'
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
@@ -48,6 +47,7 @@ import { useWatchlistStore } from '../store/useWatchlistStore'
 import { filterAndRankCommands } from '../utils/commandSearch'
 import { GUIDE_ANCHORS } from '../utils/guideAnchors'
 
+import { PriceAlertIcon } from './TickerAlertIcons'
 import { NAV_ITEMS } from './navItems'
 import SymbolAvatar from './SymbolAvatar'
 
@@ -130,7 +130,7 @@ export default function CommandPalette({
         onSelect: () => openOnBoard(() => openOkxDetail(instId)),
         secondaryAction: {
           label: t.priceAlert.action,
-          icon: <AddAlertOutlinedIcon sx={{ fontSize: 16 }} />,
+          icon: <PriceAlertIcon sx={{ fontSize: 16 }} />,
           onClick: () => openOnBoard(() => openOkxPriceAlert(instId)),
         },
       }
