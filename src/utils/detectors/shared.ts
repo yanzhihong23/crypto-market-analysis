@@ -1,5 +1,5 @@
 import type { OkxKline } from '../../types/okx'
-import type { BetaBaseline, Coil, DailyStats } from '../klineStats'
+import type { BetaBaseline, Coil, DailyStats, KlineStats } from '../klineStats'
 import type { Baseline } from '../signals'
 
 export const formatPercent = (value: number, digits = 2) =>
@@ -29,6 +29,7 @@ export interface SignalInput {
   low24h: number
   /** Session candles, already held for the sparkline. */
   klines?: OkxKline[]
+  stats?: KlineStats | null
   /** Five-minute move off the live buffer, in percent. */
   pricePercent?: number | null
   /** Five-minute open interest move, in percent. */

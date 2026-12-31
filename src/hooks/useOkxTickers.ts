@@ -313,7 +313,14 @@ export const useOkxTickers = () => {
             markFeedMessage('okx')
             for (const ticker of tickersRes.value) {
               if (!watched.has(ticker.instId)) continue
-              ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
+              if (
+                !ingestOkxRawTicker(
+                  ticker.instId,
+                  ticker,
+                  formatTickerRef.current,
+                )
+              )
+                continue
               const lastNum = Number(ticker.last)
               const tsNum = Number(ticker.ts)
               recordOkxPrice(ticker.instId, lastNum, tsNum)
@@ -335,7 +342,14 @@ export const useOkxTickers = () => {
           markFeedMessage('okx')
           for (const ticker of tickers) {
             if (!watched.has(ticker.instId)) continue
-            ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
+            if (
+              !ingestOkxRawTicker(
+                ticker.instId,
+                ticker,
+                formatTickerRef.current,
+              )
+            )
+              continue
             const lastNum = Number(ticker.last)
             const tsNum = Number(ticker.ts)
             recordOkxPrice(ticker.instId, lastNum, tsNum)
@@ -479,7 +493,8 @@ export const useOkxTickers = () => {
 
       if (res.arg.channel === OkxChannel.TICKERS) {
         const ticker = res.data[0] as OkxTicker
-        ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current)
+        if (!ingestOkxRawTicker(ticker.instId, ticker, formatTickerRef.current))
+          return
         // The card only ever needed the newest price; a five-minute move needs
         // to know what it was five minutes ago, and this is the only place that
         // sees each one before it is overwritten.

@@ -314,6 +314,8 @@ export interface FlagState {
   tier: FlagTier
   /** Interpreted trading regime when signals form a clear structural pattern. */
   regime: SignalRegime | null
+  /** Before the regime-specific reversal rule. */
+  eventDirection?: SignalDirection
   /** Dominant directional lean across the firing signals. */
   direction: SignalDirection
 }
@@ -613,6 +615,7 @@ export function flagStateOf(
     families,
     reasons,
     headline,
+    eventDirection,
     tier,
     regime,
     direction,

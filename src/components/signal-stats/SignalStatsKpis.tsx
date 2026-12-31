@@ -1,5 +1,6 @@
 import { Box, Paper, Stack, Typography } from '@mui/material'
 
+import type { MonitorSegment } from '../../utils/monitorCoverage'
 import { numericFont } from '../../fonts'
 import { useMessages } from '../../i18n'
 import type {
@@ -19,6 +20,12 @@ export default function SignalStatsKpis({
   const lab = useMessages().signalLab
   const { overall, byTier, alertsPerDay } = report
   const period = horizonLabel[horizon]
+  const { bursts } = report
+  const comparisons = [
+    [lab.independent, report.nonOverlapping],
+    [lab.macroOnly, report.macro],
+    [lab.macroExclude, report.outsideMacro],
+  ] as const
   const metrics = [
     {
       title: lab.kpiSamples,
@@ -137,6 +144,36 @@ export default function SignalStatsKpis({
           </span>
         </Stack>
       </Paper>
+      <Paper sx={{ ...signalStatsCardSx, gridColumn: '1 / -1' }}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'repeat(3,1fr)' },
+            gap: 1,
+          }}
+        >
+          {comparisons.map(([label, stats]) => (
+            <Box key={label}>
+              <Typography variant="caption" color="text.secondary">
+                {label} · {lab.colDirN} {stats.directionalCount}/{stats.total}
+              </Typography>
+              <Typography sx={{ fontSize: 13, ...numericFont }}>
+                {lab.colCont} {fmtPct(stats.continuationRate)} · {lab.colAvgDir}{' '}
+                {fmtPct(stats.avgDirectionalRet, true)}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+        <Typography sx={{ mt: 1, fontSize: 12 }}>
+          {lab.burstGroups} {bursts.groups.length} · {lab.burstN}{' '}
+          {bursts.directionalGroups} · {lab.weighted}{' '}
+          {fmtPct(bursts.equalWeightRet, true)} · {lab.unlinked}{' '}
+          {bursts.ungrouped}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
+          {lab.scopeNote}
+        </Typography>
+      </Paper>
     </Box>
   )
 }
@@ -168,5 +205,50 @@ function Details({
       </Box>
       <span>{lines[1]}</span>
     </Stack>
+  )
+}
+
+export function MonitorDetails({
+  rows,
+  report,
+}: {
+  rows: MonitorSegment[]
+  report: AnalyticsReport
+}) {
+  const lab = useMessages().signalLab
+  const { monitoring: m } = report
+  const duration = (ms: number) =>
+    ms < 60000
+      ? Math.round(ms / 1000) + 's'
+      : ms < 3600000
+        ? (ms / 60000).toFixed(1) + 'm'
+        : (ms / 3600000).toFixed(2) + 'h'
+  return (
+    <Paper component="details" sx={{ ...signalStatsCardSx, fontSize: 12 }}>
+      <Box component="summary" sx={{ cursor: 'pointer' }}>
+        {m.onlineMs
+          ? `${lab.monitor} ${duration(m.onlineMs)} · ${lab.monitorActive} ${duration(m.activeMs)} · ${lab.monitorLight} ${duration(m.lightMs)}`
+          : lab.monitorUnknown}{' '}
+        · {lab.monitorN} {m.counted} · {lab.monitorMissing} {m.unverified}
+      </Box>
+      <Typography variant="caption" color="text.secondary">
+        {lab.monitorHint}
+      </Typography>
+      <Stack
+        spacing={0.5}
+        sx={{ mt: 1, maxHeight: 220, overflow: 'auto', ...numericFont }}
+      >
+        {[...rows]
+          .reverse()
+          .slice(0, 20)
+          .map((r) => (
+            <span key={r.sessionId + '-' + r.seq}>
+              {new Date(r.start).toLocaleString()} · {duration(r.end - r.start)}{' '}
+              · {lab.monitorStates[r.state]} · {lab.monitorEvents[r.event]} ·{' '}
+              {r.sessionId.slice(0, 8)}
+            </span>
+          ))}
+      </Stack>
+    </Paper>
   )
 }

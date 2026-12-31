@@ -12,6 +12,7 @@ import {
   sortBreakdownRows,
   type SignalSample,
 } from '../src/utils/signalAnalytics'
+import { replayDecision } from '../src/utils/signalDecision'
 import { runBacktest } from '../src/utils/signalBacktest'
 import {
   MAX_JOURNAL_SAMPLES,
@@ -374,6 +375,14 @@ describe('causal offline backtester', () => {
       (s) => s.at === startTs + 381 * BAR_5M && s.direction === 'up',
     )
     assert.ok(hit, 'expected alert right at the close of spike bar 380')
+    const replay = replayDecision(JSON.parse(JSON.stringify(hit)), en)
+    assert.equal(replay?.tier, hit.tier)
+    assert.equal(replay?.regime, hit.regime)
+    assert.equal(replay?.direction, hit.direction)
+    assert.deepEqual(
+      replay?.reasons.map((r) => r.kind),
+      hit.kinds,
+    )
     assert.ok(hit.outcomes?.m15, 'expected +15m outcome to be computed')
     assert.ok(
       hit.outcomes!.m15!.ret > 0.5,

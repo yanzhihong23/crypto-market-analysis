@@ -9,13 +9,14 @@
  * identical inputs by definition rather than by review.
  */
 
-import { SignalInput } from '../utils/detectors'
+import type { SignalInput } from '../utils/detectors'
 
 import {
   boardMedianPricePercent,
   getOkxIndexPrice,
   getOkxSeriesChange,
   indexInstIdOf,
+  marketMove,
 } from './okxRealtimeSeries'
 import { getOkxLiquidation } from './okxRealtimeLiquidation'
 import { getOkxBasis } from './okxRealtimeBasis'
@@ -27,13 +28,13 @@ import {
 import { useOkxMarketStore } from './useOkxMarketStore'
 import { peerInstIdsOf, useWatchlistStore } from './useWatchlistStore'
 
-export function readSignalInput(
+export function readSignalFrame(
   instId: string,
   {
     boardPercent,
     now = Date.now(),
   }: { boardPercent?: number | null; now?: number } = {},
-): SignalInput {
+) {
   const state = useOkxMarketStore.getState()
   const watchlist = useWatchlistStore.getState()
   const ticker = getOkxLatestTicker(instId)
@@ -41,12 +42,19 @@ export function readSignalInput(
   const basis = getOkxBasis(instId)
   const spread = getOkxSpread(instId)
 
-  return {
+  const price = marketMove(instId, now)
+  const move =
+    price.observedPrice !== undefined &&
+    (price.observedPrice !== Number(ticker?.last) ||
+      price.observedAt !== Number(ticker?.ts))
+      ? { moveUnavailable: 'mismatch' as const, marketDirection: undefined }
+      : price
+  const input: SignalInput = {
     last: Number(ticker?.last),
     high24h: Number(ticker?.high24h),
     low24h: Number(ticker?.low24h),
     klines: state.klineData[instId],
-    pricePercent: change?.pricePercent,
+    pricePercent: 'observedMovePct' in move ? move.observedMovePct : null,
     oiPercent: change?.oiPercent,
     liquidation: getOkxLiquidation(instId),
     // The live figure off the socket rather than the session open the chip is
@@ -56,7 +64,9 @@ export function readSignalInput(
     // Measured against peers in the same watchlist group so crypto majors are
     // not compared against commodities or stock perpetuals.
     boardPercent:
-      boardPercent ?? boardMedianPricePercent(peerInstIdsOf(instId, watchlist)),
+      boardPercent === undefined
+        ? boardMedianPricePercent(peerInstIdsOf(instId, watchlist), now)
+        : boardPercent,
     momentumBaseline: state.momentumBaseline[instId],
     betaBaseline: state.betaBaseline[instId],
     coil: state.coil[instId],
@@ -77,4 +87,32 @@ export function readSignalInput(
     basisBaseline: basis?.baseline,
     now,
   }
+  const ratio = state.ratio[instId]
+  const taker = state.takerFlow[instId]
+  const divergence = state.divergence[instId]
+  return {
+    evidence: () => ({
+      polls: {
+        ratio: ratio && { ...ratio, reading: Number(ratio.value) },
+        taker: taker && { ...taker, reading: taker.imbalance },
+        divergence: divergence && { ...divergence, reading: divergence.gap },
+      },
+      baselineUpdatedAt: {
+        momentum: state.momentumBaselineAt[instId],
+        daily: state.dailyStatsAt[instId],
+        funding: state.fundingBaselineAt[instId],
+      },
+    }),
+    input,
+    move,
+    tickerAt: ticker?.ts ? Number(ticker.ts) : undefined,
+    oiWindow: change?.oiWindow,
+  }
+}
+
+export function readSignalInput(
+  instId: string,
+  options?: Parameters<typeof readSignalFrame>[1],
+): SignalInput {
+  return readSignalFrame(instId, options).input
 }

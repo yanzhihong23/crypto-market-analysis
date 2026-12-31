@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 
 import type { SignalSample } from '../utils/signalAnalytics'
+import { startOkxMonitor } from '../store/okxMonitor'
 import { trackQuotes } from '../store/observedQuotes'
 import {
   type OkxMarketStore,
@@ -9,17 +10,16 @@ import {
 import { groupIdOf, useWatchlistStore } from '../store/useWatchlistStore'
 import { useAlertStore } from '../store/useAlertStore'
 import { openOkxDetail } from '../store/useOkxDetailStore'
-import { readSignalInput } from '../store/okxSignalInput'
-import { boardExcess30d, readBackdrop } from '../store/okxBackdropInput'
+import { readSignalFrame } from '../store/okxSignalInput'
+import { boardExcess30d, readBackdropInput } from '../store/okxBackdropInput'
 import {
   boardMedianPricePercent,
-  marketMove,
   subscribeOkxSeriesAny,
 } from '../store/okxRealtimeSeries'
 import { subscribeOkxLiquidationAny } from '../store/okxRealtimeLiquidation'
 import { subscribeOkxBasisAny } from '../store/okxRealtimeBasis'
 import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
-import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
+import { decisionFields } from '../utils/signalDecision'
 import {
   markJournalMacroBurst,
   commitLiveAlerts,
@@ -39,6 +39,7 @@ import {
   MACRO_BURST_WINDOW_MS,
   type MacroBurstCandidate,
   detectMacroBurstIds,
+  macroBurstThreshold,
   memoryOfFlag,
   resolveSymbolAlertPolicy,
   scoreSignalActivity,
@@ -46,7 +47,7 @@ import {
 } from '../utils/alertEngine'
 import { collectSignals } from '../utils/detectors'
 import { type FlagState, flagStateOf } from '../utils/signals'
-import type { BackdropReading } from '../utils/backdrop'
+import { collectBackdrop, type BackdropReading } from '../utils/backdrop'
 import { currentMessages } from '../i18n'
 import { registerRisk } from '../store/riskJournal'
 
@@ -107,6 +108,7 @@ export default function useOkxAlerts() {
     const dirtyInstIds = new Set<string>()
     let allDirty = true
     const startedAt = Date.now()
+    const monitor = startOkxMonitor(startedAt, STARTUP_GRACE_MS)
     let passTimer: ReturnType<typeof setTimeout> | undefined
 
     interface EmittedEntry {
@@ -115,7 +117,8 @@ export default function useOkxAlerts() {
       at: number
       flag: FlagState
       backdropReadings: BackdropReading[]
-      move: ReturnType<typeof marketMove>
+      move: ReturnType<typeof readSignalFrame>['move']
+      decision: ReturnType<typeof decisionFields>
       triggerPrice?: number
     }
 
@@ -153,7 +156,7 @@ export default function useOkxAlerts() {
         const getGroupPeerStats = (gid: string) => {
           if (!boardPercentByGroup.has(gid)) {
             const peers = peersByGroup.get(gid) ?? []
-            boardPercentByGroup.set(gid, boardMedianPricePercent(peers))
+            boardPercentByGroup.set(gid, boardMedianPricePercent(peers, now))
             boardExcessByGroup.set(gid, boardExcess30d(peers))
           }
           return {
@@ -171,13 +174,16 @@ export default function useOkxAlerts() {
             ? groupIdOf(instId, groups, symbolGroup)
             : ''
           const { boardPercent, boardExcess } = getGroupPeerStats(gid)
-          const signals = collectSignals(
-            readSignalInput(instId, { boardPercent, now }),
-            t,
+          const { input, move, tickerAt, oiWindow, evidence } = readSignalFrame(
+            instId,
+            {
+              boardPercent,
+              now,
+            },
           )
-          const backdropReadings = readBackdrop(instId, t, {
-            boardExcess,
-          }).readings
+          const signals = collectSignals(input, t)
+          const backdropInput = readBackdropInput(instId, { boardExcess })
+          const backdropReadings = collectBackdrop(backdropInput, t).readings
           const flag = flagStateOf(signals, t, backdropReadings)
           const isNow = flag !== null
 
@@ -210,14 +216,19 @@ export default function useOkxAlerts() {
             continue
           }
 
-          const livePrice = Number(getOkxLatestTicker(instId)?.last)
+          const livePrice = input.last
           const triggerPrice =
             Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
           candidates.push({
             id: `${instId}-${now}`,
             instId,
             at: now,
-            move: marketMove(instId, now),
+            move,
+            decision: decisionFields(flag, input, backdropInput, {
+              ...evidence(),
+              tickerAt,
+              oiWindow,
+            }),
             flag,
             backdropReadings,
             triggerPrice,
@@ -240,6 +251,8 @@ export default function useOkxAlerts() {
               sample: triggerPrice
                 ? ({
                     ...entry.move,
+                    sessionId: monitor.sessionId,
+                    burstThreshold: macroBurstThreshold(instIds.length),
                     id: alertId,
                     instId,
                     at: now,
@@ -252,12 +265,7 @@ export default function useOkxAlerts() {
                     backdropKinds: backdropReadings.map(
                       (reading) => reading.kind,
                     ),
-                    reasons: flag.reasons.map((reason) => ({
-                      kind: reason.kind,
-                      label: reason.label,
-                      detail: reason.detail,
-                      deviation: reason.deviation,
-                    })),
+                    ...entry.decision,
                     context: backdropReadings.map((reading) => ({
                       kind: reading.kind,
                       label: reading.label,
@@ -534,6 +542,7 @@ export default function useOkxAlerts() {
 
     return () => {
       disposed = true
+      monitor.stop()
       if (passTimer) clearTimeout(passTimer)
       unsubscribeMode()
       unsubscribeMarket()

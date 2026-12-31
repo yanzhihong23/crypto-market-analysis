@@ -8,6 +8,7 @@ import {
   type DailyStats,
   isDailyStats,
 } from '../utils/klineStats'
+import type { PollEvidence } from '../utils/signalDecision'
 import type { Baseline } from '../utils/signals'
 
 import { coalescedLocalStorage } from './coalescedStorage'
@@ -28,23 +29,42 @@ export interface OkxMarketStore {
   setVolCcyQuotes: (updates: Record<string, string>) => void
   ratio: Record<
     string,
-    { value: string; deviation: number | null; updatedAt: number }
+    {
+      value: string
+      deviation: number | null
+      updatedAt: number
+    } & PollEvidence
   >
-  setRatio: (instId: string, ratio: string, deviation: number | null) => void
+  setRatio: (
+    instId: string,
+    ratio: string,
+    deviation: number | null,
+    evidence?: PollEvidence,
+  ) => void
   takerFlow: Record<
     string,
-    { imbalance: number; deviation: number | null; updatedAt: number }
+    {
+      imbalance: number
+      deviation: number | null
+      updatedAt: number
+    } & PollEvidence
   >
   setTakerFlow: (
     instId: string,
     imbalance: number,
     deviation: number | null,
+    evidence?: PollEvidence,
   ) => void
   divergence: Record<
     string,
-    { gap: number; deviation: number | null; updatedAt: number }
+    { gap: number; deviation: number | null; updatedAt: number } & PollEvidence
   >
-  setDivergence: (instId: string, gap: number, deviation: number | null) => void
+  setDivergence: (
+    instId: string,
+    gap: number,
+    deviation: number | null,
+    evidence?: PollEvidence,
+  ) => void
   fundingRate: Record<string, string>
   fundingTime: Record<string, string>
   setFunding: (instId: string, fundingRate: string, fundingTime: string) => void
@@ -192,11 +212,21 @@ export const useOkxMarketStore = create<OkxMarketStore>()(
           return changed ? { volCcyQuote: next } : state
         }),
       ratio: {},
-      setRatio: (instId: string, ratio: string, deviation: number | null) =>
+      setRatio: (
+        instId: string,
+        ratio: string,
+        deviation: number | null,
+        evidence?: PollEvidence,
+      ) =>
         set((state) => ({
           ratio: {
             ...state.ratio,
-            [instId]: { value: ratio, deviation, updatedAt: Date.now() },
+            [instId]: {
+              value: ratio,
+              deviation,
+              ...evidence,
+              updatedAt: Date.now(),
+            },
           },
         })),
       takerFlow: {},
@@ -204,19 +234,30 @@ export const useOkxMarketStore = create<OkxMarketStore>()(
         instId: string,
         imbalance: number,
         deviation: number | null,
+        evidence?: PollEvidence,
       ) =>
         set((state) => ({
           takerFlow: {
             ...state.takerFlow,
-            [instId]: { imbalance, deviation, updatedAt: Date.now() },
+            [instId]: {
+              imbalance,
+              deviation,
+              ...evidence,
+              updatedAt: Date.now(),
+            },
           },
         })),
       divergence: {},
-      setDivergence: (instId: string, gap: number, deviation: number | null) =>
+      setDivergence: (
+        instId: string,
+        gap: number,
+        deviation: number | null,
+        evidence?: PollEvidence,
+      ) =>
         set((state) => ({
           divergence: {
             ...state.divergence,
-            [instId]: { gap, deviation, updatedAt: Date.now() },
+            [instId]: { gap, deviation, ...evidence, updatedAt: Date.now() },
           },
         })),
       fundingRate: {},

@@ -54,6 +54,12 @@ export interface SeriesChange {
   oiPercent: number | null
   /** What the samples actually cover, which is at most the window. */
   spanMs: number
+  oiWindow?: {
+    anchorAt: number
+    anchorValue: number
+    observedAt: number
+    observedValue: number
+  }
 }
 
 /** Oldest first, so appending is a push and the window start is a scan. */
@@ -166,6 +172,12 @@ const changeOf = (samples: Sample[] | undefined, now: number) => {
     return { percent: null, spanMs }
   }
   return {
+    window: {
+      anchorAt: anchor.ts,
+      anchorValue: anchor.value,
+      observedAt: latest.ts,
+      observedValue: latest.value,
+    },
     percent: ((latest.value - anchor.value) / anchor.value) * 100,
     spanMs,
   }
@@ -184,6 +196,7 @@ const recompute = (instId: string, now: number) => {
   changes.set(instId, {
     pricePercent: price.percent,
     oiPercent: oi.percent,
+    oiWindow: oi.window,
     spanMs: Math.max(price.spanMs, oi.spanMs),
   })
   version++
@@ -215,14 +228,22 @@ const record = (
   value: number,
   ts: number,
 ) => {
-  if (!Number.isFinite(value) || !Number.isFinite(ts)) return
+  if (
+    !Number.isFinite(value) ||
+    !Number.isFinite(ts) ||
+    (registry === priceSamples && value <= 0)
+  )
+    return
 
   if (
     registry === priceSamples &&
     value > 0 &&
     ts >= (endpoints.get(instId)?.ts ?? 0)
-  )
+  ) {
     endpoints.set(instId, { ts, value })
+    version++
+    scheduleAnyNotify()
+  }
   let samples = registry.get(instId)
   if (!samples) {
     samples = []
@@ -245,10 +266,11 @@ const record = (
 
 export function marketMove(instId: string, now: number) {
   const rows = priceSamples.get(instId)
-  if (!rows?.length) return {}
+  if (!rows?.length) return { moveUnavailable: 'no-price' as const }
   const latest = endpoints.get(instId) ?? rows[rows.length - 1]
   const observedAt = latest.ts
-  if (now - observedAt > 30000 || observedAt > now + 1000) return {}
+  if (now - observedAt > 30000) return { moveUnavailable: 'stale' as const }
+  if (observedAt > now + 1000) return { moveUnavailable: 'future' as const }
   const target = observedAt - SERIES_WINDOW_MS
   const start = rows.reduce((a, b) =>
     Math.abs(a.ts - target) <= Math.abs(b.ts - target) ? a : b,
@@ -257,7 +279,7 @@ export function marketMove(instId: string, now: number) {
     !(start.value > 0 && latest.value > 0) ||
     Math.abs(start.ts - target) > 10000
   )
-    return {}
+    return { moveUnavailable: 'anchor' as const }
   const percent = (100 * (latest.value - start.value)) / start.value
   const marketDirection: 'up' | 'down' | 'neutral' =
     percent > 0 ? 'up' : percent < 0 ? 'down' : 'neutral'
@@ -408,7 +430,7 @@ export const boardMedianPricePercent = (
       const t = endpoints.get(id)?.ts
       return t != null && now - t <= 30000 && t <= now + 1000
     })
-    .map((instId) => changes.get(instId)?.pricePercent)
+    .map((instId) => marketMove(instId, now).observedMovePct)
     .filter(
       (percent): percent is number => percent !== null && percent !== undefined,
     )

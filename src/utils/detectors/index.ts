@@ -61,7 +61,7 @@ export {
  * that only wants to colour one chip can look for one kind and ignore the rest.
  */
 export function collectSignals(input: SignalInput, t: Messages): Signal[] {
-  const stats = klineStatsOf(input.klines)
+  const stats = input.stats ?? klineStatsOf(input.klines)
 
   return [
     momentumSignal(

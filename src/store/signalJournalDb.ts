@@ -1,8 +1,13 @@
+import {
+  MONITOR_RETENTION_MS,
+  type MonitorSegment,
+} from '../utils/monitorCoverage'
 import { DEFAULT_COOLDOWN_MS } from '../utils/alertEngine'
 import type { HorizonOutcomes, SignalSample } from '../utils/signalAnalytics'
 
 const DB_NAME = 'vigil-signal-journal'
-const DB_VERSION = 4
+const DB_VERSION = 5
+const MONITOR = 'monitorSegments'
 const COOLDOWNS = 'liveCooldowns'
 const STORE_NAME = 'samples'
 
@@ -44,6 +49,11 @@ function openDb(): Promise<IDBDatabase | null> {
         }
         if (!store.indexNames.contains('instId_at')) {
           store.createIndex('instId_at', ['instId', 'at'])
+        }
+        if (!db.objectStoreNames.contains(MONITOR)) {
+          db.createObjectStore(MONITOR, {
+            keyPath: ['sessionId', 'seq'],
+          }).createIndex('end', 'end')
         }
         // Upgrade in place. Replay recent live timestamps oldest first without
         // touching the samples or interpreting their outcome version.
@@ -430,4 +440,46 @@ export async function clearJournal(
   })
   await txDone(tx)
   notify({ kind: 'clear', source })
+}
+
+const monitorMemory = new Map<string, MonitorSegment>()
+let nextCleanup = 0
+
+export async function writeMonitorSegment(row: MonitorSegment) {
+  const db = await openDb()
+  const cutoff = row.end - MONITOR_RETENTION_MS
+  if (!db) {
+    monitorMemory.set(row.sessionId + '-' + row.seq, row)
+    for (const [key, r] of monitorMemory)
+      if (r.end < cutoff) monitorMemory.delete(key)
+    return
+  }
+  const tx = db.transaction(MONITOR, 'readwrite')
+  const store = tx.objectStore(MONITOR)
+  store.put(row)
+  if (row.end >= nextCleanup) {
+    nextCleanup = row.end + 86400000
+    const expired = store
+      .index('end')
+      .openKeyCursor(IDBKeyRange.upperBound(cutoff, true))
+    expired.onsuccess = () => {
+      const cursor = expired.result
+      if (!cursor) return
+      store.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+  }
+  await txDone(tx)
+}
+
+export async function getMonitorSegments(since = 0): Promise<MonitorSegment[]> {
+  const db = await openDb()
+  if (!db) return [...monitorMemory.values()].filter((r) => r.end >= since)
+  const tx = db.transaction(MONITOR, 'readonly')
+  const req = tx
+    .objectStore(MONITOR)
+    .index('end')
+    .getAll(IDBKeyRange.lowerBound(since))
+  await txDone(tx)
+  return req.result
 }

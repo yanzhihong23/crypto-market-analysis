@@ -134,12 +134,12 @@ export const getOkxTickerSnapshot = (instId: string) => tickers.get(instId)
  * this stays fresh in background tabs — required by signal evaluation (`basis`,
  * `breakout`, `range-break`) and alert `triggerPrice` recording.
  */
+const latestRaw = new Map<string, OkxTicker>()
+
 export const getOkxLatestTicker = (
   instId: string,
 ): OkxTicker | OkxTickerFormatted | undefined =>
-  pendingRawTickers.get(instId)?.raw ??
-  pendingTickers.get(instId) ??
-  tickers.get(instId)
+  latestRaw.get(instId) ?? pendingTickers.get(instId) ?? tickers.get(instId)
 
 export const getOkxOpenInterestSnapshot = (instId: string) =>
   openInterest.get(instId)
@@ -374,15 +374,23 @@ export const ingestOkxRawTicker = (
   raw: OkxTicker,
   format: TickerFormatter,
 ) => {
-  observeQuote(instId, Number(raw.last), Number(raw.ts))
+  const ts = Number(raw.ts)
+  const price = Number(raw.last)
+  if (!(price > 0 && Number.isFinite(price) && Number.isFinite(ts) && ts > 0))
+    return false
+  observeQuote(instId, price, ts)
+  if (ts < Number(latestRaw.get(instId)?.ts ?? 0)) return false
+  latestRaw.set(instId, raw)
   const isUp = computeIsUp(instId, raw.last)
   pendingTickers.delete(instId)
   pendingRawTickers.set(instId, { raw, isUp, format })
   scheduleTickerFlush()
   notifyLivePrice(instId, raw.last)
+  return true
 }
 
 export const updateOkxTicker = (instId: string, ticker: OkxTickerFormatted) => {
+  latestRaw.delete(instId)
   ticker.isUp = computeIsUp(instId, ticker.last)
   pendingRawTickers.delete(instId)
   pendingTickers.set(instId, ticker)
@@ -422,6 +430,7 @@ export const reformatAllOkxTickers = (format: TickerFormatter) => {
 }
 
 export const removeOkxTicker = (instId: string, keepIndex = false) => {
+  latestRaw.delete(instId)
   tickers.delete(instId)
   pendingTickers.delete(instId)
   pendingRawTickers.delete(instId)

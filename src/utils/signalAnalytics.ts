@@ -1,5 +1,8 @@
 import type { OkxKline } from '../types/okx'
 
+import { monitorSummary, type MonitorSegment } from './monitorCoverage'
+import { burstIndex, burstSummary, nonOverlapping } from './signalSampling'
+import type { DetectorSnapshot } from './signalDecision'
 import type { BackdropKind } from './backdrop'
 import {
   medianOf,
@@ -59,6 +62,7 @@ export interface HorizonOutcomes {
 }
 
 export interface SignalSampleReason {
+  direction?: SignalDirection
   kind: string
   label: string
   detail: string
@@ -78,6 +82,15 @@ export interface SignalSampleContext {
  * identical analytics.
  */
 export interface SignalSample {
+  ruleVersion?: string
+  detectorSnapshot?: DetectorSnapshot
+  eventDirection?: SignalDirection
+  sessionId?: string
+  burstThreshold?: number
+  anchorAt?: number
+  anchorPrice?: number
+  observedPrice?: number
+  moveUnavailable?: 'no-price' | 'stale' | 'future' | 'anchor' | 'mismatch'
   marketDirection?: SignalDirection
   observedMovePct?: number
   observedAt?: number
@@ -540,6 +553,11 @@ export interface DailyTrendPoint {
 }
 
 export interface AnalyticsReport {
+  monitoring: ReturnType<typeof monitorSummary>
+  nonOverlapping: GroupStats
+  macro: GroupStats
+  outsideMacro: GroupStats
+  bursts: ReturnType<typeof burstSummary>
   horizon: OutcomeHorizon
   spanDays: number
   alertsPerDay: number | null
@@ -643,6 +661,7 @@ function buildDailyTrend(
 export function buildAnalyticsReport(
   samples: SignalSample[],
   horizon: OutcomeHorizon,
+  options: { segments?: MonitorSegment[]; burstIds?: Map<string, string> } = {},
 ): AnalyticsReport {
   let minTs = Infinity
   let maxTs = -Infinity
@@ -657,10 +676,37 @@ export function buildAnalyticsReport(
         ? 1
         : 0
 
+  const monitoring = monitorSummary(options.segments ?? [], samples)
+  const hasLive = samples.some((s) => s.source === 'live')
+  const hasBacktest = samples.some((s) => s.source === 'backtest')
   return {
     horizon,
+    monitoring,
+    nonOverlapping: aggregateSamples(
+      nonOverlapping(samples, HORIZON_MS[horizon]),
+      horizon,
+    ),
+    macro: aggregateSamples(
+      samples.filter((s) => s.macroBurst),
+      horizon,
+    ),
+    outsideMacro: aggregateSamples(
+      samples.filter((s) => !s.macroBurst),
+      horizon,
+    ),
+    bursts: burstSummary(
+      samples,
+      horizon,
+      options.burstIds ?? burstIndex(samples),
+    ),
     spanDays: round2(spanDays),
-    alertsPerDay: spanDays > 0 ? round2(samples.length / spanDays) : null,
+    alertsPerDay: hasLive
+      ? hasBacktest || !monitoring.counted
+        ? null
+        : monitoring.alertsPerDay
+      : spanDays > 0
+        ? round2(samples.length / spanDays)
+        : null,
     overall: aggregateSamples(samples, horizon),
     byTier: {
       high: aggregateSamples(
@@ -694,7 +740,14 @@ function escapeCsv(value: unknown) {
   return str
 }
 
-export function samplesToCsv(samples: SignalSample[]) {
+export function samplesToCsv(
+  samples: SignalSample[],
+  horizon: OutcomeHorizon = 'm15',
+  burstIds = burstIndex(samples),
+) {
+  const kept = new Set(
+    nonOverlapping(samples, HORIZON_MS[horizon]).map((s) => s.id),
+  )
   const quality = [
     'metricVersion',
     'source',
@@ -732,6 +785,21 @@ export function samplesToCsv(samples: SignalSample[]) {
     'h4_ret',
     'h4_mfe',
     'h4_mae',
+    'burst_group',
+    'nonoverlap_' + horizon,
+    'ruleVersion',
+    'burstThreshold',
+    'sessionId',
+    'marketDirection',
+    'eventDirection',
+    'anchorAt',
+    'anchorPrice',
+    'observedAt',
+    'observedPrice',
+    'observedMovePct',
+    'moveUnavailable',
+    'detectorDirections',
+    'detectorSnapshot',
     ...ALL_HORIZONS.flatMap((h) => quality.map((k) => h + '_' + k)),
   ]
   const rows = samples.map((s) =>
@@ -760,6 +828,21 @@ export function samplesToCsv(samples: SignalSample[]) {
       s.outcomes?.h4?.ret ?? '',
       s.outcomes?.h4?.mfe ?? '',
       s.outcomes?.h4?.mae ?? '',
+      burstIds.get(s.id) ?? '',
+      kept.has(s.id) ? '1' : '0',
+      s.ruleVersion ?? '',
+      s.burstThreshold ?? '',
+      s.sessionId ?? '',
+      s.marketDirection ?? '',
+      s.eventDirection ?? '',
+      s.anchorAt ?? '',
+      s.anchorPrice ?? '',
+      s.observedAt ?? '',
+      s.observedPrice ?? '',
+      s.observedMovePct ?? '',
+      s.moveUnavailable ?? '',
+      s.reasons.map((r) => r.kind + '=' + (r.direction ?? '')).join('|'),
+      s.detectorSnapshot ? JSON.stringify(s.detectorSnapshot) : '',
       ...ALL_HORIZONS.flatMap((h) =>
         quality.map((k) => s.outcomes?.[h]?.[k] ?? ''),
       ),

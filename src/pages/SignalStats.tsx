@@ -48,7 +48,9 @@ import {
 } from '../components/signal-stats/filterPreferences'
 import ObservationStats from '../components/signal-stats/ObservationStats'
 import SignalStatsCharts from '../components/signal-stats/SignalStatsCharts'
-import SignalStatsKpis from '../components/signal-stats/SignalStatsKpis'
+import SignalStatsKpis, {
+  MonitorDetails,
+} from '../components/signal-stats/SignalStatsKpis'
 import {
   horizonLabel,
   LOW_CONFIDENCE_SAMPLES,
@@ -65,12 +67,21 @@ import { useMessages } from '../i18n'
 import {
   clearJournal,
   getAllJournalSamples,
+  getMonitorSegments,
   putJournalSamples,
   subscribeJournal,
 } from '../store/signalJournalDb'
+import {
+  scopeSegments,
+  clipSegments,
+  MONITOR_RETENTION_MS,
+  type MonitorSegment,
+} from '../utils/monitorCoverage'
+import { burstIndex } from '../utils/signalSampling'
 import { openOkxDetail } from '../store/useOkxDetailStore'
 import {
   buildAnalyticsReport,
+  SIGNAL_WINDOW_MS,
   filterSignalSamples,
   samplesToCsv,
   sortBreakdownRows,
@@ -168,6 +179,34 @@ export default function SignalStats() {
   const [windowFilter, setWindowFilter] = useState<SignalWindowFilter>(
     saved.window,
   )
+  const [segments, setSegments] = useState<MonitorSegment[]>([])
+  useEffect(() => {
+    let disposed = false
+    const refresh = async () => {
+      const now = Date.now()
+      const start =
+        now -
+        (windowFilter === 'all'
+          ? MONITOR_RETENTION_MS
+          : SIGNAL_WINDOW_MS[windowFilter])
+      const rows = await getMonitorSegments(start)
+      if (!disposed) setSegments(clipSegments(rows, start, now))
+    }
+    const tick = () => {
+      if (document.visibilityState === 'hidden') return
+      void refresh().catch((error) =>
+        console.error('Cannot read monitor coverage', error),
+      )
+    }
+    tick()
+    const timer = setInterval(tick, 30000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      disposed = true
+      document.removeEventListener('visibilitychange', tick)
+      clearInterval(timer)
+    }
+  }, [windowFilter])
   const [horizon, setHorizon] = useState<OutcomeHorizon>(saved.horizon)
   const [sourceFilter, setSourceFilter] = useState<SignalSourceFilter>(
     saved.source,
@@ -271,15 +310,30 @@ export default function SignalStats() {
     [baseSamples, drilldown, horizon],
   )
 
+  const burstIds = useMemo(() => burstIndex(allSamples), [allSamples])
+  const options = useMemo(
+    () => ({ segments: sourceFilter === 'backtest' ? [] : segments, burstIds }),
+    [segments, burstIds, sourceFilter],
+  )
   const baseReport = useMemo(
-    () => buildAnalyticsReport(baseSamples, horizon),
-    [baseSamples, horizon],
+    () => buildAnalyticsReport(baseSamples, horizon, options),
+    [baseSamples, horizon, options],
   )
 
+  const activeSegments = useMemo(
+    () =>
+      sourceFilter === 'backtest' ? [] : scopeSegments(segments, drilldown),
+    [segments, drilldown, sourceFilter],
+  )
   const activeReport = useMemo(
     () =>
-      drilldown ? buildAnalyticsReport(activeSamples, horizon) : baseReport,
-    [drilldown, activeSamples, horizon, baseReport],
+      drilldown
+        ? buildAnalyticsReport(activeSamples, horizon, {
+            segments: activeSegments,
+            burstIds,
+          })
+        : baseReport,
+    [drilldown, activeSamples, horizon, baseReport, activeSegments, burstIds],
   )
 
   const versions = { all: lab.allVersions, v2: lab.windowed, old: lab.legacy }
@@ -408,10 +462,10 @@ export default function SignalStats() {
   const handleExportCsv = useCallback(() => {
     downloadText(
       `signal-samples-${horizon}.csv`,
-      samplesToCsv(activeSamples),
+      samplesToCsv(activeSamples, horizon, burstIds),
       'text/csv;charset=utf-8',
     )
-  }, [activeSamples, horizon])
+  }, [activeSamples, horizon, burstIds])
 
   const handleExportJson = useCallback(() => {
     downloadText(
@@ -420,11 +474,12 @@ export default function SignalStats() {
         generatedAt: Date.now(),
         horizon,
         report: activeReport,
+        monitorSegments: activeSegments,
         samples: activeSamples,
       }),
       'application/json',
     )
-  }, [activeSamples, horizon, activeReport])
+  }, [activeSamples, horizon, activeReport, activeSegments])
 
   const clearTargetCount = useMemo(() => {
     if (sourceFilter === 'all') return allSamples.length
@@ -917,6 +972,9 @@ export default function SignalStats() {
         </Alert>
       )}
 
+      {sourceFilter !== 'backtest' && (
+        <MonitorDetails rows={activeSegments} report={activeReport} />
+      )}
       {allSamples.length === 0 ? (
         <Paper sx={{ ...signalStatsCardSx, p: 4, textAlign: 'center' }}>
           <Typography sx={{ fontSize: 16, fontWeight: 600 }}>

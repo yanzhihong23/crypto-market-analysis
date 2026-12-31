@@ -17,6 +17,7 @@ import {
   shouldEmitAlert,
   type AlertMemory,
 } from './alertEngine'
+import { decisionFields } from './signalDecision'
 import { collectBackdrop } from './backdrop'
 import { collectSignals, strengthSignal } from './detectors'
 import { fundingCarryOf } from './funding'
@@ -361,7 +362,12 @@ export function runBacktest(
     const priceReturnAtStep = new Map<string, number>()
     for (const sym of prepared) {
       const idx = sym.k5IndexByCloseTs.get(now)
-      if (idx === undefined || idx < 1) continue
+      if (
+        idx === undefined ||
+        idx < 1 ||
+        now - sym.k5CloseTs[idx - 1] !== BAR_5M_MS
+      )
+        continue
       const close = Number(sym.k5[idx][4])
       const prev = Number(sym.k5[idx - 1][4])
       if (close > 0 && prev > 0) {
@@ -477,7 +483,12 @@ export function runBacktest(
         const currOi = Number(sym.oi5m[oiIdx][1])
         const prevOi = Number(sym.oi5m[oiIdx - 1][1])
         openInterest = currOi
-        if (currOi > 0 && prevOi > 0) {
+        if (
+          currOi > 0 &&
+          prevOi > 0 &&
+          sym.oi5mTs[oiIdx] - sym.oi5mTs[oiIdx - 1] === BAR_5M_MS &&
+          now - sym.oi5mTs[oiIdx] < BAR_5M_MS
+        ) {
           oiPercent = ((currOi - prevOi) / prevOi) * 100
         }
         const oiStart = Math.max(1, oiIdx - LOOKBACK_BARS)
@@ -567,44 +578,39 @@ export function runBacktest(
             ).toFixed(1)
           : undefined
 
-      const signals = collectSignals(
-        {
-          last,
-          high24h,
-          low24h,
-          klines: klines15Newest,
-          pricePercent,
-          oiPercent,
-          openInterest,
-          boardPercent,
-          momentumBaseline: c.momentum,
-          betaBaseline: c.beta,
-          coil: c.coil,
-          daily: c.daily,
-          oiChangeBaseline,
-          ratioDeviation,
-          divergenceDeviation,
-          takerImbalance,
-          takerDeviation,
-          fundingRate,
-          fundingBaseline: c.fundingBase,
-          fundingShiftBaseline: c.fundingShiftBase,
-          fundingPrev: c.fundingPrev,
-          now,
-        },
-        t,
-      )
-
-      const backdrop = collectBackdrop(
-        {
-          last,
-          daily: c.daily,
-          oiPercentile: c.oiPct,
-          fundingCarry: c.fundingCarry,
-          benchmark: benchmarkDaily,
-        },
-        t,
-      )
+      const input = {
+        last,
+        high24h,
+        low24h,
+        klines: klines15Newest,
+        pricePercent,
+        oiPercent,
+        openInterest,
+        boardPercent,
+        momentumBaseline: c.momentum,
+        betaBaseline: c.beta,
+        coil: c.coil,
+        daily: c.daily,
+        oiChangeBaseline,
+        ratioDeviation,
+        divergenceDeviation,
+        takerImbalance,
+        takerDeviation,
+        fundingRate,
+        fundingBaseline: c.fundingBase,
+        fundingShiftBaseline: c.fundingShiftBase,
+        fundingPrev: c.fundingPrev,
+        now,
+      }
+      const signals = collectSignals(input, t)
+      const backdropInput = {
+        last,
+        daily: c.daily,
+        oiPercentile: c.oiPct,
+        fundingCarry: c.fundingCarry,
+        benchmark: benchmarkDaily,
+      }
+      const backdrop = collectBackdrop(backdropInput, t)
 
       const flag = flagStateOf(signals, t, backdrop.readings)
       const was = c.wasFlagged
@@ -633,12 +639,29 @@ export function runBacktest(
         families: flag.families,
         kinds: flag.reasons.map((r) => r.kind),
         backdropKinds: backdrop.readings.map((r) => r.kind),
-        reasons: flag.reasons.map((r) => ({
-          kind: r.kind,
-          label: r.label,
-          detail: r.detail,
-          deviation: r.deviation,
-        })),
+        ...decisionFields(flag, input, backdropInput, {
+          tickerAt: now,
+          oiWindow:
+            oiPercent !== null
+              ? {
+                  anchorAt: sym.oi5mTs[oiIdx - 1],
+                  anchorValue: Number(sym.oi5m[oiIdx - 1][1]),
+                  observedAt: sym.oi5mTs[oiIdx],
+                  observedValue: Number(sym.oi5m[oiIdx][1]),
+                }
+              : undefined,
+        }),
+        ...(pricePercent != null
+          ? {
+              observedAt: now,
+              observedPrice: last,
+              observedMovePct: pricePercent,
+              anchorAt: sym.k5CloseTs[idx5 - 1],
+              anchorPrice: Number(sym.k5[idx5 - 1][4]),
+              marketDirection:
+                pricePercent > 0 ? 'up' : pricePercent < 0 ? 'down' : 'neutral',
+            }
+          : {}),
         context: backdrop.readings.map((r) => ({
           kind: r.kind,
           label: r.label,

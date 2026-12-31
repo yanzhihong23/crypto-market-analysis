@@ -38,15 +38,21 @@ export default function useOkxDivergenceUpdater() {
 
       const eliteAt = new Map(elite.map(([ts, ratio]: OkxRatio) => [ts, ratio]))
       const gaps: number[] = []
+      let sourceAt: number | undefined
       for (const [ts, crowdRatio] of crowd) {
         const eliteRatio = Number(eliteAt.get(ts))
         if (!(eliteRatio > 0) || !(Number(crowdRatio) > 0)) continue
+        if (!gaps.length) sourceAt = Number(ts)
         gaps.push(Math.log(eliteRatio) - Math.log(Number(crowdRatio)))
       }
       if (!gaps.length) return
 
       const [gap, ...history] = gaps
-      setDivergence(instId, gap, deviationFrom(gap, baselineOf(history)))
+      const baseline = baselineOf(history)
+      setDivergence(instId, gap, deviationFrom(gap, baseline), {
+        sourceAt,
+        baseline,
+      })
     },
     [setDivergence],
   )

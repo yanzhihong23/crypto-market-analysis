@@ -743,6 +743,83 @@ export function SignalStatsRecentSamplesTable({
                               </Typography>
                             ) : (
                               <>
+                                <Stack
+                                  direction="row"
+                                  sx={{
+                                    gap: 1,
+                                    alignItems: 'center',
+                                    flexWrap: 'wrap',
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  <span>
+                                    {t.signalLab.ruleVersion}{' '}
+                                    {sample.ruleVersion ?? t.signalLab.qUnknown}
+                                  </span>
+                                  <span>
+                                    {t.signalLab.marketMove}{' '}
+                                    {sample.marketDirection ? (
+                                      <DirectionBadge
+                                        direction={sample.marketDirection}
+                                      />
+                                    ) : (
+                                      t.signalLab.qUnknown
+                                    )}{' '}
+                                    {fmtPct(sample.observedMovePct, true)}
+                                  </span>
+                                  <span>
+                                    {t.signalLab.eventDirection}{' '}
+                                    {sample.eventDirection ? (
+                                      <DirectionBadge
+                                        direction={sample.eventDirection}
+                                      />
+                                    ) : (
+                                      t.signalLab.qUnknown
+                                    )}
+                                  </span>
+                                  <span>
+                                    {t.signalLab.strategyDirection}{' '}
+                                    <DirectionBadge
+                                      direction={sample.direction}
+                                    />
+                                  </span>
+                                </Stack>
+                                {sample.detectorSnapshot && (
+                                  <Box
+                                    component="details"
+                                    sx={{ fontSize: 12 }}
+                                  >
+                                    <Box
+                                      component="summary"
+                                      sx={{ cursor: 'pointer' }}
+                                    >
+                                      {t.signalLab.detectorInput}
+                                    </Box>
+                                    <Box
+                                      component="pre"
+                                      sx={{
+                                        whiteSpace: 'pre-wrap',
+                                        overflowWrap: 'anywhere',
+                                        maxHeight: 240,
+                                        overflow: 'auto',
+                                      }}
+                                    >
+                                      {JSON.stringify(
+                                        {
+                                          anchorAt: sample.anchorAt,
+                                          anchorPrice: sample.anchorPrice,
+                                          observedAt: sample.observedAt,
+                                          observedPrice: sample.observedPrice,
+                                          moveUnavailable:
+                                            sample.moveUnavailable,
+                                          ...sample.detectorSnapshot,
+                                        },
+                                        null,
+                                        2,
+                                      )}
+                                    </Box>
+                                  </Box>
+                                )}
                                 {sample.reasons.length > 0 && (
                                   <Stack sx={{ gap: 0.75 }}>
                                     <Typography
@@ -784,7 +861,12 @@ export function SignalStatsRecentSamplesTable({
                                               fontWeight: 500,
                                             }}
                                           >
-                                            {reason.label}
+                                            {reason.label}{' '}
+                                            {reason.direction && (
+                                              <DirectionBadge
+                                                direction={reason.direction}
+                                              />
+                                            )}
                                           </Typography>
                                           {reason.detail &&
                                             reason.detail !== reason.label && (

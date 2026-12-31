@@ -58,11 +58,11 @@ export default function useOkxTakerFlowUpdater() {
       if (!Number.isFinite(imbalance)) return
 
       const history = res.slice(index + 1).map(imbalanceOf)
-      setTakerFlow(
-        instId,
-        imbalance,
-        deviationFrom(imbalance, baselineOf(history)),
-      )
+      const baseline = baselineOf(history)
+      setTakerFlow(instId, imbalance, deviationFrom(imbalance, baseline), {
+        sourceAt: Number(reading[0]),
+        baseline,
+      })
     },
     [setTakerFlow],
   )

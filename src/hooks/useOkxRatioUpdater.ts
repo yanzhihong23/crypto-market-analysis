@@ -34,13 +34,13 @@ export default function useOkxRatioUpdater() {
 
       // Newest first, so the head is the current reading and the tail is what
       // counts as normal for this coin.
-      const [, latest] = res[0]
+      const [ts, latest] = res[0]
       const history = res.slice(1).map(([, value]) => Number(value))
-      setRatio(
-        instId,
-        latest,
-        deviationFrom(Number(latest), baselineOf(history)),
-      )
+      const baseline = baselineOf(history)
+      setRatio(instId, latest, deviationFrom(Number(latest), baseline), {
+        sourceAt: Number(ts),
+        baseline,
+      })
     },
     [setRatio],
   )

@@ -9,7 +9,11 @@
  * second. Putting them together is the whole of this file.
  */
 
-import { Backdrop, collectBackdrop } from '../utils/backdrop'
+import {
+  type Backdrop,
+  collectBackdrop,
+  type BackdropInput,
+} from '../utils/backdrop'
 import type { DailyStats } from '../utils/klineStats'
 import { MIN_BOARD_SYMBOLS, medianOf } from '../utils/signals'
 import type { Messages } from '../i18n/en'
@@ -74,27 +78,31 @@ export function boardExcess30d(instIds: string[]) {
   return value
 }
 
-export function readBackdrop(
+export function readBackdropInput(
   instId: string,
-  t: Messages,
   { boardExcess }: { boardExcess?: number | null } = {},
-): Backdrop {
+): BackdropInput {
   const state = useOkxMarketStore.getState()
   const watchlist = useWatchlistStore.getState()
   const ticker = getOkxLatestTicker(instId)
 
-  return collectBackdrop(
-    {
-      last: Number(ticker?.last),
-      daily: state.dailyStats[instId],
-      oiPercentile: state.dailyOiPercentile[instId],
-      // Off the funding poller rather than the daily one, which is where the
-      // history it is summed from was already being fetched.
-      fundingCarry: state.fundingCarry[instId],
-      benchmark: state.benchmarkDaily,
-      boardExcess30d:
-        boardExcess ?? boardExcess30d(peerInstIdsOf(instId, watchlist)),
-    },
-    t,
-  )
+  return {
+    last: Number(ticker?.last),
+    daily: state.dailyStats[instId],
+    oiPercentile: state.dailyOiPercentile[instId],
+    // Off the funding poller rather than the daily one, which is where the
+    // history it is summed from was already being fetched.
+    fundingCarry: state.fundingCarry[instId],
+    benchmark: state.benchmarkDaily,
+    boardExcess30d:
+      boardExcess ?? boardExcess30d(peerInstIdsOf(instId, watchlist)),
+  }
+}
+
+export function readBackdrop(
+  instId: string,
+  t: Messages,
+  options?: { boardExcess?: number | null },
+): Backdrop {
+  return collectBackdrop(readBackdropInput(instId, options), t)
 }
