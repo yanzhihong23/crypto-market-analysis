@@ -10,6 +10,11 @@ import {
   DialogTitle,
   IconButton,
   InputAdornment,
+  Divider,
+  ListItemIcon,
+  ListSubheader,
+  Menu,
+  MenuItem,
   Paper,
   Stack,
   TextField,
@@ -17,6 +22,9 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
+import TuneRounded from '@mui/icons-material/TuneRounded'
+import InsightsRounded from '@mui/icons-material/InsightsRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CloudDownloadOutlinedIcon from '@mui/icons-material/CloudDownloadOutlined'
 import DeleteForeverOutlinedIcon from '@mui/icons-material/DeleteForeverOutlined'
@@ -38,7 +46,10 @@ import { useLocale } from '../i18n'
 import ObservationStats from '../components/signal-stats/ObservationStats'
 import SignalStatsCharts from '../components/signal-stats/SignalStatsCharts'
 import SignalStatsKpis from '../components/signal-stats/SignalStatsKpis'
-import { signalStatsCardSx } from '../components/signal-stats/shared'
+import {
+  horizonLabel,
+  signalStatsCardSx,
+} from '../components/signal-stats/shared'
 import {
   type BreakdownTab,
   SignalStatsBreakdownTable,
@@ -95,10 +106,58 @@ function isSignalSample(value: unknown): value is SignalSample {
   )
 }
 
+function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: Record<T, string>
+  onChange: (value: T) => void
+}) {
+  return (
+    <Stack sx={{ gap: 0.75, minWidth: 0 }}>
+      <Typography variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+      <ToggleButtonGroup
+        aria-label={label}
+        size="small"
+        exclusive
+        fullWidth
+        value={value}
+        onChange={(_, next: T | null) => {
+          if (next) onChange(next)
+        }}
+        sx={{
+          '& .MuiToggleButton-root': {
+            px: 0.5,
+            minHeight: { xs: 36, md: 30 },
+            lineHeight: 1.25,
+            fontSize: 13,
+          },
+        }}
+      >
+        {Object.keys(options).map((key) => (
+          <ToggleButton key={key} value={key}>
+            {options[key as T]}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </Stack>
+  )
+}
+
 export default function SignalStats() {
   const t = useMessages()
   const lang = useLocale()
   const [version, setVersion] = useState<'all' | 'old' | 'v2'>('all')
+  const [dataAnchor, setDataAnchor] = useState<HTMLElement | null>(null)
+  const [moreFilters, setMoreFilters] = useState(false)
+  const [compare, setCompare] = useState(false)
+  const lab = t.signalLab
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -191,24 +250,71 @@ export default function SignalStats() {
     [drilldown, activeSamples, horizon, baseReport],
   )
 
+  const versions = { all: lab.allVersions, v2: lab.windowed, old: lab.legacy }
+  const sources = {
+    all: lab.sourceAll,
+    live: lab.sourceLive,
+    backtest: lab.sourceBacktest,
+  }
+  const tiers = {
+    all: lab.tierAll,
+    high: lab.tierHigh,
+    standard: lab.tierStandard,
+  }
+  const macros = {
+    all: lab.macroAll,
+    exclude: lab.macroExclude,
+    only: lab.macroOnly,
+  }
+  const directions = { all: lab.dirAll, up: lab.dirUp, down: lab.dirDown }
+  const applied = [
+    {
+      value: version,
+      label: versions[version],
+      reset: () => setVersion('all'),
+    },
+    {
+      value: sourceFilter,
+      label: sources[sourceFilter],
+      reset: () => setSourceFilter('all'),
+    },
+    {
+      value: tierFilter,
+      label: tiers[tierFilter],
+      reset: () => setTierFilter('all'),
+    },
+    {
+      value: macroFilter,
+      label: macros[macroFilter],
+      reset: () => setMacroFilter('all'),
+    },
+    {
+      value: directionFilter,
+      label: directions[directionFilter],
+      reset: () => setDirectionFilter('all'),
+    },
+  ].filter((item) => item.value !== 'all')
   const hasActiveFilters =
     windowFilter !== '30d' ||
-    sourceFilter !== 'all' ||
-    tierFilter !== 'all' ||
-    macroFilter !== 'all' ||
-    directionFilter !== 'all' ||
+    horizon !== 'm15' ||
+    applied.length > 0 ||
     symbolQuery.trim().length > 0 ||
     drilldown !== null
 
-  const handleResetFilters = useCallback(() => {
-    setWindowFilter('all')
-    setSourceFilter('all')
-    setTierFilter('all')
-    setMacroFilter('all')
-    setDirectionFilter('all')
-    setSymbolQuery('')
-    setDrilldown(null)
-  }, [])
+  const handleResetFilters = useCallback(
+    (range: SignalWindowFilter = '30d') => {
+      setWindowFilter(range)
+      setHorizon('m15')
+      setVersion('all')
+      setSourceFilter('all')
+      setTierFilter('all')
+      setMacroFilter('all')
+      setDirectionFilter('all')
+      setSymbolQuery('')
+      setDrilldown(null)
+    },
+    [],
+  )
 
   const handleBackfill = useCallback(async () => {
     setBackfilling(true)
@@ -293,19 +399,14 @@ export default function SignalStats() {
     return allSamples.filter((sample) => sample.source === sourceFilter).length
   }, [allSamples, sourceFilter])
 
-  const clearScopeLabel =
-    sourceFilter === 'live'
-      ? t.signalLab.sourceLive
-      : sourceFilter === 'backtest'
-        ? t.signalLab.sourceBacktest
-        : t.signalLab.sourceAll
+  const clearScopeLabel = sources[sourceFilter]
 
   const handleConfirmClear = useCallback(async () => {
     setClearDialogOpen(false)
     await clearJournal(sourceFilter === 'all' ? undefined : sourceFilter)
-    setDrilldown(null)
+    handleResetFilters()
     setNotice(null)
-  }, [sourceFilter])
+  }, [sourceFilter, handleResetFilters])
 
   const openSymbolDetail = useCallback(
     (instId: string) => {
@@ -461,267 +562,310 @@ export default function SignalStats() {
     [activeReport.byRegime, regimeLabel],
   )
 
+  const drilldownChip = drilldown && (
+    <Chip
+      size="small"
+      color="primary"
+      variant="outlined"
+      label={t.signalLab.drilldownActive(
+        dimensionTitle(drilldown.dimension),
+        formatDrilldownValue(drilldown),
+      )}
+      onDelete={() => setDrilldown(null)}
+    />
+  )
+
   return (
-    <Stack sx={{ maxWidth: 1280, mx: 'auto', gap: 2.5 }}>
-      {/* Header + actions */}
+    <Stack sx={{ maxWidth: 1280, mx: 'auto', gap: { xs: 1.5, md: 2 } }}>
       <Stack
         direction={{ xs: 'column', md: 'row' }}
         sx={{
-          alignItems: { xs: 'stretch', md: 'flex-start' },
-          justifyContent: 'space-between',
           gap: 1.5,
+          alignItems: { md: 'center' },
+          justifyContent: 'space-between',
         }}
       >
         <Box>
           <Typography
             component="h1"
-            sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.25 }}
+            sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}
           >
-            {t.signalLab.title}
+            {lab.title}
           </Typography>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5 }}>
-            {t.signalLab.subtitle}
+            {lab.subtitle}
           </Typography>
         </Box>
-
         <Stack
           direction="row"
-          sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}
+          sx={{
+            gap: 1,
+            flexShrink: 0,
+            '& .MuiButton-root': {
+              flex: { xs: 1, md: 'none' },
+              minHeight: { xs: 42, md: 36 },
+              px: 1.5,
+              color: 'text.primary',
+              borderColor: 'surface.border',
+              bgcolor: 'background.paper',
+            },
+          }}
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            onChange={(e) => void handleImportFile(e)}
-          />
           <Button
-            size="small"
             variant="outlined"
-            startIcon={<RefreshRoundedIcon sx={{ fontSize: 16 }} />}
-            disabled={backfilling}
-            onClick={() => void handleBackfill()}
-          >
-            {backfilling ? t.signalLab.backfilling : t.signalLab.backfill}
-          </Button>
-          <Button
             size="small"
-            variant="outlined"
-            startIcon={<UploadFileOutlinedIcon sx={{ fontSize: 16 }} />}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {t.signalLab.importJson}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={!activeSamples.length}
-            startIcon={<CloudDownloadOutlinedIcon sx={{ fontSize: 16 }} />}
-            onClick={handleExportCsv}
-          >
-            {t.signalLab.exportCsv}
-          </Button>
-          <Button
-            size="small"
-            variant="outlined"
-            disabled={!activeSamples.length}
-            onClick={handleExportJson}
-          >
-            {t.signalLab.exportJson}
-          </Button>
-          {clearTargetCount > 0 && (
-            <Button
-              size="small"
-              color="inherit"
-              startIcon={<DeleteForeverOutlinedIcon sx={{ fontSize: 16 }} />}
-              onClick={() => setClearDialogOpen(true)}
-              sx={{ color: 'text.secondary' }}
-            >
-              {t.signalLab.clear}
-            </Button>
-          )}
-        </Stack>
-      </Stack>
-
-      <ObservationStats />
-      <Stack
-        direction="row"
-        sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}
-      >
-        <Typography variant="caption">
-          {lang === 'zh' ? '正式统计口径' : 'Official metrics'}
-        </Typography>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={version}
-          onChange={(_, v) => v && setVersion(v)}
-        >
-          <ToggleButton value="v2">
-            {lang === 'zh' ? '新版 · 窗口内' : 'Windowed'}
-          </ToggleButton>
-          <ToggleButton value="old">
-            {lang === 'zh' ? '历史 / 未标记' : 'Legacy'}
-          </ToggleButton>
-          <ToggleButton value="all">
-            {lang === 'zh' ? '合并查看' : 'All versions'}
-          </ToggleButton>
-        </ToggleButtonGroup>
-      </Stack>
-      {/* Filter bar */}
-      <Stack sx={{ gap: 1.25 }}>
-        <Stack
-          direction="row"
-          sx={{ flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}
-        >
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={windowFilter}
-            onChange={(_, next: SignalWindowFilter | null) => {
-              if (next) setWindowFilter(next)
-            }}
-          >
-            <ToggleButton value="24h">{t.signalLab.window24h}</ToggleButton>
-            <ToggleButton value="7d">{t.signalLab.window7d}</ToggleButton>
-            <ToggleButton value="30d">{t.signalLab.window30d}</ToggleButton>
-            <ToggleButton value="all">{t.signalLab.windowAll}</ToggleButton>
-          </ToggleButtonGroup>
-
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={horizon}
-            onChange={(_, next: OutcomeHorizon | null) => {
-              if (next) setHorizon(next)
-            }}
-          >
-            <ToggleButton value="m5">5m</ToggleButton>
-            <ToggleButton value="m15">15m</ToggleButton>
-            <ToggleButton value="h1">1h</ToggleButton>
-            <ToggleButton value="h4">4h</ToggleButton>
-          </ToggleButtonGroup>
-
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={sourceFilter}
-            onChange={(_, next: SignalSourceFilter | null) => {
-              if (next) setSourceFilter(next)
-            }}
-          >
-            <ToggleButton value="all">{t.signalLab.sourceAll}</ToggleButton>
-            <ToggleButton value="live">{t.signalLab.sourceLive}</ToggleButton>
-            <ToggleButton value="backtest">
-              {t.signalLab.sourceBacktest}
-            </ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
-
-        <Stack
-          direction="row"
-          sx={{ flexWrap: 'wrap', gap: 1.25, alignItems: 'center' }}
-        >
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={tierFilter}
-            onChange={(_, next: SignalTierFilter | null) => {
-              if (next) setTierFilter(next)
-            }}
-          >
-            <ToggleButton value="all">{t.signalLab.tierAll}</ToggleButton>
-            <ToggleButton value="high">{t.signalLab.tierHigh}</ToggleButton>
-            <ToggleButton value="standard">
-              {t.signalLab.tierStandard}
-            </ToggleButton>
-          </ToggleButtonGroup>
-
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={macroFilter}
-            onChange={(_, next: SignalMacroFilter | null) => {
-              if (next) setMacroFilter(next)
-            }}
-          >
-            <ToggleButton value="all">{t.signalLab.macroAll}</ToggleButton>
-            <ToggleButton value="exclude">
-              {t.signalLab.macroExclude}
-            </ToggleButton>
-            <ToggleButton value="only">{t.signalLab.macroOnly}</ToggleButton>
-          </ToggleButtonGroup>
-
-          <ToggleButtonGroup
-            size="small"
-            exclusive
-            value={directionFilter}
-            onChange={(_, next: SignalDirectionFilter | null) => {
-              if (next) setDirectionFilter(next)
-            }}
-          >
-            <ToggleButton value="all">{t.signalLab.dirAll}</ToggleButton>
-            <ToggleButton value="up">{t.signalLab.dirUp}</ToggleButton>
-            <ToggleButton value="down">{t.signalLab.dirDown}</ToggleButton>
-          </ToggleButtonGroup>
-
-          <TextField
-            size="small"
-            value={symbolQuery}
-            onChange={(event) => setSymbolQuery(event.target.value)}
-            placeholder={t.signalLab.symbolPlaceholder}
-            sx={{ width: { xs: '100%', sm: 168 } }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon
-                      sx={{ fontSize: 16, color: 'text.secondary' }}
-                    />
-                  </InputAdornment>
-                ),
-                endAdornment: symbolQuery ? (
-                  <InputAdornment position="end">
-                    <IconButton
-                      size="small"
-                      edge="end"
-                      onClick={() => setSymbolQuery('')}
-                    >
-                      <CloseRoundedIcon sx={{ fontSize: 14 }} />
-                    </IconButton>
-                  </InputAdornment>
-                ) : undefined,
-                sx: { height: 34, fontSize: 13 },
+            aria-expanded={compare}
+            sx={{
+              '&&': {
+                borderColor: compare ? 'text.secondary' : 'surface.border',
               },
             }}
-          />
-
-          {drilldown && (
-            <Chip
-              size="small"
-              color="primary"
-              variant="outlined"
-              label={t.signalLab.drilldownActive(
-                dimensionTitle(drilldown.dimension),
-                formatDrilldownValue(drilldown),
-              )}
-              onDelete={() => setDrilldown(null)}
-            />
-          )}
-
-          {hasActiveFilters && (
+            aria-controls="model-comparison"
+            startIcon={<InsightsRounded />}
+            onClick={() => setCompare(!compare)}
+          >
+            {lab.compareModels}
+          </Button>
+          {allSamples.length > 0 && (
             <Button
+              variant="outlined"
               size="small"
-              color="inherit"
-              startIcon={<FilterAltOffOutlinedIcon sx={{ fontSize: 15 }} />}
-              onClick={handleResetFilters}
-              sx={{ color: 'text.secondary' }}
+              endIcon={<ExpandMoreRounded />}
+              aria-haspopup="menu"
+              aria-expanded={Boolean(dataAnchor)}
+              onClick={(event) => setDataAnchor(event.currentTarget)}
             >
-              {t.signalLab.resetFilters}
+              {backfilling ? lab.backfilling : lab.manageData}
             </Button>
           )}
         </Stack>
       </Stack>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => void handleImportFile(e)}
+      />
+      <Menu
+        anchorEl={dataAnchor}
+        open={Boolean(dataAnchor)}
+        onClose={() => setDataAnchor(null)}
+        onClick={() => setDataAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { mt: 0.75, minWidth: 208 } } }}
+      >
+        <MenuItem disabled={backfilling} onClick={() => void handleBackfill()}>
+          <ListItemIcon>
+            <RefreshRoundedIcon fontSize="small" />
+          </ListItemIcon>
+          {backfilling ? lab.backfilling : lab.backfill}
+        </MenuItem>
+        <MenuItem onClick={() => fileInputRef.current?.click()}>
+          <ListItemIcon>
+            <UploadFileOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          {lab.importJson}
+        </MenuItem>
+        <Divider />
+        <ListSubheader
+          disableSticky
+          sx={{ fontSize: 12, lineHeight: '28px', color: 'text.secondary' }}
+        >
+          {lab.exportScope(activeSamples.length)}
+        </ListSubheader>
+        <MenuItem disabled={!activeSamples.length} onClick={handleExportCsv}>
+          <ListItemIcon>
+            <CloudDownloadOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          {lab.exportCsv}
+        </MenuItem>
+        <MenuItem disabled={!activeSamples.length} onClick={handleExportJson}>
+          <ListItemIcon>
+            <CloudDownloadOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          {lab.exportJson}
+        </MenuItem>
+        {clearTargetCount > 0 && <Divider />}
+        {clearTargetCount > 0 && (
+          <MenuItem
+            sx={{ color: 'error.main' }}
+            onClick={() => setClearDialogOpen(true)}
+          >
+            <ListItemIcon>
+              <DeleteForeverOutlinedIcon fontSize="small" color="error" />
+            </ListItemIcon>
+            {lab.clear} · {clearScopeLabel} ({clearTargetCount})
+          </MenuItem>
+        )}
+      </Menu>
+      <ObservationStats open={compare} />
+      {allSamples.length > 0 && (
+        <Paper sx={signalStatsCardSx}>
+          <Stack sx={{ gap: 1.5 }}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2,minmax(0,1fr))',
+                  md: '1fr 1fr 1.25fr',
+                },
+                gap: 1.5,
+                alignItems: 'end',
+              }}
+            >
+              <Choice
+                label={lab.timeRange}
+                value={windowFilter}
+                onChange={setWindowFilter}
+                options={{
+                  '24h': lab.window24h,
+                  '7d': lab.window7d,
+                  '30d': lab.window30d,
+                  all: lab.windowAll,
+                }}
+              />
+              <Choice
+                label={lab.horizon}
+                value={horizon}
+                onChange={setHorizon}
+                options={horizonLabel}
+              />
+              <Stack
+                direction="row"
+                sx={{ gap: 1, gridColumn: { sm: '1/-1', md: 'auto' } }}
+              >
+                <TextField
+                  size="small"
+                  value={symbolQuery}
+                  onChange={(event) => setSymbolQuery(event.target.value)}
+                  placeholder={t.signalLab.symbolPlaceholder}
+                  fullWidth
+                  slotProps={{
+                    htmlInput: { 'aria-label': lab.symbolPlaceholder },
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <SearchRoundedIcon
+                            sx={{ fontSize: 16, color: 'text.secondary' }}
+                          />
+                        </InputAdornment>
+                      ),
+                      endAdornment: symbolQuery ? (
+                        <InputAdornment position="end">
+                          <IconButton
+                            size="small"
+                            edge="end"
+                            aria-label={t.common.clear}
+                            onClick={() => setSymbolQuery('')}
+                          >
+                            <CloseRoundedIcon sx={{ fontSize: 14 }} />
+                          </IconButton>
+                        </InputAdornment>
+                      ) : undefined,
+                      sx: { height: { xs: 42, md: 36 }, fontSize: 14 },
+                    },
+                  }}
+                />
+
+                <Button
+                  size="small"
+                  color="inherit"
+                  variant="outlined"
+                  aria-expanded={moreFilters}
+                  aria-controls="signal-filters"
+                  onClick={() => setMoreFilters(!moreFilters)}
+                  startIcon={<TuneRounded />}
+                  sx={{
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
+                    borderColor: moreFilters ? 'text.secondary' : 'divider',
+                  }}
+                >
+                  {lab.filters}
+                  {applied.length > 0 && ' · ' + applied.length}
+                </Button>
+              </Stack>
+            </Box>
+            {moreFilters && (
+              <Box
+                id="signal-filters"
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: {
+                    xs: '1fr',
+                    sm: 'repeat(2,minmax(0,1fr))',
+                    lg: 'repeat(3,minmax(0,1fr))',
+                  },
+                  gap: 1.5,
+                  pt: 1.5,
+                  borderTop: 1,
+                  borderColor: 'divider',
+                }}
+              >
+                <Choice
+                  label={lab.version}
+                  value={version}
+                  options={versions}
+                  onChange={setVersion}
+                />
+                <Choice
+                  label={lab.colSource}
+                  value={sourceFilter}
+                  options={sources}
+                  onChange={setSourceFilter}
+                />
+                <Choice
+                  label={lab.tier}
+                  value={tierFilter}
+                  options={tiers}
+                  onChange={setTierFilter}
+                />
+                <Choice
+                  label={lab.event}
+                  value={macroFilter}
+                  options={macros}
+                  onChange={setMacroFilter}
+                />
+                <Choice
+                  label={lab.direction}
+                  value={directionFilter}
+                  options={directions}
+                  onChange={setDirectionFilter}
+                />
+              </Box>
+            )}
+            {hasActiveFilters && (
+              <Stack
+                direction="row"
+                sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
+              >
+                {!moreFilters &&
+                  applied.map((item) => (
+                    <Chip
+                      key={item.label}
+                      label={item.label}
+                      size="small"
+                      onDelete={item.reset}
+                    />
+                  ))}
+                {drilldownChip}
+                <Button
+                  size="small"
+                  color="inherit"
+                  startIcon={<FilterAltOffOutlinedIcon />}
+                  onClick={() => handleResetFilters()}
+                  sx={{ ml: 'auto', color: 'text.secondary' }}
+                >
+                  {lab.resetFilters}
+                </Button>
+              </Stack>
+            )}
+          </Stack>
+        </Paper>
+      )}
 
       {notice && (
         <Alert
@@ -749,23 +893,45 @@ export default function SignalStats() {
           >
             {t.signalLab.emptyBody}
           </Typography>
-          <Box
-            component="pre"
-            sx={{
-              ...numericFont,
-              display: 'inline-block',
-              mt: 2,
-              px: 2,
-              py: 1,
-              borderRadius: '8px',
-              backgroundColor: 'surface.subtle',
-              fontSize: 12,
-              color: 'text.primary',
-              overflowX: 'auto',
-              maxWidth: '100%',
-            }}
+          <Button
+            variant="contained"
+            startIcon={<UploadFileOutlinedIcon />}
+            sx={{ mt: 2 }}
+            onClick={() => fileInputRef.current?.click()}
           >
-            pnpm backtest --days 7 --out backtest-reports/report.json
+            {lab.importJson}
+          </Button>
+          <Box component="details" sx={{ mt: 2 }}>
+            <Typography
+              component="summary"
+              sx={{
+                cursor: 'pointer',
+                fontSize: 13,
+                color: 'text.secondary',
+                display: 'list-item',
+              }}
+            >
+              {lab.backtestHelp}
+            </Typography>
+            <Box
+              component="pre"
+              sx={{
+                ...numericFont,
+                display: 'inline-block',
+                mt: 2,
+                px: 2,
+                py: 1,
+                borderRadius: '8px',
+                backgroundColor: 'surface.subtle',
+                fontSize: 12,
+                color: 'text.primary',
+                whiteSpace: 'pre-wrap',
+                overflowWrap: 'anywhere',
+                maxWidth: '100%',
+              }}
+            >
+              pnpm backtest --days 7 --out backtest-reports/report.json
+            </Box>
           </Box>
         </Paper>
       ) : activeSamples.length === 0 ? (
@@ -788,10 +954,10 @@ export default function SignalStats() {
             size="small"
             variant="outlined"
             startIcon={<FilterAltOffOutlinedIcon sx={{ fontSize: 16 }} />}
-            onClick={handleResetFilters}
+            onClick={() => handleResetFilters('all')}
             sx={{ mt: 2 }}
           >
-            {t.signalLab.resetFilters}
+            {lab.showAll}
           </Button>
         </Paper>
       ) : (
@@ -816,6 +982,7 @@ export default function SignalStats() {
             onTabChange={setTab}
             rows={breakdownRows}
             activeDrilldown={drilldown}
+            drilldownChip={drilldownChip}
             onSelectRow={handleToggleDrilldown}
             sortKey={sortKey}
             sortOrder={sortOrder}
@@ -844,8 +1011,8 @@ export default function SignalStats() {
         </DialogContent>
         <DialogActions>
           <Button
+            autoFocus
             variant="outlined"
-
             onClick={() => setClearDialogOpen(false)}
           >
             {t.signalLab.clearCancel}

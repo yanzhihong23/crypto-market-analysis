@@ -21,7 +21,7 @@ import type {
 } from '../../utils/signalAnalytics'
 import ChartTooltipCard, { type ChartTooltipItem } from '../ChartTooltip'
 
-import { fmtPct, signalStatsCardSx } from './shared'
+import { horizonLabel, fmtPct, signalStatsCardSx } from './shared'
 
 export interface RegimeChartDatum {
   key: string
@@ -71,7 +71,7 @@ export default function SignalStatsCharts({
       >
         <Paper sx={signalStatsCardSx}>
           <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
-            {t.signalLab.chartRegimeTitle} ({horizon})
+            {t.signalLab.chartRegimeTitle} ({horizonLabel[horizon]})
           </Typography>
           {regimeChartData.length === 0 ? (
             <Box
@@ -185,7 +185,7 @@ export default function SignalStatsCharts({
 
         <Paper sx={signalStatsCardSx}>
           <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
-            {t.signalLab.chartDistTitle} ({horizon})
+            {t.signalLab.chartDistTitle} ({horizonLabel[horizon]})
           </Typography>
           {!hasDistData ? (
             <Box
@@ -284,7 +284,7 @@ export default function SignalStatsCharts({
       {dailyTrend.length >= 2 && (
         <Paper sx={signalStatsCardSx}>
           <Typography sx={{ fontSize: 14, fontWeight: 600, mb: 1.5 }}>
-            {t.signalLab.chartTrendTitle} ({horizon})
+            {t.signalLab.chartTrendTitle} ({horizonLabel[horizon]})
           </Typography>
           <Box sx={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">

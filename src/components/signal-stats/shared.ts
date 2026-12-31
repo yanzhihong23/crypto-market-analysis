@@ -1,3 +1,10 @@
+export const horizonLabel = {
+  m5: '5m',
+  m15: '15m',
+  h1: '1h',
+  h4: '4h',
+} as const
+
 export const signalStatsCardSx = {
   p: 2,
   borderRadius: '14px',

@@ -722,7 +722,21 @@ export const en = {
   signalLab: {
     title: 'Signal Effectiveness Lab',
     subtitle:
-      'Measures real follow-through, MFE/MAE excursions, and tier lift across live alerts (IndexedDB) and imported CLI backtests.',
+      'Compare follow-through, returns and excursions across live and backtested signals.',
+    timeRange: 'Sample range',
+    horizon: 'Time after signal',
+    filters: 'Filters',
+    version: 'Analytics version',
+    allVersions: 'All versions',
+    windowed: 'Windowed',
+    legacy: 'Legacy',
+    tier: 'Signal tier',
+    event: 'Macro burst',
+    direction: 'Direction',
+    compareModels: 'Models',
+    manageData: 'Data',
+    backtestHelp: 'How do I generate a backtest file?',
+    showAll: 'Show all samples',
     windowAll: 'All',
     window24h: '24H',
     window7d: '7D',
@@ -746,12 +760,13 @@ export const en = {
     backfill: 'Backfill K-lines',
     backfilling: 'Backfilling…',
     importJson: 'Import JSON',
+    exportScope: (count: number) => `Export current results · ${count}`,
     exportCsv: 'Export CSV',
     exportJson: 'Export JSON',
     clear: 'Clear',
     clearDialogTitle: 'Clear recorded signal samples?',
     clearDialogBody: (count: number, scope: string) =>
-      `This will permanently delete ${count} sample${count === 1 ? '' : 's'} (${scope}) from local IndexedDB. Export JSON or CSV first if you want a backup.`,
+      `This will permanently delete ${count} sample${count === 1 ? '' : 's'} (${scope}) from this device. Only the source filter applies. This includes records outside the selected dates, symbols and other filters.`,
     clearConfirm: 'Delete samples',
     clearCancel: 'Cancel',
     backfillDone: (updated: number) =>
@@ -762,21 +777,30 @@ export const en = {
     importFailed: 'Could not read samples from that JSON file.',
     emptyTitle: 'No signal samples recorded yet',
     emptyBody:
-      'Live anomaly alerts on the OKX board are stored automatically in IndexedDB and evaluated at +5m / +15m / +1h / +4h using recent quotes and fully contained 1m candles. Partial extremes are estimates. Missing data stays blank. You can also run the offline CLI backtester and import its JSON here:',
+      'OKX alerts are recorded automatically and evaluated after 5 minutes, 15 minutes, 1 hour and 4 hours. You can also import a backtest.',
     filteredEmptyTitle: 'No samples match the current filters',
     filteredEmptyBody: (total: number) =>
       `${total} total sample${total === 1 ? '' : 's'} in journal, but none match the active filter or drilldown criteria.`,
     kpiSamples: 'Samples',
-    kpiEvaluated: (evaluated: number, perDay: string) =>
-      `${evaluated} evaluated · ${perDay}/day`,
+    kpiEvaluated: (evaluated: number, perDay: string) => [
+      `${evaluated} evaluated`,
+      `${perDay}/day`,
+    ],
     kpiContinuation: 'Continuation Rate',
-    kpiDirectionalDetail: (avg: string, med: string) =>
-      `Avg ${avg} · Med ${med}`,
+    kpiDirectionalDetail: (avg: string, med: string) => [
+      `Avg ${avg}`,
+      `Med ${med}`,
+    ],
     kpiExcursion: 'MFE / MAE',
-    kpiExcursionDetail: (mfe: string, mae: string) => `MFE ${mfe} · MAE ${mae}`,
+    kpiExcursionDetail: (mfe: string, mae: string) => [
+      `MFE ${mfe}`,
+      `MAE ${mae}`,
+    ],
     kpiTierCompare: 'HIGH vs Standard',
-    kpiTierLine: (label: string, cont: string, avg: string, count: number) =>
-      `${label}: ${cont} · ${avg} (n=${count})`,
+    kpiTierLine: (label: string, cont: string, avg: string, count: number) => [
+      `${label}: ${cont}`,
+      `${avg} (n=${count})`,
+    ],
     chartRegimeTitle: 'Continuation % by Regime',
     chartDistTitle: 'Directional Return Distribution',
     chartTrendTitle: 'Daily Triggers & Continuation (UTC)',
