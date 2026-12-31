@@ -7,3 +7,6 @@ src/assets/quick_search.json
 
 # Local worktrees, not the project.
 .claude/worktrees
+
+# P2-A byte-exact synthetic exchange package, pinned by SHA-256.
+tests/fixtures/market-archive-v1/

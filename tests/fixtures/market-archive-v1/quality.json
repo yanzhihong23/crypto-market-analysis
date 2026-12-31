@@ -1,0 +1,1 @@
+{"archive_id":"synthetic-a","as_of_ms":1704104280000,"clock_error_ms":0,"schema":"pq-quality/v1","series":[{"complete":1,"deadline_ms":10000,"expected":1,"gaps":[],"invalid":0,"on_time":1,"revisions":3,"series_id":"s1"}]}

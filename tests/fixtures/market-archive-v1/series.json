@@ -1,0 +1,1 @@
+[{"adjustment":"raw","benchmark":false,"dataset":"oi5m","from_ms":1704103500000,"inst_ids":["TEST-USDT-SWAP"],"interval":"5m","mapping_version":"1","scope":"instId","series_id":"s1","subject":"TEST-USDT-SWAP","time_semantics":"start","to_ms":1704103800000,"unit":"contracts,coin,USD","venue":"synthetic"}]
