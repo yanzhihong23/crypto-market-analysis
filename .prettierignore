@@ -10,3 +10,4 @@ src/assets/quick_search.json
 
 # P2-A byte-exact synthetic exchange package, pinned by SHA-256.
 tests/fixtures/market-archive-v1/
+tests/fixtures/market-breakout-v1/

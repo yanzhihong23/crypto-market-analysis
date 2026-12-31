@@ -292,6 +292,18 @@ function printTable(
 }
 
 async function main() {
+  // Select the offline branch before touching the network or the legacy cache.
+  const args = process.argv.slice(2)
+  if (
+    args.some((arg) =>
+      /^--(source|snapshot|sha256|coverage|mode|lag-ms|delay-ms|p1)(=|$)/.test(
+        arg,
+      ),
+    )
+  ) {
+    const { archiveCli } = await import('./archive/cli')
+    return archiveCli(args)
+  }
   const { symbols, days, horizon, out, noCache, lang } = parseArgs(
     process.argv.slice(2),
   )

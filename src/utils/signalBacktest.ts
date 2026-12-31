@@ -39,6 +39,7 @@ import {
   flagStateOf,
   medianOf,
   type Baseline,
+  type SignalKind,
 } from './signals'
 
 const BAR_5M_MS = 5 * 60 * 1000
@@ -79,7 +80,16 @@ export interface SymbolHistory {
   funding?: BacktestFundingRow[]
 }
 
+/** Archive inputs are already restricted to one point-in-time view.
+ * Only the alert state survives between views; revisions invalidate baselines. */
+export interface ReplayFrame {
+  closeMs: number
+  eligible: ReadonlyMap<string, ReadonlySet<SignalKind>>
+  memory: Map<string, { wasFlagged: boolean; lastAlert?: AlertMemory }>
+}
+
 export interface BacktestOptions {
+  frame?: ReplayFrame
   /** Only record alerts strictly at or after this epoch ms (warm-up before). */
   fromTs?: number
   /** Stop evaluating at this epoch ms. */
@@ -304,14 +314,17 @@ export function runBacktest(
   const benchmark = prepared.find((s) => s.instId === BENCHMARK_INST_ID) ?? null
 
   // Collect unified sorted 5m close timeline across all symbols.
+  const { frame } = options
   const timelineSet = new Set<number>()
   let maxTimelineTs = 0
-  for (const sym of prepared) {
-    for (const ts of sym.k5CloseTs) {
-      timelineSet.add(ts)
-      if (ts > maxTimelineTs) maxTimelineTs = ts
+  if (frame) timelineSet.add(frame.closeMs)
+  else
+    for (const sym of prepared) {
+      for (const ts of sym.k5CloseTs) {
+        timelineSet.add(ts)
+        if (ts > maxTimelineTs) maxTimelineTs = ts
+      }
     }
-  }
   const timeline = [...timelineSet].sort((a, b) => a - b)
 
   // Per-symbol cached slow baselines (refreshed every 30m like live pollers).
@@ -348,6 +361,7 @@ export function runBacktest(
       fundingShiftBase: null,
       fundingCarry: null,
       wasFlagged: false,
+      ...frame?.memory.get(sym.instId),
     })
   }
 
@@ -388,7 +402,8 @@ export function runBacktest(
           bCache.daily = dailyStatsOf(
             benchmark.k1d.slice(0, bDayIdx + 1).reverse(),
           )
-          bCache.dailyIdx = bDayIdx
+          // Do not suppress the benchmark symbol’s own OI calculation in a frame.
+          if (!frame) bCache.dailyIdx = bDayIdx
         }
         benchmarkDaily = bCache.daily
       }
@@ -410,6 +425,8 @@ export function runBacktest(
       const idx5 = sym.k5IndexByCloseTs.get(now)
       if (idx5 === undefined || idx5 < 25) continue
 
+      const eligible = frame?.eligible.get(sym.instId)
+      if (frame && !eligible?.size) continue
       const c = cache.get(sym.instId)!
       const bar5 = sym.k5[idx5]
       const last = Number(bar5[4])
@@ -602,7 +619,10 @@ export function runBacktest(
         fundingPrev: c.fundingPrev,
         now,
       }
-      const signals = collectSignals(input, t)
+      const detected = collectSignals(input, t)
+      const signals = eligible
+        ? detected.filter((s) => eligible.has(s.kind))
+        : detected
       const backdropInput = {
         last,
         daily: c.daily,
@@ -615,6 +635,8 @@ export function runBacktest(
       const flag = flagStateOf(signals, t, backdrop.readings)
       const was = c.wasFlagged
       c.wasFlagged = flag !== null
+      const state = { wasFlagged: c.wasFlagged, lastAlert: c.lastAlert }
+      frame?.memory.set(sym.instId, state)
 
       if (!flag) continue
       if (
@@ -627,6 +649,7 @@ export function runBacktest(
       }
 
       c.lastAlert = memoryOfFlag(flag, now)
+      state.lastAlert = c.lastAlert
 
       const sample: SignalSample = {
         id: `bt-${sym.instId}-${now}`,
@@ -671,15 +694,16 @@ export function runBacktest(
         source: 'backtest',
       }
 
-      // Compute exact outcomes from the symbol's subsequent 5m candles.
-      const futureWindow = sym.k5.slice(idx5 + 1, idx5 + 52)
-      sample.outcomes = computeOutcomesFromKlines(
-        sample,
-        futureWindow,
-        maxTimelineTs,
-        BAR_5M_MS,
-      )
-
+      // The archive computes labels in a separate 1m pass.
+      if (!frame) {
+        const futureWindow = sym.k5.slice(idx5 + 1, idx5 + 52)
+        sample.outcomes = computeOutcomesFromKlines(
+          sample,
+          futureWindow,
+          maxTimelineTs,
+          BAR_5M_MS,
+        )
+      }
       samples.push(sample)
     }
   }
