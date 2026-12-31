@@ -91,6 +91,9 @@ export const en = {
   },
 
   alerts: {
+    filterTicker: 'Filter by ticker, e.g. BTC',
+    clearTicker: 'Clear ticker filter',
+    noTickerHistory: 'No matching alerts',
     title: 'Alert center',
     titleUnseen: (unseen: number) => `Alert center, ${unseen} new`,
     history: 'History',

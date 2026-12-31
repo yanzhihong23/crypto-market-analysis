@@ -4,6 +4,7 @@ import {
   ButtonBase,
   Drawer,
   IconButton,
+  InputAdornment,
   Stack,
   Tab,
   Tabs,
@@ -14,8 +15,9 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded'
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
+import SearchRounded from '@mui/icons-material/SearchRounded'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { useMessages } from '../i18n'
@@ -44,6 +46,18 @@ export default function AlertCenterDrawer({
   const t = useMessages()
   const alerts = useAlertStore((s) => s.alerts)
   const rules = useAlertStore((s) => s.priceRules)
+  const [query, setQuery] = useState('')
+  const ticker = query.trim().toUpperCase()
+  const panel = useRef<HTMLDivElement>(null)
+  const matches = ({ instId }: { instId: string }) =>
+    (ticker.includes('-') ? instId : instId.split('-')[0])
+      .toUpperCase()
+      .includes(ticker)
+  const visibleAlerts = ticker ? alerts.filter(matches) : alerts
+  const updateQuery = (value: string) => {
+    setQuery(value)
+    if (panel.current) panel.current.scrollTop = 0
+  }
   const [tab, setTab] = useState(0)
   const [settings, setSettings] = useState(false)
   const navigate = useNavigate()
@@ -152,14 +166,67 @@ export default function AlertCenterDrawer({
                         borderRadius: 2,
                       }}
                     >
-                      {index === 0 ? alerts.length : rules.length}
+                      {index === 0 ? visibleAlerts.length : rules.length}
                     </Box>
                   </Stack>
                 }
               />
             ))}
           </Tabs>
+          {tab === 0 && (alerts.length > 0 || query) && (
+            <Box sx={{ px: 2.5, pt: 2 }}>
+              <TextField
+                fullWidth
+                size="small"
+                type="text"
+                value={query}
+                onChange={(e) => updateQuery(e.target.value)}
+                placeholder={t.alerts.filterTicker}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === 'Escape' &&
+                    query &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.stopPropagation()
+                    updateQuery('')
+                  }
+                }}
+                slotProps={{
+                  htmlInput: {
+                    'aria-label': t.alerts.filterTicker,
+                    autoComplete: 'off',
+                    spellCheck: false,
+                    autoCapitalize: 'characters',
+                  },
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchRounded
+                          sx={{ fontSize: 19, color: 'text.secondary' }}
+                        />
+                      </InputAdornment>
+                    ),
+                    endAdornment: query ? (
+                      <InputAdornment position="end">
+                        <IconButton
+                          edge="end"
+                          size="small"
+                          aria-label={t.alerts.clearTicker}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => updateQuery('')}
+                        >
+                          <CloseRounded fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                  },
+                }}
+              />
+            </Box>
+          )}
           <Box
+            ref={panel}
             key={tab}
             role="tabpanel"
             id="alerts-panel"
@@ -172,7 +239,11 @@ export default function AlertCenterDrawer({
             }}
           >
             {tab === 0 ? (
-              <AlertHistory alerts={alerts} openDetail={openDetail} />
+              <AlertHistory
+                alerts={visibleAlerts}
+                filtered={!!ticker}
+                openDetail={openDetail}
+              />
             ) : (
               <PriceRules rules={rules} openDetail={openDetail} />
             )}

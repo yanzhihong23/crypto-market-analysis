@@ -79,6 +79,9 @@ export const zh: Messages = {
   },
 
   alerts: {
+    filterTicker: '筛选合约，例如 BTC',
+    clearTicker: '清除合约筛选',
+    noTickerHistory: '没有匹配的提醒记录',
     title: '提醒中心',
     titleUnseen: (unseen) => `提醒中心，${unseen} 条未读`,
     history: '提醒记录',

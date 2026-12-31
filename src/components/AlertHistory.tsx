@@ -28,9 +28,11 @@ const formatSignedPercent = (value: number) =>
 
 export default function AlertHistory({
   alerts,
+  filtered,
   openDetail,
 }: {
   alerts: Alert[]
+  filtered: boolean
   openDetail: (id: string) => void
 }) {
   const t = useMessages()
@@ -48,12 +50,16 @@ export default function AlertHistory({
         <NotificationsNoneRounded
           sx={{ fontSize: 36, color: 'text.secondary' }}
         />
-        <Typography variant="subtitle2">{t.alerts.empty}</Typography>
-        <Typography
-          sx={{ fontSize: 13, color: 'text.secondary', maxWidth: 260 }}
-        >
-          {t.alerts.what}
+        <Typography variant="subtitle2">
+          {filtered ? t.alerts.noTickerHistory : t.alerts.empty}
         </Typography>
+        {!filtered && (
+          <Typography
+            sx={{ fontSize: 13, color: 'text.secondary', maxWidth: 260 }}
+          >
+            {t.alerts.what}
+          </Typography>
+        )}
       </Stack>
     )
   return (
@@ -97,24 +103,30 @@ export default function AlertHistory({
       )}
       <Stack
         direction="row"
-        sx={{ alignItems: 'center', justifyContent: 'space-between' }}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          minHeight: 36,
+        }}
       >
         <Typography
           sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}
         >
           {t.alerts.recent}
         </Typography>
-        <Button
-          size="small"
-          onClick={() => setConfirm(true)}
-          sx={{
-            color: 'text.secondary',
-            minWidth: 0,
-            '&:hover': { color: 'error.main' },
-          }}
-        >
-          {t.common.clear}
-        </Button>
+        {!filtered && (
+          <Button
+            size="small"
+            onClick={() => setConfirm(true)}
+            sx={{
+              color: 'text.secondary',
+              minWidth: 0,
+              '&:hover': { color: 'error.main' },
+            }}
+          >
+            {t.common.clear}
+          </Button>
+        )}
       </Stack>
       {alerts.map((alert) => (
         <HistoryEntry
