@@ -26,6 +26,7 @@ export default function CommandPaletteHost() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return
+      if (event.isComposing || event.keyCode === 229) return
       const key = event.key.toLowerCase()
 
       // Cmd+K / Ctrl+K toggles the palette from anywhere.

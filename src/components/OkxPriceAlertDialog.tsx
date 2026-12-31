@@ -4,6 +4,7 @@ import {
   ButtonBase,
   Dialog,
   DialogContent,
+  DialogActions,
   DialogTitle,
   Divider,
   IconButton,
@@ -11,13 +12,19 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import EditOutlined from '@mui/icons-material/EditOutlined'
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded'
 import TrendingDownRounded from '@mui/icons-material/TrendingDownRounded'
 import CloseIcon from '@mui/icons-material/Close'
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type FormEvent, useMemo, useRef, useState } from 'react'
 
+import { useDialogViewport } from '../hooks/useDialogViewport'
 import useOkxTicker from '../hooks/useOkxTicker'
-import { type PriceAlertDirection, useAlertStore } from '../store/useAlertStore'
+import {
+  type PriceAlertDirection,
+  type PriceAlertRule,
+  useAlertStore,
+} from '../store/useAlertStore'
 import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { formatNumber } from '../utils'
 import {
@@ -27,6 +34,7 @@ import {
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 
+import { usePriceRuleRemoval } from './usePriceRuleRemoval'
 import SymbolAvatar from './SymbolAvatar'
 
 const QUICK_OFFSETS = [-5, -2, 2, 5] as const
@@ -39,10 +47,12 @@ function roundToPrecision(value: number, reference: string) {
 
 export default function OkxPriceAlertDialog({
   instId,
+  initialRule,
   open,
   onClose,
 }: {
   instId: string
+  initialRule?: PriceAlertRule
   open: boolean
   onClose: () => void
 }) {
@@ -51,7 +61,12 @@ export default function OkxPriceAlertDialog({
   const dailyStats = useOkxMarketStore((state) => state.dailyStats[instId])
   const allRules = useAlertStore((state) => state.priceRules)
   const addPriceRule = useAlertStore((state) => state.addPriceRule)
-  const removePriceRule = useAlertStore((state) => state.removePriceRule)
+  const { remove, feedback } = usePriceRuleRemoval()
+  const viewportRef = useDialogViewport(open)
+  const updatePriceRule = useAlertStore((s) => s.updatePriceRule)
+  const [editing, setEditing] = useState(initialRule?.id)
+  const [showNote, setShowNote] = useState(!!initialRule?.note)
+  const expired = !!editing && !allRules.some((r) => r.id === editing)
 
   const rules = useMemo(
     () => allRules.filter((rule) => rule.instId === instId),
@@ -59,22 +74,33 @@ export default function OkxPriceAlertDialog({
   )
 
   const targetInput = useRef<HTMLInputElement>(null)
-  const [priceInput, setPriceInput] = useState('')
-  const [direction, setDirection] = useState<PriceAlertDirection>('above')
-  const [directionManual, setDirectionManual] = useState(false)
-  const [customNote, setCustomNote] = useState<string | null>(null)
+  const [priceInput, setPriceInput] = useState(
+    initialRule ? String(initialRule.price) : '',
+  )
+  const [direction, setDirection] = useState<PriceAlertDirection>(
+    initialRule?.direction ?? 'above',
+  )
+  const [directionManual, setDirectionManual] = useState(!!initialRule)
+  const [customNote, setCustomNote] = useState<string | null>(
+    initialRule?.note ?? null,
+  )
   const [presetNote, setPresetNote] = useState('')
   const note = customNote ?? presetNote
 
-  useEffect(() => {
-    if (open) {
-      setPriceInput('')
-      setDirection('above')
-      setDirectionManual(false)
-      setCustomNote(null)
-      setPresetNote('')
-    }
-  }, [open, instId])
+  const startEdit = (rule?: PriceAlertRule) => {
+    setEditing(rule?.id)
+    setPriceInput(rule ? String(rule.price) : '')
+    setDirection(rule?.direction ?? 'above')
+    setDirectionManual(!!rule)
+    setShowNote(!!rule?.note)
+    setCustomNote(rule?.note ?? null)
+    setPresetNote('')
+    if (rule)
+      requestAnimationFrame(() => {
+        targetInput.current?.focus()
+        targetInput.current?.select()
+      })
+  }
 
   const livePrice = Number(ticker.last)
   const hasLivePrice =
@@ -138,18 +164,17 @@ export default function OkxPriceAlertDialog({
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    if (!validPrice) return
-    addPriceRule({
-      instId,
-      price: parsedPrice,
-      direction,
-      note,
-    })
+    if (!validPrice || expired) return
+    const values = { price: parsedPrice, direction, note }
+    if (editing) {
+      updatePriceRule(editing, values)
+      if (initialRule) {
+        onClose()
+        return
+      }
+    } else addPriceRule({ instId, ...values })
+    startEdit()
     targetInput.current?.focus()
-    setPriceInput('')
-    setCustomNote(null)
-    setPresetNote('')
-    setDirectionManual(false)
   }
 
   const distanceText = (target: number) => {
@@ -159,7 +184,19 @@ export default function OkxPriceAlertDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog
+      slotProps={{
+        container: {
+          ref: viewportRef,
+          sx: { position: 'relative', height: '100dvh' },
+        },
+        paper: { sx: { maxHeight: 'calc(100% - 24px)' } },
+      }}
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="xs"
+    >
       <Box
         component="form"
         onSubmit={handleSubmit}
@@ -207,7 +244,7 @@ export default function OkxPriceAlertDialog({
           </IconButton>
         </DialogTitle>
 
-        <DialogContent sx={{ pb: 3, pt: 0.5 }}>
+        <DialogContent sx={{ pb: 1, pt: 0.5, overscrollBehavior: 'contain' }}>
           <Stack
             sx={{
               gap: 1.75,
@@ -372,29 +409,31 @@ export default function OkxPriceAlertDialog({
                 </Box>
               )}
             </Stack>
-            <TextField
-              fullWidth
-              size="small"
-              value={note}
-              onChange={(event) => setCustomNote(event.target.value)}
-              placeholder={t.priceAlert.notePlaceholder}
-              slotProps={{
-                htmlInput: {
-                  maxLength: 40,
-                  'aria-label': t.priceAlert.notePlaceholder,
-                },
-              }}
-            />
-            <Button
-              type="submit"
-              variant="contained"
-              fullWidth
-              disabled={!validPrice}
-              size="large"
-            >
-              {t.priceAlert.add}
-            </Button>
-            {rules.length > 0 && (
+            {showNote || note ? (
+              <TextField
+                fullWidth
+                size="small"
+                value={note}
+                onFocus={() => setShowNote(true)}
+                onChange={(event) => setCustomNote(event.target.value)}
+                placeholder={t.priceAlert.notePlaceholder}
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 40,
+                    'aria-label': t.priceAlert.notePlaceholder,
+                  },
+                }}
+              />
+            ) : (
+              <Button
+                sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
+                size="small"
+                onClick={() => setShowNote(true)}
+              >
+                + {t.priceAlert.addNote}
+              </Button>
+            )}
+            {!initialRule && rules.length > 0 && (
               <>
                 <Divider />
                 <Stack sx={{ gap: 0.75 }}>
@@ -462,14 +501,24 @@ export default function OkxPriceAlertDialog({
                             </Typography>
                           )}
                         </Box>
-                        <IconButton
-                          size="small"
-                          aria-label={t.priceAlert.delete}
-                          onClick={() => removePriceRule(rule.id)}
-                          sx={{ color: 'text.secondary', p: 0.5 }}
-                        >
-                          <CloseIcon sx={{ fontSize: 15 }} />
-                        </IconButton>
+                        <Stack direction="row">
+                          <IconButton
+                            aria-label={t.priceAlert.edit}
+                            onClick={() => startEdit(rule)}
+                          >
+                            <EditOutlined sx={{ fontSize: 18 }} />
+                          </IconButton>
+                          <IconButton
+                            aria-label={t.priceAlert.delete}
+                            onClick={() => {
+                              remove(rule.id)
+                              if (editing === rule.id) startEdit()
+                            }}
+                            sx={{ color: 'text.secondary', p: 0.5 }}
+                          >
+                            <CloseIcon sx={{ fontSize: 18 }} />
+                          </IconButton>
+                        </Stack>
                       </Stack>
                     )
                   })}
@@ -478,7 +527,50 @@ export default function OkxPriceAlertDialog({
             )}
           </Stack>
         </DialogContent>
+        {expired && (
+          <Typography
+            role="alert"
+            sx={{ px: 2, fontSize: 13, color: 'error.main' }}
+          >
+            {t.priceAlert.expired}
+          </Typography>
+        )}
+        <DialogActions
+          sx={{ borderTop: 1, borderColor: 'divider', flexShrink: 0, py: 1.5 }}
+        >
+          {editing && (
+            <Button
+              variant="outlined"
+              onClick={() => (initialRule ? onClose() : startEdit())}
+            >
+              {t.common.cancel}
+            </Button>
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={!validPrice || expired}
+          >
+            {editing ? t.priceAlert.save : t.priceAlert.add}
+          </Button>
+        </DialogActions>
       </Box>
+      {feedback && (
+        <Box
+          sx={{
+            '& .MuiSnackbar-root': {
+              position: 'absolute',
+              bottom: 76,
+              left: 8,
+              right: 8,
+              transform: 'none',
+              justifyContent: 'center',
+            },
+          }}
+        >
+          {feedback}
+        </Box>
+      )}
     </Dialog>
   )
 }

@@ -43,11 +43,16 @@ import {
 import { useNavigate } from 'react-router'
 
 import { useLocale } from '../i18n'
+import {
+  preferencesKey,
+  readFilters,
+} from '../components/signal-stats/filterPreferences'
 import ObservationStats from '../components/signal-stats/ObservationStats'
 import SignalStatsCharts from '../components/signal-stats/SignalStatsCharts'
 import SignalStatsKpis from '../components/signal-stats/SignalStatsKpis'
 import {
   horizonLabel,
+  LOW_CONFIDENCE_SAMPLES,
   signalStatsCardSx,
 } from '../components/signal-stats/shared'
 import {
@@ -70,7 +75,6 @@ import {
   filterSignalSamples,
   samplesToCsv,
   sortBreakdownRows,
-  type BreakdownDimension,
   type BreakdownRow,
   type BreakdownSortKey,
   type OutcomeHorizon,
@@ -153,7 +157,8 @@ function Choice<T extends string>({
 export default function SignalStats() {
   const t = useMessages()
   const lang = useLocale()
-  const [version, setVersion] = useState<'all' | 'old' | 'v2'>('all')
+  const [saved] = useState(readFilters)
+  const [version, setVersion] = useState(saved.version)
   const [dataAnchor, setDataAnchor] = useState<HTMLElement | null>(null)
   const [moreFilters, setMoreFilters] = useState(false)
   const [compare, setCompare] = useState(false)
@@ -162,15 +167,22 @@ export default function SignalStats() {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [allSamples, setAllSamples] = useState<SignalSample[]>([])
-  const [windowFilter, setWindowFilter] = useState<SignalWindowFilter>('30d')
-  const [horizon, setHorizon] = useState<OutcomeHorizon>('m15')
-  const [sourceFilter, setSourceFilter] = useState<SignalSourceFilter>('all')
-  const [tierFilter, setTierFilter] = useState<SignalTierFilter>('all')
-  const [macroFilter, setMacroFilter] = useState<SignalMacroFilter>('all')
-  const [directionFilter, setDirectionFilter] =
-    useState<SignalDirectionFilter>('all')
-  const [symbolQuery, setSymbolQuery] = useState('')
-  const [drilldown, setDrilldown] = useState<SignalDrilldown | null>(null)
+  const [windowFilter, setWindowFilter] = useState<SignalWindowFilter>(
+    saved.window,
+  )
+  const [horizon, setHorizon] = useState<OutcomeHorizon>(saved.horizon)
+  const [sourceFilter, setSourceFilter] = useState<SignalSourceFilter>(
+    saved.source,
+  )
+  const [tierFilter, setTierFilter] = useState<SignalTierFilter>(saved.tier)
+  const [macroFilter, setMacroFilter] = useState<SignalMacroFilter>(saved.macro)
+  const [directionFilter, setDirectionFilter] = useState<SignalDirectionFilter>(
+    saved.direction,
+  )
+  const [symbolQuery, setSymbolQuery] = useState(saved.symbolQuery)
+  const [drilldown, setDrilldown] = useState<SignalDrilldown | null>(
+    saved.drilldown,
+  )
   const [tab, setTab] = useState<BreakdownTab>('regime')
   const [sortKey, setSortKey] = useState<BreakdownSortKey>('total')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
@@ -192,6 +204,37 @@ export default function SignalStats() {
       void reload()
     })
   }, [reload])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        preferencesKey,
+        JSON.stringify({
+          window: windowFilter,
+          horizon,
+          source: sourceFilter,
+          tier: tierFilter,
+          macro: macroFilter,
+          direction: directionFilter,
+          symbolQuery,
+          version,
+          drilldown,
+        }),
+      )
+    } catch {
+      /* Filtering still works without storage. */
+    }
+  }, [
+    windowFilter,
+    horizon,
+    sourceFilter,
+    tierFilter,
+    macroFilter,
+    directionFilter,
+    symbolQuery,
+    version,
+    drilldown,
+  ])
 
   const baseSamples = useMemo(
     () =>
@@ -224,8 +267,10 @@ export default function SignalStats() {
 
   const activeSamples = useMemo(
     () =>
-      drilldown ? filterSignalSamples(baseSamples, { drilldown }) : baseSamples,
-    [baseSamples, drilldown],
+      drilldown
+        ? filterSignalSamples(baseSamples, { drilldown, horizon })
+        : baseSamples,
+    [baseSamples, drilldown, horizon],
   )
 
   const partial = useMemo(() => {
@@ -445,8 +490,12 @@ export default function SignalStats() {
   )
 
   const dimensionTitle = useCallback(
-    (dimension: BreakdownDimension) => {
+    (dimension: SignalDrilldown['dimension']) => {
       switch (dimension) {
+        case 'date':
+          return t.signalLab.utcDay
+        case 'bucket':
+          return t.signalLab.chartDistTitle
         case 'regime':
           return t.signalLab.tabRegime
         case 'kind':
@@ -465,6 +514,9 @@ export default function SignalStats() {
   const formatDrilldownValue = useCallback(
     (d: SignalDrilldown) => {
       switch (d.dimension) {
+        case 'date':
+        case 'bucket':
+          return d.key
         case 'regime':
           return regimeLabel(d.key)
         case 'kind':
@@ -481,7 +533,7 @@ export default function SignalStats() {
   )
 
   const handleToggleDrilldown = useCallback(
-    (dimension: BreakdownDimension, key: string) => {
+    (dimension: SignalDrilldown['dimension'], key: string) => {
       setDrilldown((prev) =>
         prev && prev.dimension === dimension && prev.key === key
           ? null
@@ -548,9 +600,10 @@ export default function SignalStats() {
       sortOrder,
     ])
 
+  // A click replaces the current drilldown. Keep every bar on that same base.
   const regimeChartData = useMemo(
     () =>
-      activeReport.byRegime
+      baseReport.byRegime
         .filter((r) => r.stats.continuationRate !== null)
         .map((r) => ({
           key: r.key,
@@ -559,7 +612,7 @@ export default function SignalStats() {
           avgDir: r.stats.avgDirectionalRet ?? 0,
           count: r.stats.directionalCount,
         })),
-    [activeReport.byRegime, regimeLabel],
+    [baseReport.byRegime, regimeLabel],
   )
 
   const drilldownChip = drilldown && (
@@ -971,10 +1024,35 @@ export default function SignalStats() {
             </Typography>
           )}
           <SignalStatsKpis report={activeReport} horizon={horizon} />
+          <Stack
+            direction="row"
+            sx={{
+              flexWrap: 'wrap',
+              gap: 1,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              {lab.chartHint}
+            </Typography>
+            {activeReport.overall.directionalCount < LOW_CONFIDENCE_SAMPLES && (
+              <Typography
+                role="status"
+                variant="caption"
+                sx={{ color: 'signal.main' }}
+              >
+                {lab.smallSample(activeReport.overall.directionalCount)}
+              </Typography>
+            )}
+            {drilldownChip}
+          </Stack>
           <SignalStatsCharts
+            selected={drilldown}
+            onSelect={handleToggleDrilldown}
             regimeChartData={regimeChartData}
-            distribution={activeReport.distribution}
-            dailyTrend={activeReport.dailyTrend}
+            distribution={baseReport.distribution}
+            dailyTrend={baseReport.dailyTrend}
             horizon={horizon}
           />
           <SignalStatsBreakdownTable

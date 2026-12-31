@@ -16,12 +16,18 @@ import {
 import { useMessages } from '../../i18n'
 import type {
   AnalyticsReport,
+  SignalDrilldown,
   DailyTrendPoint,
   OutcomeHorizon,
 } from '../../utils/signalAnalytics'
 import ChartTooltipCard, { type ChartTooltipItem } from '../ChartTooltip'
 
-import { horizonLabel, fmtPct, signalStatsCardSx } from './shared'
+import {
+  LOW_CONFIDENCE_SAMPLES,
+  horizonLabel,
+  fmtPct,
+  signalStatsCardSx,
+} from './shared'
 
 export interface RegimeChartDatum {
   key: string
@@ -31,14 +37,16 @@ export interface RegimeChartDatum {
   count: number
 }
 
-const LOW_CONFIDENCE_SAMPLES = 5
-
 export default function SignalStatsCharts({
+  selected,
+  onSelect,
   regimeChartData,
   distribution,
   dailyTrend,
   horizon,
 }: {
+  selected: SignalDrilldown | null
+  onSelect: (dimension: SignalDrilldown['dimension'], key: string) => void
   regimeChartData: RegimeChartDatum[]
   distribution: AnalyticsReport['distribution']
   dailyTrend: DailyTrendPoint[]
@@ -54,6 +62,8 @@ export default function SignalStatsCharts({
   const gridColor = theme.vars.palette.surface.border
   const axisColor = theme.vars.palette.text.secondary
 
+  const dimmed = (dimension: SignalDrilldown['dimension'], key: string) =>
+    selected?.dimension === dimension && selected.key !== key
   const hasDistData = distribution.some((bucket) => bucket.count > 0)
   const regimeHeight = Math.max(220, regimeChartData.length * 42 + 32)
 
@@ -164,6 +174,10 @@ export default function SignalStatsCharts({
                   />
                   <Bar
                     dataKey="continuation"
+                    cursor="pointer"
+                    onClick={(_, i) =>
+                      onSelect('regime', regimeChartData[i].key)
+                    }
                     radius={[0, 6, 6, 0]}
                     maxBarSize={24}
                   >
@@ -172,7 +186,11 @@ export default function SignalStatsCharts({
                         key={entry.key}
                         fill={entry.continuation >= 50 ? upColor : downColor}
                         fillOpacity={
-                          entry.count < LOW_CONFIDENCE_SAMPLES ? 0.55 : 1
+                          dimmed('regime', entry.key)
+                            ? 0.2
+                            : entry.count < LOW_CONFIDENCE_SAMPLES
+                              ? 0.55
+                              : 1
                         }
                       />
                     ))}
@@ -260,10 +278,19 @@ export default function SignalStatsCharts({
                       )
                     }}
                   />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={38}>
+                  <Bar
+                    cursor="pointer"
+                    onClick={(_, i) =>
+                      onSelect('bucket', distribution[i].label)
+                    }
+                    dataKey="count"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={38}
+                  >
                     {distribution.map((bucket) => (
                       <Cell
                         key={bucket.label}
+                        fillOpacity={dimmed('bucket', bucket.label) ? 0.2 : 1}
                         fill={
                           bucket.min >= 0
                             ? upColor
@@ -371,11 +398,26 @@ export default function SignalStatsCharts({
                 <Bar
                   yAxisId="count"
                   dataKey="total"
+                  cursor="pointer"
+                  onClick={(_, i) => onSelect('date', dailyTrend[i].date)}
                   fill={primaryColor}
                   fillOpacity={0.28}
                   radius={[4, 4, 0, 0]}
                   maxBarSize={26}
-                />
+                >
+                  {dailyTrend.map((day) => (
+                    <Cell
+                      key={day.date}
+                      fillOpacity={
+                        selected?.dimension === 'date'
+                          ? selected.key === day.date
+                            ? 0.9
+                            : 0.18
+                          : 0.35
+                      }
+                    />
+                  ))}
+                </Bar>
                 <Line
                   yAxisId="rate"
                   type="monotone"

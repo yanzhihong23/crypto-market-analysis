@@ -286,7 +286,18 @@ function OkxOrderBookPanel({
           )}
         </Stack>
 
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: 'center',
+            gap: 0.5,
+            flexWrap: 'wrap',
+            '& .MuiButtonBase-root': {
+              minHeight: { xs: 36, sm: 0 },
+              minWidth: { xs: 36, sm: 0 },
+            },
+          }}
+        >
           {book && selectedPrecision && precisions.length > 1 && (
             <>
               <Tooltip title={t.orderBook.precision} arrow>

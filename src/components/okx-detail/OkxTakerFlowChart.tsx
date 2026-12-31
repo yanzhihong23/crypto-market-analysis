@@ -1,4 +1,4 @@
-import { Box, Stack, Typography, useMediaQuery } from '@mui/material'
+import { Typography, useMediaQuery } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import { memo, useCallback, useMemo } from 'react'
 import {
@@ -18,6 +18,8 @@ import { compactNumberFormatter } from '../../utils'
 import type { TakerFlowPoint } from '../../utils/detailChartHelpers'
 import type { SyncMethod } from '../BaseAreaChart'
 import ChartTooltipCard, { type ChartTooltipItem } from '../ChartTooltip'
+
+import DetailChartFrame from './DetailChartFrame'
 
 const FINE_POINTER_QUERY = '(hover: hover) and (pointer: fine)'
 const CHART_MARGIN = { top: 10, right: 10, left: 0, bottom: 4 } as const
@@ -179,108 +181,91 @@ function OkxTakerFlowChart({
   }, [data])
 
   return (
-    <Box sx={{ contain: 'layout style' }}>
-      <Stack
-        direction="row"
-        sx={{
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 1,
-          mb: 0.75,
-        }}
-      >
-        <Stack direction="row" sx={{ alignItems: 'baseline', gap: 1 }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-            {title}
-          </Typography>
-          {note && (
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-              {note}
-            </Typography>
-          )}
-        </Stack>
-      </Stack>
-
-      {data.length ? (
-        <ResponsiveContainer width="99%" height={height}>
-          <ComposedChart
-            data={data}
-            syncId={syncId}
-            syncMethod={syncMethod}
-            margin={CHART_MARGIN}
+    <DetailChartFrame
+      title={title}
+      note={note}
+      height={height}
+      empty={
+        !data.length && (
+          <Typography
+            sx={{
+              fontSize: 13,
+              color: 'text.secondary',
+              py: 4,
+              textAlign: 'center',
+            }}
           >
-            <XAxis
-              dataKey="time"
-              stroke={axisColor}
-              tick={tickStyle}
-              tickFormatter={xDataFormatter}
-            />
-            <YAxis
-              yAxisId="cvd"
-              type="number"
-              domain={['auto', 'auto']}
-              tickFormatter={formatCvdAxis}
-              stroke={axisColor}
-              tick={tickStyle}
-              width="auto"
-            />
-            {netDomain && (
-              <YAxis
-                yAxisId="net"
-                orientation="right"
-                domain={netDomain}
-                allowDataOverflow
-                hide
-              />
-            )}
-            <Tooltip
-              trigger={finePointer ? 'hover' : 'click'}
-              isAnimationActive={false}
-              offset={14}
-              cursor={cursorStyle}
-              wrapperStyle={TOOLTIP_WRAPPER_STYLE}
-              content={tooltipContent}
-            />
-            <ReferenceLine
-              yAxisId="cvd"
-              y={0}
-              stroke={theme.vars.palette.surface.marker}
-              strokeDasharray="3 3"
-            />
-            <Bar
-              yAxisId="net"
-              dataKey="net"
-              isAnimationActive={false}
-              maxBarSize={10}
-            >
-              {barCells}
-            </Bar>
-            <Line
-              yAxisId="cvd"
-              type="monotone"
-              dataKey="cvd"
-              stroke={cvdColor}
-              strokeWidth={1.75}
-              dot={false}
-              activeDot={activeDotStyle}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-      ) : (
-        <Typography
-          sx={{
-            fontSize: 13,
-            color: 'text.secondary',
-            py: 4,
-            textAlign: 'center',
-          }}
+            {failed ? t.detail.failed : t.detail.empty}
+          </Typography>
+        )
+      }
+    >
+      <ResponsiveContainer width="99%" height="100%">
+        <ComposedChart
+          data={data}
+          syncId={syncId}
+          syncMethod={syncMethod}
+          margin={CHART_MARGIN}
         >
-          {failed ? t.detail.failed : t.detail.empty}
-        </Typography>
-      )}
-    </Box>
+          <XAxis
+            dataKey="time"
+            stroke={axisColor}
+            tick={tickStyle}
+            tickFormatter={xDataFormatter}
+          />
+          <YAxis
+            yAxisId="cvd"
+            type="number"
+            domain={['auto', 'auto']}
+            tickFormatter={formatCvdAxis}
+            stroke={axisColor}
+            tick={tickStyle}
+            width="auto"
+          />
+          {netDomain && (
+            <YAxis
+              yAxisId="net"
+              orientation="right"
+              domain={netDomain}
+              allowDataOverflow
+              hide
+            />
+          )}
+          <Tooltip
+            trigger={finePointer ? 'hover' : 'click'}
+            isAnimationActive={false}
+            offset={14}
+            cursor={cursorStyle}
+            wrapperStyle={TOOLTIP_WRAPPER_STYLE}
+            content={tooltipContent}
+          />
+          <ReferenceLine
+            yAxisId="cvd"
+            y={0}
+            stroke={theme.vars.palette.surface.marker}
+            strokeDasharray="3 3"
+          />
+          <Bar
+            yAxisId="net"
+            dataKey="net"
+            isAnimationActive={false}
+            maxBarSize={10}
+          >
+            {barCells}
+          </Bar>
+          <Line
+            yAxisId="cvd"
+            type="monotone"
+            dataKey="cvd"
+            stroke={cvdColor}
+            strokeWidth={1.75}
+            dot={false}
+            activeDot={activeDotStyle}
+            isAnimationActive={false}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </DetailChartFrame>
   )
 }
 

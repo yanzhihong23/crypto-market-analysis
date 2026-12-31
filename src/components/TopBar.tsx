@@ -12,7 +12,6 @@ import {
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { memo, useEffect, useState } from 'react'
 
-import Logo from '../assets/logo.svg?react'
 import { numericFont } from '../fonts'
 import { useMessages } from '../i18n'
 import { openCommandPalette } from '../store/useOkxDetailStore'
@@ -22,6 +21,7 @@ import {
   onVisibilityChange,
 } from '../store/uiFrameScheduler'
 
+import HomeLogo from './HomeLogo'
 import NavMenu from './NavMenu'
 import MobileNavMenu from './MobileNavMenu'
 import FeedStatus from './FeedStatus'
@@ -104,35 +104,7 @@ export default function TopBar() {
           gap: { xs: 1, md: 2 },
         }}
       >
-        <Stack
-          direction="row"
-          sx={{
-            alignItems: 'center',
-            gap: 1,
-            pr: { xs: 0, md: 3 },
-          }}
-        >
-          <Box
-            component={Logo}
-            sx={(theme) => ({
-              color: 'primary.main',
-              '--logo-accent': theme.vars.palette.secondary.main,
-              width: 24,
-              height: 24,
-            })}
-          />
-          {/* Sized down from 20px/700: the wordmark was the heaviest text on
-              a page whose whole job is to make prices the heaviest text. */}
-          <Typography
-            sx={{
-              fontSize: 16,
-              fontWeight: 600,
-              letterSpacing: -0.1,
-            }}
-          >
-            Vigil
-          </Typography>
-        </Stack>
+        <HomeLogo />
 
         <NavMenu sx={{ display: { xs: 'none', md: 'block' } }} />
 

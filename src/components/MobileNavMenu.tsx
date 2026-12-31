@@ -28,7 +28,6 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 
-import Logo from '../assets/logo.svg?react'
 import { useLocale, useMessages, useSetLocale } from '../i18n'
 import type { Messages } from '../i18n/en'
 import { otherLocale } from '../i18n/locale'
@@ -37,6 +36,7 @@ import {
   openWorkspaceBackup,
 } from '../store/useOkxDetailStore'
 
+import HomeLogo from './HomeLogo'
 import { NAV_ITEMS, type NavGroup } from './navItems'
 
 const NAV_ICONS: Record<keyof Messages['nav'], ReactNode> = {
@@ -132,27 +132,7 @@ export default function MobileNavMenu() {
             flexShrink: 0,
           }}
         >
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-            <Box
-              component={Logo}
-              sx={(th) => ({
-                color: 'primary.main',
-                '--logo-accent': th.vars.palette.secondary.main,
-                width: 22,
-                height: 22,
-              })}
-            />
-            <Typography
-              sx={{
-                fontSize: 15,
-                fontWeight: 600,
-                letterSpacing: -0.1,
-                color: 'text.primary',
-              }}
-            >
-              Vigil
-            </Typography>
-          </Stack>
+          <HomeLogo compact onNavigate={() => setOpen(false)} />
 
           <IconButton
             size="small"

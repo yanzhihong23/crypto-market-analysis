@@ -107,6 +107,10 @@ interface AlertStore {
   clear: () => void
   priceRules: PriceAlertRule[]
   addPriceRule: (rule: Omit<PriceAlertRule, 'id' | 'createdAt'>) => void
+  updatePriceRule: (
+    id: string,
+    changes: Pick<PriceAlertRule, 'price' | 'direction' | 'note'>,
+  ) => void
   removePriceRule: (id: string) => void
   removePriceRulesForInstId: (instId: string) => void
   /** Per-symbol notification overrides (`muted` / `high-only`). Omitted means `default`. */
@@ -204,6 +208,14 @@ export const useAlertStore = create<AlertStore>()(
             },
             ...state.priceRules,
           ],
+        })),
+      updatePriceRule: (id, changes) =>
+        set((state) => ({
+          priceRules: state.priceRules.map((rule) =>
+            rule.id === id
+              ? { ...rule, ...changes, note: changes.note?.trim() || undefined }
+              : rule,
+          ),
         })),
       removePriceRule: (id) =>
         set((state) => ({

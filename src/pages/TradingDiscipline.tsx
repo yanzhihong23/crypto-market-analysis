@@ -44,20 +44,33 @@ const SIZER_DEFAULTS_KEY = 'discipline-sizer-defaults'
 interface SizerDefaults {
   equity: string
   risk: string
+  fee: string
+  slippage: string
 }
 
 function readSizerDefaults(): SizerDefaults {
+  const defaults: SizerDefaults = {
+    equity: '',
+    risk: '1',
+    fee: '0',
+    slippage: '0',
+  }
   try {
-    const raw = window.localStorage.getItem(SIZER_DEFAULTS_KEY)
-    if (!raw) return { equity: '', risk: '1' }
-    const parsed = JSON.parse(raw) as Partial<SizerDefaults>
-    return {
-      equity: typeof parsed.equity === 'string' ? parsed.equity : '',
-      risk: typeof parsed.risk === 'string' && parsed.risk ? parsed.risk : '1',
+    const saved = JSON.parse(localStorage.getItem(SIZER_DEFAULTS_KEY) ?? '{}')
+    for (const key of Object.keys(defaults) as (keyof SizerDefaults)[]) {
+      const value = saved?.[key]
+      if (
+        typeof value === 'string' &&
+        value.trim() &&
+        Number.isFinite(Number(value)) &&
+        Number(value) >= 0
+      )
+        defaults[key] = value
     }
   } catch {
-    return { equity: '', risk: '1' }
+    // Storage is optional.
   }
+  return defaults
 }
 
 function writeSizerDefaults(defaults: SizerDefaults) {
@@ -297,26 +310,15 @@ function Sizer({ content }: { content: DisciplineContent }) {
   const [entry, setEntry] = useState('')
   const [stop, setStop] = useState('')
   const [target, setTarget] = useState('')
-  const [fee, setFee] = useState('0')
-  const [slippage, setSlippage] = useState('0')
+  const { fee, slippage } = defaults
   const [unavailable, setUnavailable] = useState(false)
   const [selectedSymbol, setSelectedSymbol] = useState('')
 
-  const setEquity = useCallback((equity: string) => {
-    setDefaults((prev) => {
-      const next = { ...prev, equity }
-      writeSizerDefaults(next)
-      return next
-    })
-  }, [])
-
-  const setRisk = useCallback((risk: string) => {
-    setDefaults((prev) => {
-      const next = { ...prev, risk }
-      writeSizerDefaults(next)
-      return next
-    })
-  }, [])
+  const changeDefault = (key: keyof SizerDefaults) => (value: string) => {
+    const next = { ...defaults, [key]: value }
+    setDefaults(next)
+    writeSizerDefaults(next)
+  }
 
   const handlePickSymbol = useCallback((instId: string) => {
     setSelectedSymbol(instId)
@@ -483,16 +485,16 @@ function Sizer({ content }: { content: DisciplineContent }) {
           },
         }}
       >
-        {field(t.equity, defaults.equity, setEquity)}
-        {field(t.risk, defaults.risk, setRisk)}
+        {field(t.equity, defaults.equity, changeDefault('equity'))}
+        {field(t.risk, defaults.risk, changeDefault('risk'))}
         {field(t.entry, entry, (v) => {
           setUnavailable(false)
           setEntry(v)
         })}
         {field(t.stop, stop, setStop)}
         {field(t.target, target, setTarget)}
-        {field(t.fee, fee, setFee)}
-        {field(t.slippage, slippage, setSlippage)}
+        {field(t.fee, fee, changeDefault('fee'))}
+        {field(t.slippage, slippage, changeDefault('slippage'))}
       </Box>
       {unavailable && <Alert severity="warning">{t.unavailable}</Alert>}
       {wrongTarget && <Alert severity="error">{t.invalidTarget}</Alert>}

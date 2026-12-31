@@ -249,6 +249,8 @@ export default function OkxTickerSwitcher({
   }, [pickerOpen, normalizedQuery, flatFiltered, instId])
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+      return
     if (event.key === 'Escape') {
       // Stop Escape from bubbling to the parent detail Dialog so pressing Esc
       // closes only the switcher popover.

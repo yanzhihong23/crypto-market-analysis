@@ -13,6 +13,7 @@ import {
 } from '@mui/material'
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
 import CloseRounded from '@mui/icons-material/CloseRounded'
+import EditOutlined from '@mui/icons-material/EditOutlined'
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded'
 import NotificationsNoneRounded from '@mui/icons-material/NotificationsNoneRounded'
 import SearchRounded from '@mui/icons-material/SearchRounded'
@@ -28,6 +29,7 @@ import { useWatchlistStore } from '../store/useWatchlistStore'
 import { formatNumber } from '../utils'
 import { lazyPage } from '../utils/lazyPage'
 
+import { usePriceRuleRemoval } from './usePriceRuleRemoval'
 import AlertHistory from './AlertHistory'
 import AlertSettings from './AlertSettings'
 import SymbolAvatar from './SymbolAvatar'
@@ -263,8 +265,11 @@ function PriceRules({
 }) {
   const t = useMessages()
   const instIds = useWatchlistStore((s) => s.instIds)
-  const remove = useAlertStore((s) => s.removePriceRule)
-  const [selected, setSelected] = useState<string | null>(null)
+  const { remove, feedback } = usePriceRuleRemoval()
+  const [selected, setSelected] = useState<{
+    instId: string
+    rule?: PriceAlertRule
+  } | null>(null)
   return (
     <>
       <Autocomplete
@@ -274,7 +279,7 @@ function PriceRules({
         disabled={!instIds.length}
         getOptionLabel={(id) => id.split('-')[0]}
         noOptionsText={t.addTicker.noOptions}
-        onChange={(_, id) => setSelected(id)}
+        onChange={(_, id) => setSelected(id ? { instId: id } : null)}
         renderInput={(params) => (
           <TextField
             {...params}
@@ -369,6 +374,12 @@ function PriceRules({
               </Box>
             </ButtonBase>
             <IconButton
+              aria-label={t.priceAlert.edit + ' ' + symbol}
+              onClick={() => setSelected({ instId: rule.instId, rule })}
+            >
+              <EditOutlined fontSize="small" />
+            </IconButton>
+            <IconButton
               aria-label={t.priceAlert.delete + ' ' + symbol}
               onClick={() => remove(rule.id)}
             >
@@ -377,12 +388,14 @@ function PriceRules({
           </Stack>
         )
       })}
+      {feedback}
       {selected && (
         <Suspense fallback={null}>
           <PriceDialog
-            key={selected}
+            key={selected.instId}
+            initialRule={selected.rule}
             open
-            instId={selected}
+            instId={selected.instId}
             onClose={() => setSelected(null)}
           />
         </Suspense>

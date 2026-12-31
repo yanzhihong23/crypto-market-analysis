@@ -20,6 +20,7 @@ export const zh: Messages = {
   },
 
   common: {
+    resumeReading: '继续阅读',
     colon: '：',
     missing: '-',
     loading: '加载中…',
@@ -130,6 +131,12 @@ export const zh: Messages = {
   },
 
   priceAlert: {
+    edit: '编辑预警',
+    save: '保存修改',
+    addNote: '添加备注',
+    deleted: '已删除价格预警',
+    undo: '撤销',
+    expired: '这条预警已触发或已移除，请取消编辑。',
     action: '价格预警',
     title: (symbol) => `${symbol} 价格预警`,
     currentPrice: (price) => `当前 ${price}`,
@@ -321,6 +328,7 @@ export const zh: Messages = {
   },
 
   detail: {
+    enlarge: (name) => `放大图表 · ${name}`,
     window: '时间窗口',
     window24h: '24H',
     window3d: '3D',
@@ -573,6 +581,9 @@ export const zh: Messages = {
   },
 
   signalLab: {
+    utcDay: '日期（UTC）',
+    chartHint: '点击柱形筛选样本，再次点击取消',
+    smallSample: (n) => `已评估的方向样本仅 ${n} 条，少于 5 条，结果仅供参考。`,
     title: '信号有效性统计',
     subtitle: '对比实盘与回测的信号延续率、收益分布和 MFE / MAE。',
     timeRange: '样本范围',

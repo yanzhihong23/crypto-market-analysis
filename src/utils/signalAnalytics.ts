@@ -335,7 +335,7 @@ export type BreakdownDimension =
   'regime' | 'kind' | 'backdrop' | 'session' | 'symbol'
 
 export interface SignalDrilldown {
-  dimension: BreakdownDimension
+  dimension: BreakdownDimension | 'date' | 'bucket'
   key: string
 }
 
@@ -346,6 +346,7 @@ export interface SignalFilterCriteria {
   macro?: SignalMacroFilter
   direction?: SignalDirectionFilter
   symbolQuery?: string
+  horizon?: OutcomeHorizon
   drilldown?: SignalDrilldown | null
 }
 
@@ -361,8 +362,15 @@ export const SIGNAL_WINDOW_MS: Record<
 export function matchesDrilldown(
   sample: SignalSample,
   drilldown: SignalDrilldown,
+  horizon: OutcomeHorizon = 'm15',
 ): boolean {
   switch (drilldown.dimension) {
+    case 'date':
+      return new Date(sample.at).toISOString().slice(0, 10) === drilldown.key
+    case 'bucket':
+      return (
+        returnBucket(sample, horizon, BUCKET_BOUNDS)?.label === drilldown.key
+      )
     case 'regime':
       return (sample.regime ?? 'other') === drilldown.key
     case 'kind':
@@ -407,7 +415,8 @@ export function filterSignalSamples(
       if (!sample.instId.toUpperCase().includes(query) && !base.includes(query))
         return false
     }
-    if (drilldown && !matchesDrilldown(sample, drilldown)) return false
+    if (drilldown && !matchesDrilldown(sample, drilldown, criteria.horizon))
+      return false
     return true
   })
 }
@@ -504,18 +513,24 @@ const BUCKET_BOUNDS = [
   { label: '>+3%', min: 3, max: Infinity },
 ]
 
+function returnBucket<T extends (typeof BUCKET_BOUNDS)[number]>(
+  sample: SignalSample,
+  horizon: OutcomeHorizon,
+  bounds: T[],
+) {
+  const metric = sample.outcomes?.[horizon]
+  if (!metric || sample.direction === 'neutral') return
+  const value = directionalReturnOf(metric, sample.direction)
+  return bounds.find((bucket) => value >= bucket.min && value < bucket.max)
+}
+
 function buildBuckets(
   samples: SignalSample[],
   horizon: OutcomeHorizon,
 ): ReturnBucket[] {
   const buckets = BUCKET_BOUNDS.map((b) => ({ ...b, count: 0 }))
   for (const sample of samples) {
-    const metric = sample.outcomes?.[horizon]
-    if (!metric || sample.direction === 'neutral') continue
-    const val = directionalReturnOf(metric, sample.direction)
-    const target = buckets.find(
-      (bucket) => val >= bucket.min && val < bucket.max,
-    )
+    const target = returnBucket(sample, horizon, buckets)
     if (target) target.count++
   }
   return buckets

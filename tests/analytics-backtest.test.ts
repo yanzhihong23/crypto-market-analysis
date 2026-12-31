@@ -135,6 +135,23 @@ describe('signalAnalytics MFE/MAE and multi-dimensional report', () => {
     assert.ok(csv.includes('daily-coil'))
 
     // Daily trend sorted chronologically by UTC date
+    for (const day of report.dailyTrend) {
+      assert.equal(
+        filterSignalSamples(samples, {
+          drilldown: { dimension: 'date', key: day.date },
+        }).length,
+        day.total,
+      )
+    }
+    for (const bucket of report.distribution) {
+      assert.equal(
+        filterSignalSamples(samples, {
+          horizon: 'm15',
+          drilldown: { dimension: 'bucket', key: bucket.label },
+        }).length,
+        bucket.count,
+      )
+    }
     assert.equal(report.dailyTrend.length, 2)
     assert.equal(report.dailyTrend[0].date, '2026-01-10')
     assert.equal(report.dailyTrend[0].label, '01-10')

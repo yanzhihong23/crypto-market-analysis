@@ -700,6 +700,31 @@ function MobileToc(toc: TocProps) {
   )
 }
 
+function readBookmark(key: string) {
+  if (!key) return null
+  try {
+    const mark = JSON.parse(localStorage.getItem(key) ?? 'null')
+    if (
+      typeof mark?.id === 'string' &&
+      Number.isFinite(mark.fraction) &&
+      mark.fraction >= 0 &&
+      mark.fraction <= 1
+    )
+      return { id: mark.id as string, fraction: mark.fraction as number }
+  } catch {
+    /* Storage is optional. */
+  }
+  return null
+}
+
+function sectionHeight(entries: GuideTocEntry[], id: string, top: number) {
+  const next = entries[entries.findIndex((e) => e.id === id) + 1]
+  const end =
+    (next && document.getElementById(next.id)?.getBoundingClientRect().top) ??
+    document.documentElement.scrollHeight - window.scrollY
+  return Math.max(1, end - top)
+}
+
 export default function GuideLayout({
   tocLabel,
   entries,
@@ -710,6 +735,25 @@ export default function GuideLayout({
   children: ReactNode
 }) {
   const location = useLocation()
+  const t = useMessages()
+  const key = ['/indicators', '/theories'].includes(location.pathname)
+    ? 'guide-progress:' + location.pathname
+    : ''
+  const [bookmark, setBookmark] = useState(() => readBookmark(key))
+  const resumeEntry =
+    !location.hash && bookmark && entries.find((e) => e.id === bookmark.id)
+  const resume = () => {
+    if (!bookmark) return
+    const target = document.getElementById(bookmark.id)
+    if (!target) return
+    const height = sectionHeight(
+      entries,
+      bookmark.id,
+      target.getBoundingClientRect().top,
+    )
+    scrollToGuideId(bookmark.id, 'instant', false)
+    window.scrollBy({ top: height * bookmark.fraction, behavior: 'instant' })
+  }
   const [activeId, setActiveId] = useState(entries[0]?.id ?? '')
   const theme = useTheme()
   const mdUp = useMediaQuery(theme.breakpoints.up('md'))
@@ -749,6 +793,19 @@ export default function GuideLayout({
       return mdUp ? headerBottom + 24 : headerBottom + 48 + 12
     }
 
+    let dirty = false
+    let timer = 0
+    let pending = ''
+    const flush = () => {
+      window.clearTimeout(timer)
+      if (!pending) return
+      try {
+        localStorage.setItem(key, pending)
+      } catch {
+        /* Storage is optional. */
+      }
+      pending = ''
+    }
     const sync = () => {
       frame = 0
       const clearance = readHeaderClearance()
@@ -771,6 +828,24 @@ export default function GuideLayout({
       if (range > 0 && window.scrollY >= range - 2) {
         current = ids[ids.length - 1]
       }
+      if (key && dirty && window.scrollY > clearance) {
+        const top = document
+          .getElementById(current)
+          ?.getBoundingClientRect().top
+        if (top !== undefined) {
+          const fraction = Math.min(
+            1,
+            Math.max(
+              0,
+              (clearance - top) / sectionHeight(entries, current, top),
+            ),
+          )
+          pending = JSON.stringify({ id: current, fraction })
+          window.clearTimeout(timer)
+          timer = window.setTimeout(flush, 300)
+        }
+      }
+      dirty = false
       setActiveId(current)
     }
 
@@ -782,15 +857,22 @@ export default function GuideLayout({
     sync()
     const observer = new ResizeObserver(onScroll)
     observer.observe(document.body)
-    window.addEventListener('scroll', onScroll, { passive: true })
+    const recordScroll = () => {
+      dirty = true
+      onScroll()
+    }
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('scroll', recordScroll, { passive: true })
     window.addEventListener('resize', onScroll)
     return () => {
       observer.disconnect()
       if (frame) cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', onScroll)
+      flush()
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('scroll', recordScroll)
       window.removeEventListener('resize', onScroll)
     }
-  }, [entries, mdUp])
+  }, [entries, mdUp, key])
 
   return (
     <Box sx={{ maxWidth: 1180, mx: 'auto' }}>
@@ -863,6 +945,21 @@ export default function GuideLayout({
             '& .MuiTableCell-body': { lineHeight: 1.7, py: 1.25 },
           }}
         >
+          {resumeEntry && (
+            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+              <Button variant="outlined" onClick={resume} sx={{ minWidth: 0 }}>
+                <Typography component="span" variant="inherit" noWrap>
+                  {t.common.resumeReading} · {resumeEntry.label}
+                </Typography>
+              </Button>
+              <IconButton
+                aria-label={t.common.close}
+                onClick={() => setBookmark(null)}
+              >
+                <CloseRounded fontSize="small" />
+              </IconButton>
+            </Stack>
+          )}
           {children}
         </Stack>
       </Box>

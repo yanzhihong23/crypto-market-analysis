@@ -46,6 +46,7 @@ import { useOkxMarketStore } from '../store/useOkxMarketStore'
 import { useWatchlistStore } from '../store/useWatchlistStore'
 import { filterAndRankCommands } from '../utils/commandSearch'
 import { GUIDE_ANCHORS } from '../utils/guideAnchors'
+import { useDialogViewport } from '../hooks/useDialogViewport'
 
 import { PriceAlertIcon } from './TickerAlertIcons'
 import { NAV_ITEMS } from './navItems'
@@ -91,6 +92,8 @@ export default function CommandPalette({
 
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const viewportRef = useDialogViewport(open)
+  const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -298,6 +301,8 @@ export default function CommandPalette({
   }, [clampedIndex])
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)
+      return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex((prev) =>
@@ -332,9 +337,23 @@ export default function CommandPalette({
       fullWidth
       maxWidth="sm"
       slotProps={{
+        transition: {
+          onEntered: () => searchRef.current?.focus({ preventScroll: true }),
+        },
+        container: {
+          ref: viewportRef,
+          sx: {
+            position: 'relative',
+            height: '100dvh',
+            boxSizing: 'border-box',
+            pt: { xs: 'min(4dvh,32px)', sm: 'min(8dvh,80px)' },
+            pb: 2,
+          },
+        },
         paper: {
           sx: (theme) => ({
-            mt: { xs: 4, sm: 10 },
+            my: 0,
+            maxHeight: '100%',
             verticalAlign: 'top',
             alignSelf: 'flex-start',
             borderRadius: '14px',
@@ -353,7 +372,7 @@ export default function CommandPalette({
     >
       <Box
         onKeyDown={handleKeyDown}
-        sx={{ display: 'flex', flexDirection: 'column' }}
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}
       >
         <Box
           sx={(theme) => ({
@@ -363,6 +382,7 @@ export default function CommandPalette({
           })}
         >
           <TextField
+            inputRef={searchRef}
             autoFocus
             fullWidth
             variant="standard"
@@ -384,6 +404,7 @@ export default function CommandPalette({
                     <Box
                       component="kbd"
                       sx={(theme) => ({
+                        display: { xs: 'none', sm: 'block' },
                         px: 0.75,
                         py: 0.25,
                         borderRadius: '6px',
@@ -408,6 +429,8 @@ export default function CommandPalette({
           ref={listRef}
           sx={{
             maxHeight: 400,
+            minHeight: 0,
+            overscrollBehavior: 'contain',
             overflowY: 'auto',
             p: 1,
           }}

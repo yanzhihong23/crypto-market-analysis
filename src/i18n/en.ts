@@ -24,6 +24,7 @@ export const en = {
   },
 
   common: {
+    resumeReading: 'Continue reading',
     /** Full width in Chinese, which is why it cannot stay in the markup. */
     colon: ': ',
     /** Stands in for a reading the feed has not sent yet. */
@@ -143,6 +144,13 @@ export const en = {
   },
 
   priceAlert: {
+    edit: 'Edit alert',
+    save: 'Save changes',
+    addNote: 'Add note',
+    deleted: 'Price alert deleted',
+    undo: 'Undo',
+    expired:
+      'This alert has triggered or was removed. Cancel editing to continue.',
     action: 'Price alert',
     title: (symbol: string) => `${symbol} price alert`,
     currentPrice: (price: string) => `Last ${price}`,
@@ -355,6 +363,7 @@ export const en = {
   },
 
   detail: {
+    enlarge: (name: string) => `Enlarge chart · ${name}`,
     window: 'Window',
     window24h: '24H',
     window3d: '3D',
@@ -723,6 +732,10 @@ export const en = {
   },
 
   signalLab: {
+    utcDay: 'Date (UTC)',
+    chartHint: 'Select a bar to filter samples. Select it again to clear.',
+    smallSample: (n: number) =>
+      `Only ${n} directional samples evaluated. Results below 5 samples may be unreliable.`,
     title: 'Signal Effectiveness Lab',
     subtitle:
       'Compare follow-through, returns and excursions across live and backtested signals.',
