@@ -830,7 +830,12 @@ export default function SignalStats() {
               />
               <Stack
                 direction="row"
-                sx={{ gap: 1, gridColumn: { sm: '1/-1', md: 'auto' } }}
+                sx={{
+                  gap: 1,
+                  minWidth: 0,
+                  containerType: 'inline-size',
+                  gridColumn: { sm: '1/-1', md: 'auto' },
+                }}
               >
                 <TextField
                   size="small"
@@ -860,7 +865,15 @@ export default function SignalStats() {
                           </IconButton>
                         </InputAdornment>
                       ) : undefined,
-                      sx: { height: { xs: 42, md: 36 }, fontSize: 14 },
+                      sx: {
+                        height: { xs: 42, md: 36 },
+                        fontSize: 14,
+                        '@container (max-width: 310px)': {
+                          '& .MuiInputAdornment-positionStart': {
+                            display: symbolQuery ? 'none' : 'flex',
+                          },
+                        },
+                      },
                     },
                   }}
                 />
@@ -876,12 +889,37 @@ export default function SignalStats() {
                   sx={{
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
+                    '@container (max-width: 310px)': {
+                      '& .MuiButton-startIcon': { display: 'none' },
+                    },
                     borderColor: moreFilters ? 'text.secondary' : 'divider',
                   }}
                 >
                   {lab.filters}
                   {applied.length > 0 && ' · ' + applied.length}
                 </Button>
+                {hasActiveFilters && (
+                  <Button
+                    size="small"
+                    color="inherit"
+                    aria-label={lab.resetFilters}
+                    title={lab.resetFilters}
+                    onClick={() => handleResetFilters()}
+                    sx={{
+                      color: 'text.secondary',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      gap: 1,
+                      '@container (max-width: 380px)': {
+                        minWidth: 42,
+                        '& > .reset-label': { display: 'none' },
+                      },
+                    }}
+                  >
+                    <FilterAltOffOutlinedIcon sx={{ fontSize: 18 }} />
+                    <span className="reset-label">{lab.resetFilters}</span>
+                  </Button>
+                )}
               </Stack>
             </Box>
             {moreFilters && (
@@ -932,7 +970,7 @@ export default function SignalStats() {
                 />
               </Box>
             )}
-            {hasActiveFilters && (
+            {((!moreFilters && applied.length > 0) || drilldownChip) && (
               <Stack
                 direction="row"
                 sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}
@@ -947,15 +985,6 @@ export default function SignalStats() {
                     />
                   ))}
                 {drilldownChip}
-                <Button
-                  size="small"
-                  color="inherit"
-                  startIcon={<FilterAltOffOutlinedIcon />}
-                  onClick={() => handleResetFilters()}
-                  sx={{ ml: 'auto', color: 'text.secondary' }}
-                >
-                  {lab.resetFilters}
-                </Button>
               </Stack>
             )}
           </Stack>
