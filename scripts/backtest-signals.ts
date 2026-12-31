@@ -281,12 +281,12 @@ function printTable(
 ) {
   console.log(`\n### ${title}`)
   console.log(
-    '| Group | Total | Eval | Cont% | AvgDir | MedDir | MFE | MAE | MFE/MAE |',
+    '| Group | Total | Eval | Dir n | Cont% | Reverse% | Flat% | AvgDir | MedDir | Full n | MFE | MAE | MFE/MAE |',
   )
-  console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |')
+  console.log('| --- |' + ' ---: |'.repeat(12))
   for (const { label, stats } of rows) {
     console.log(
-      `| ${label} | ${stats.total} | ${stats.evaluated} | ${fmtPct(stats.continuationRate)} | ${fmtPct(stats.avgDirectionalRet, true)} | ${fmtPct(stats.medianDirectionalRet, true)} | ${fmtPct(stats.avgMfe)} | ${fmtPct(stats.avgMae)} | ${fmtRatio(stats.mfeMaeRatio)} |`,
+      `| ${label} | ${stats.total} | ${stats.evaluated} | ${stats.directionalCount} | ${fmtPct(stats.continuationRate)} | ${fmtPct(stats.reversionRate)} | ${fmtPct(stats.flatRate)} | ${fmtPct(stats.avgDirectionalRet, true)} | ${fmtPct(stats.medianDirectionalRet, true)} | ${stats.excursionCount} | ${fmtPct(stats.avgMfe)} | ${fmtPct(stats.avgMae)} | ${fmtRatio(stats.mfeMaeRatio)} |`,
     )
   }
 }

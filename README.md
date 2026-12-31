@@ -53,7 +53,7 @@ checked against conventional-commit rules.
 | ------------- | ----------------------------------------------------------------------------- |
 | `/`           | OKX perpetuals — grouped watchlist, live signals, price alerts, detail charts |
 | `/binance`    | Binance perpetuals                                                            |
-| `/signals`    | Signal Effectiveness Lab — IndexedDB journal, 5m backfill, backtest analytics |
+| `/signals`    | Signal Effectiveness Lab — IndexedDB journal, 1m backfill, backtest analytics |
 | `/theories`   | Technical analysis theories reference                                         |
 | `/indicators` | Technical indicators reference                                                |
 | `/discipline` | Chart-reading tips and trading discipline                                     |
@@ -73,7 +73,7 @@ both switched from the top bar.
 - **Alerts & tracking** — edge-triggered anomaly alerts with priority tiers,
   escalation caps, bottom ticker tape, desktop notifications, and distinct audio
   chimes for anomalies vs. user-defined target price alerts. Live alerts are
-  recorded in IndexedDB and backfilled from 5m candles for follow-through and
+  recorded in IndexedDB and backfilled from 1m candles and captured quotes for follow-through and
   MFE/MAE review on `/signals`.
 
 ## How the data arrives

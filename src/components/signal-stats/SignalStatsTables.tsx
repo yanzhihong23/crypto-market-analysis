@@ -123,7 +123,42 @@ function OutcomeCell({
       : `${t.signalLab.tooltipDirRet} ${fmtPct(dirRet, true)} · ${t.signalLab.tooltipRawRet} ${fmtPct(metric.ret, true)} · MFE +${metric.mfe.toFixed(2)}% · MAE -${metric.mae.toFixed(2)}%`
 
   return (
-    <Tooltip arrow title={tooltip}>
+    <Tooltip
+      arrow
+      title={[
+        tooltip,
+        t.signalLab.qEndpoint +
+          ' · ' +
+          (metric.source === 'quote'
+            ? t.signalLab.qQuote
+            : metric.source === 'candle'
+              ? t.signalLab.qCandle
+              : t.signalLab.qUnknown),
+        metric.targetAt != null && metric.observedAt != null
+          ? t.signalLab.qLag +
+            ' ' +
+            (metric.targetAt - metric.observedAt) +
+            ' ms'
+          : null,
+        t.signalLab.qPath +
+          ' · ' +
+          (metric.coverage === 'complete'
+            ? t.signalLab.qComplete
+            : metric.coverage === 'partial'
+              ? t.signalLab.qPartial
+              : t.signalLab.qUnknown),
+        metric.startGapMs != null && metric.endGapMs != null
+          ? t.signalLab.qGap +
+            ' ' +
+            metric.startGapMs +
+            ' / ' +
+            metric.endGapMs +
+            ' ms'
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    >
       <Typography
         component="span"
         sx={{ fontSize: 12, fontWeight: 600, color, ...numericFont }}
@@ -139,6 +174,10 @@ const SORTABLE_COLUMNS: Array<{
   labelKey:
     | 'colTotal'
     | 'colEval'
+    | 'colDirN'
+    | 'colExtN'
+    | 'colReverse'
+    | 'colFlat'
     | 'colCont'
     | 'colAvgDir'
     | 'colMedDir'
@@ -148,9 +187,13 @@ const SORTABLE_COLUMNS: Array<{
 }> = [
   { key: 'total', labelKey: 'colTotal' },
   { key: 'evaluated', labelKey: 'colEval' },
+  { key: 'directionalCount', labelKey: 'colDirN' },
   { key: 'continuationRate', labelKey: 'colCont' },
+  { key: 'reversionRate', labelKey: 'colReverse' },
+  { key: 'flatRate', labelKey: 'colFlat' },
   { key: 'avgDirectionalRet', labelKey: 'colAvgDir' },
   { key: 'medianDirectionalRet', labelKey: 'colMedDir' },
+  { key: 'excursionCount', labelKey: 'colExtN' },
   { key: 'avgMfe', labelKey: 'colMfe' },
   { key: 'avgMae', labelKey: 'colMae' },
   { key: 'mfeMaeRatio', labelKey: 'colRatio' },
@@ -315,6 +358,9 @@ export function SignalStatsBreakdownTable({
                   <TableCell align="right" sx={numericFont}>
                     {row.stats.evaluated}
                   </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {row.stats.directionalCount}
+                  </TableCell>
                   <TableCell
                     align="right"
                     sx={{
@@ -329,6 +375,12 @@ export function SignalStatsBreakdownTable({
                     }}
                   >
                     {fmtPct(row.stats.continuationRate)}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {fmtPct(row.stats.reversionRate)}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {fmtPct(row.stats.flatRate)}
                   </TableCell>
                   <TableCell
                     align="right"
@@ -346,6 +398,9 @@ export function SignalStatsBreakdownTable({
                   </TableCell>
                   <TableCell align="right" sx={numericFont}>
                     {fmtPct(row.stats.medianDirectionalRet, true)}
+                  </TableCell>
+                  <TableCell align="right" sx={numericFont}>
+                    {row.stats.excursionCount}
                   </TableCell>
                   <TableCell
                     align="right"

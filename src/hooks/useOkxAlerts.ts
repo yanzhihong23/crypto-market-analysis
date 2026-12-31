@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import type { SignalSample } from '../utils/signalAnalytics'
 import { trackQuotes } from '../store/observedQuotes'
 import {
   type OkxMarketStore,
@@ -21,7 +22,7 @@ import { subscribeOkxSpreadAny } from '../store/okxRealtimeSpread'
 import { getOkxLatestTicker } from '../store/okxRealtimeTicker'
 import {
   markJournalMacroBurst,
-  putJournalSample,
+  commitLiveAlerts,
 } from '../store/signalJournalDb'
 import {
   type SignalActivity,
@@ -118,7 +119,8 @@ export default function useOkxAlerts() {
       triggerPrice?: number
     }
 
-    const evaluate = () => {
+    let disposed = false
+    const evaluate = async () => {
       const { instIds, groups, symbolGroup } = useWatchlistStore.getState()
       const watched = new Set(instIds)
 
@@ -161,7 +163,7 @@ export default function useOkxAlerts() {
         }
 
         const t = currentMessages()
-        const emittedBatch: EmittedEntry[] = []
+        const candidates: EmittedEntry[] = []
         const activityUpdates = new Map<string, SignalActivity | null>()
 
         for (const instId of targets) {
@@ -208,12 +210,10 @@ export default function useOkxAlerts() {
             continue
           }
 
-          lastAlert.set(instId, memoryOfFlag(flag, now))
-
           const livePrice = Number(getOkxLatestTicker(instId)?.last)
           const triggerPrice =
             Number.isFinite(livePrice) && livePrice > 0 ? livePrice : undefined
-          emittedBatch.push({
+          candidates.push({
             id: `${instId}-${now}`,
             instId,
             at: now,
@@ -226,7 +226,59 @@ export default function useOkxAlerts() {
 
         updateOkxSignalActivities(activityUpdates, watched)
 
-        if (emittedBatch.length) {
+        if (candidates.length) {
+          const batch = candidates.map((entry) => {
+            const {
+              id: alertId,
+              instId,
+              triggerPrice,
+              flag,
+              backdropReadings,
+            } = entry
+            return {
+              ...entry,
+              sample: triggerPrice
+                ? ({
+                    ...entry.move,
+                    id: alertId,
+                    instId,
+                    at: now,
+                    headline: flag.headline,
+                    tier: flag.tier,
+                    regime: flag.regime,
+                    direction: flag.direction,
+                    families: flag.families,
+                    kinds: flag.reasons.map((reason) => reason.kind),
+                    backdropKinds: backdropReadings.map(
+                      (reading) => reading.kind,
+                    ),
+                    reasons: flag.reasons.map((reason) => ({
+                      kind: reason.kind,
+                      label: reason.label,
+                      detail: reason.detail,
+                      deviation: reason.deviation,
+                    })),
+                    context: backdropReadings.map((reading) => ({
+                      kind: reading.kind,
+                      label: reading.label,
+                      detail: reading.detail,
+                    })),
+                    triggerPrice,
+                    analyticsVersion: 2,
+                    source: 'live',
+                  } satisfies SignalSample)
+                : undefined,
+            }
+          })
+          const emittedBatch = await commitLiveAlerts(batch).catch((error) => {
+            console.error('Live alert transaction failed', error)
+            for (const { instId } of candidates) flagged.set(instId, false)
+            return []
+          })
+          if (disposed || !emittedBatch.length) return
+          for (const { instId, flag } of emittedBatch)
+            lastAlert.set(instId, memoryOfFlag(flag, now))
+
           // Prune expired entries from the rolling macro-burst buffer.
           const burstCutoff = now - MACRO_BURST_WINDOW_MS
           while (recentEmitted.length && recentEmitted[0].at < burstCutoff) {
@@ -254,8 +306,8 @@ export default function useOkxAlerts() {
           const retroBurstIds = [...burstIds].filter((id) => priorIds.has(id))
           if (retroBurstIds.length) {
             useAlertStore.getState().markMacroBurst(retroBurstIds)
-            void markJournalMacroBurst(retroBurstIds)
           }
+          if (burstIds.size) void markJournalMacroBurst([...burstIds])
 
           for (const candidate of batchCandidates) {
             recentEmitted.push(candidate)
@@ -315,34 +367,6 @@ export default function useOkxAlerts() {
 
             if (triggerPrice) {
               trackQuotes(alertId, instId, now)
-              void putJournalSample({
-                ...entry.move,
-                id: alertId,
-                instId,
-                at: now,
-                headline: flag.headline,
-                tier: flag.tier,
-                regime: flag.regime,
-                direction: flag.direction,
-                macroBurst: isMacroBurst || undefined,
-                families: flag.families,
-                kinds: flag.reasons.map((reason) => reason.kind),
-                backdropKinds: backdropReadings.map((reading) => reading.kind),
-                reasons: flag.reasons.map((reason) => ({
-                  kind: reason.kind,
-                  label: reason.label,
-                  detail: reason.detail,
-                  deviation: reason.deviation,
-                })),
-                context: backdropReadings.map((reading) => ({
-                  kind: reading.kind,
-                  label: reading.label,
-                  detail: reading.detail,
-                })),
-                triggerPrice,
-                analyticsVersion: 2,
-                source: 'live',
-              })
             }
 
             if (isMacroBurst) continue
@@ -438,7 +462,7 @@ export default function useOkxAlerts() {
           allDirty = true
           return
         }
-        evaluate()
+        void evaluate()
       }, PASS_DEBOUNCE_MS)
     }
 
@@ -453,7 +477,7 @@ export default function useOkxAlerts() {
       schedulePass()
     }
 
-    evaluate()
+    void evaluate()
 
     const unsubscribeMarket = useOkxMarketStore.subscribe((next, prev) => {
       // Benchmark and dailyStats move peer-group `boardExcess30d`.
@@ -509,6 +533,7 @@ export default function useOkxAlerts() {
     })
 
     return () => {
+      disposed = true
       if (passTimer) clearTimeout(passTimer)
       unsubscribeMode()
       unsubscribeMarket()

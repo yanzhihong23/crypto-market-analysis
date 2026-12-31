@@ -368,7 +368,7 @@ export default function SignalStatsCharts({
                       {
                         key: 'triggers',
                         label: t.signalLab.chartTriggers,
-                        value: `${day.total} (${t.signalLab.colEval} ${day.evaluated})`,
+                        value: `${day.total} (${t.signalLab.colEval} ${day.evaluated} · ${t.signalLab.colDirN} ${day.directionalCount})`,
                         color: primaryColor,
                         shape: 'bar',
                         secondary: true,

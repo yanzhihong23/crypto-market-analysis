@@ -29,7 +29,7 @@ export default function SignalStatsKpis({
       ),
     },
     {
-      title: `${lab.kpiContinuation} (${period})`,
+      title: `${lab.kpiContinuation} (${period}) · n=${overall.directionalCount}`,
       value: fmtPct(overall.continuationRate),
       color:
         overall.continuationRate === null
@@ -43,7 +43,7 @@ export default function SignalStatsKpis({
       ),
     },
     {
-      title: `${lab.kpiExcursion} (${period})`,
+      title: `${lab.kpiExcursion} (${period}) · n=${overall.excursionCount}`,
       value: fmtRatio(overall.mfeMaeRatio),
       detail: lab.kpiExcursionDetail(
         fmtPct(overall.avgMfe),
@@ -99,11 +99,43 @@ export default function SignalStatsKpis({
                 tier === 'high' ? lab.tierHigh : lab.tierStandard,
                 fmtPct(row.continuationRate),
                 fmtPct(row.avgDirectionalRet, true),
-                row.evaluated,
+                row.directionalCount,
               )}
             />
           )
         })}
+      </Paper>
+      <Paper sx={{ ...signalStatsCardSx, gridColumn: '1 / -1' }}>
+        <Stack
+          spacing={0.5}
+          sx={{
+            typography: 'caption',
+            color: 'text.secondary',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <span>
+            {lab.colDirN} n={overall.directionalCount} · {lab.colCont}{' '}
+            {fmtPct(overall.continuationRate)} ({overall.continuationCount}) ·{' '}
+            {lab.colReverse} {fmtPct(overall.reversionRate)} (
+            {overall.reversionCount}) · {lab.colFlat} {fmtPct(overall.flatRate)}{' '}
+            ({overall.flatCount})
+            {overall.roundedZeroCount > 0 &&
+              ` · ${lab.qRounded} (n=${overall.roundedZeroCount})`}
+          </span>
+          <span>
+            {lab.qEndpoint} n={overall.evaluated} · {lab.qQuote}{' '}
+            {overall.quoteCount} · {lab.qCandle} {overall.candleCount} ·{' '}
+            {lab.qUnknown} {overall.unknownEndpointCount}
+          </span>
+          <span>
+            {lab.qPath} · {lab.qComplete} {overall.excursionCount} ·{' '}
+            {lab.qUnknown} {overall.unknownCoverageCount} · {lab.qPartial} n=
+            {overall.partialCount}
+            {overall.partialCount > 0 &&
+              ` · MFE ${fmtPct(overall.partialAvgMfe)} / MAE ${fmtPct(overall.partialAvgMae)}`}
+          </span>
+        </Stack>
       </Paper>
     </Box>
   )

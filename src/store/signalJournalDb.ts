@@ -1,7 +1,9 @@
+import { DEFAULT_COOLDOWN_MS } from '../utils/alertEngine'
 import type { HorizonOutcomes, SignalSample } from '../utils/signalAnalytics'
 
 const DB_NAME = 'vigil-signal-journal'
-const DB_VERSION = 3
+const DB_VERSION = 4
+const COOLDOWNS = 'liveCooldowns'
 const STORE_NAME = 'samples'
 
 /** Keep enough samples for multi-month cross-regime statistics without unbounded growth. */
@@ -43,6 +45,23 @@ function openDb(): Promise<IDBDatabase | null> {
         if (!store.indexNames.contains('instId_at')) {
           store.createIndex('instId_at', ['instId', 'at'])
         }
+        // Upgrade in place. Replay recent live timestamps oldest first without
+        // touching the samples or interpreting their outcome version.
+        if (!db.objectStoreNames.contains(COOLDOWNS)) {
+          const cooldowns = db.createObjectStore(COOLDOWNS)
+          const now = Date.now()
+          const recent = store
+            .index('at')
+            .openCursor(IDBKeyRange.bound(now - DEFAULT_COOLDOWN_MS, now))
+          recent.onsuccess = () => {
+            const cursor = recent.result
+            if (!cursor) return
+            const row = cursor.value as SignalSample
+            if (row.source === 'live' && row.instId)
+              cooldowns.put(row.at, row.instId)
+            cursor.continue()
+          }
+        }
       }
       request.onsuccess = () => {
         const db = request.result
@@ -78,32 +97,21 @@ function txDone(tx: IDBTransaction) {
   })
 }
 
+// All requests, including cursor deletions, belong to the caller's transaction.
+// Its completion/abort is the single success or failure signal.
 function pruneOldestInStore(store: IDBObjectStore) {
-  return new Promise<void>((resolve, reject) => {
-    const countReq = store.count()
-    countReq.onsuccess = () => {
-      const excess = countReq.result - MAX_JOURNAL_SAMPLES
-      if (excess <= 0) {
-        resolve()
-        return
-      }
-      const index = store.index('at')
-      let removed = 0
-      const cursorReq = index.openKeyCursor()
-      cursorReq.onsuccess = () => {
-        const cursor = cursorReq.result
-        if (!cursor || removed >= excess) {
-          resolve()
-          return
-        }
-        store.delete(cursor.primaryKey)
-        removed++
-        cursor.continue()
-      }
-      cursorReq.onerror = () => reject(cursorReq.error)
+  const count = store.count()
+  count.onsuccess = () => {
+    let excess = count.result - MAX_JOURNAL_SAMPLES
+    if (excess <= 0) return
+    const oldest = store.index('at').openKeyCursor()
+    oldest.onsuccess = () => {
+      const cursor = oldest.result
+      if (!cursor) return
+      store.delete(cursor.primaryKey)
+      if (--excess > 0) cursor.continue()
     }
-    countReq.onerror = () => reject(countReq.error)
-  })
+  }
 }
 
 export function subscribeJournal(listener: Listener) {
@@ -190,6 +198,73 @@ export async function getJournalSamplesByInstId(
     .sort((a, b) => a.at - b.at)
 }
 
+interface LiveCandidate {
+  instId: string
+  at: number
+  // Price-less notifications still consume cooldown, but cannot be evaluated.
+  sample?: SignalSample
+}
+
+const memoryCooldowns = new Map<string, number>()
+
+/**
+ * The read, claim and journal insert share one readwrite transaction across
+ * connections. Only committed winners may notify, track risk or join bursts.
+ * Imports, backfills and journal clearing never reset the live gate.
+ */
+export async function commitLiveAlerts<T extends LiveCandidate>(
+  batch: T[],
+): Promise<T[]> {
+  if (!batch.length) return []
+  const db = await openDb()
+  const accepted: T[] = []
+  const claimed = new Set<string>()
+  const accept = (row: T, last?: number) => {
+    if (
+      claimed.has(row.instId) ||
+      (last !== undefined && row.at - last < DEFAULT_COOLDOWN_MS)
+    )
+      return false
+    claimed.add(row.instId)
+    accepted.push(row)
+    return true
+  }
+  if (!db) {
+    for (const row of batch) {
+      if (accept(row, memoryCooldowns.get(row.instId)))
+        memoryCooldowns.set(row.instId, row.at)
+    }
+    await putJournalSamples(
+      accepted.flatMap((row) => (row.sample ? [row.sample] : [])),
+    )
+    return accepted
+  }
+
+  const tx = db.transaction([COOLDOWNS, STORE_NAME], 'readwrite')
+  const cooldowns = tx.objectStore(COOLDOWNS)
+  const samples = tx.objectStore(STORE_NAME)
+  let minAt = Infinity
+  let remaining = batch.length
+  for (const row of batch) {
+    const req = cooldowns.get(row.instId)
+    req.onsuccess = () => {
+      if (accept(row, req.result)) {
+        cooldowns.put(row.at, row.instId)
+        if (row.sample) {
+          samples.add(row.sample)
+          minAt = Math.min(minAt, row.at)
+        }
+      }
+      if (--remaining === 0 && minAt !== Infinity) {
+        pruneOldestInStore(samples)
+      }
+    }
+  }
+  await txDone(tx)
+  if (minAt !== Infinity) notify({ kind: 'put', minAt })
+  return accepted
+}
+
 export async function putJournalSample(sample: SignalSample): Promise<void> {
   await putJournalSamples([sample])
 }
@@ -220,7 +295,7 @@ export async function putJournalSamples(
   for (const sample of samples) {
     store.put(sample)
   }
-  await pruneOldestInStore(store)
+  pruneOldestInStore(store)
   await txDone(tx)
   notify({ kind: 'put', minAt })
 }

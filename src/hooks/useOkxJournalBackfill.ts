@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 
-import { quotesFor, clearQuoteTracking } from '../store/observedQuotes'
+import {
+  edgesFor,
+  quotesFor,
+  clearQuoteTracking,
+} from '../store/observedQuotes'
 import { fetchOkxHistoryKlines, fetchOkxKlines } from '../apis'
 import {
   getBackgroundMode,
@@ -172,6 +176,7 @@ async function backfillJournalWithSchedule(
           now,
           BAR_MS,
           quotesFor(sample.id),
+          edgesFor(sample.id),
         )
         const changed = ALL_HORIZONS.some(
           (horizon) =>

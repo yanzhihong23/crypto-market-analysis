@@ -42,7 +42,6 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router'
 
-import { useLocale } from '../i18n'
 import {
   preferencesKey,
   readFilters,
@@ -156,7 +155,6 @@ function Choice<T extends string>({
 
 export default function SignalStats() {
   const t = useMessages()
-  const lang = useLocale()
   const [saved] = useState(readFilters)
   const [version, setVersion] = useState(saved.version)
   const [dataAnchor, setDataAnchor] = useState<HTMLElement | null>(null)
@@ -273,17 +271,6 @@ export default function SignalStats() {
     [baseSamples, drilldown, horizon],
   )
 
-  const partial = useMemo(() => {
-    const rows = activeSamples.flatMap((s) => {
-      const m = s.outcomes?.[horizon]
-      return m?.coverage === 'partial' ? [m] : []
-    })
-    const avg = (k: 'mfe' | 'mae') =>
-      rows.length
-        ? (rows.reduce((v, m) => v + m[k], 0) / rows.length).toFixed(2) + '%'
-        : '—'
-    return { n: rows.length, mfe: avg('mfe'), mae: avg('mae') }
-  }, [activeSamples, horizon])
   const baseReport = useMemo(
     () => buildAnalyticsReport(baseSamples, horizon),
     [baseSamples, horizon],
@@ -1015,14 +1002,6 @@ export default function SignalStats() {
         </Paper>
       ) : (
         <>
-          {partial.n > 0 && (
-            <Typography variant="caption" color="text.secondary">
-              {lang === 'zh'
-                ? '边界覆盖不完整，仅用于收益统计。下列估算单独列示'
-                : 'Partial windows contribute returns only. Separate estimates'}{' '}
-              · n={partial.n} · MFE {partial.mfe} / MAE {partial.mae}
-            </Typography>
-          )}
           <SignalStatsKpis report={activeReport} horizon={horizon} />
           <Stack
             direction="row"

@@ -12,7 +12,25 @@ import {
 
 export type OutcomeHorizon = 'm5' | 'm15' | 'h1' | 'h4'
 
+export interface BoundaryRange {
+  first: number
+  last: number
+  high: number
+  low: number
+}
+
+export type BoundaryQuotes = Partial<
+  Record<'start' | OutcomeHorizon, BoundaryRange>
+>
+
 export interface HorizonMetric {
+  /** Absent on previously rounded outcomes, including original V2. */
+  metricVersion?: 3
+  /** Duration covered by fully contained bars. Edge ticks are estimates only. */
+  barCoverageMs?: number
+  startGapMs?: number
+  endGapMs?: number
+  sampledEdges?: number
   benchmark?: number
   excess?: number
   ratio?: number
@@ -97,8 +115,8 @@ const BAR_5M_MS = 5 * 60 * 1000
 const round2 = (value: number) => Number(value.toFixed(2))
 
 /**
- * Only fully contained, contiguous bars supply extrema. A closer online
- * quote can improve the endpoint, never extend it beyond the target.
+ * Fully contained, contiguous bars establish path coverage. Captured quotes
+ * can improve the endpoint and edge estimates without filling a missing bar.
  */
 export function computeOutcomesFromKlines(
   sample: Pick<SignalSample, 'at' | 'triggerPrice' | 'direction' | 'outcomes'>,
@@ -106,10 +124,11 @@ export function computeOutcomesFromKlines(
   now = Date.now(),
   barMs = BAR_5M_MS,
   online: Partial<Record<OutcomeHorizon, { price: number; ts: number }>> = {},
+  edges: BoundaryQuotes = {},
 ): HorizonOutcomes {
   const entry = sample.triggerPrice
   const existing = sample.outcomes ?? {}
-  if (!(entry > 0) || !klines.length) return existing
+  if (!Number.isFinite(entry) || !(entry > 0) || !klines.length) return existing
 
   const closed = klines
     .filter((bar) => bar[8] === '1')
@@ -123,7 +142,9 @@ export function computeOutcomesFromKlines(
     .filter(
       (bar) =>
         Number.isFinite(bar.openTs) &&
-        bar.high > 0 &&
+        Number.isFinite(bar.high) &&
+        bar.high >= bar.close &&
+        bar.close >= bar.low &&
         bar.low > 0 &&
         bar.close > 0,
     )
@@ -158,6 +179,7 @@ export function computeOutcomesFromKlines(
     const quote = online[horizon]
     const useQuote =
       quote &&
+      Number.isFinite(quote.price) &&
       quote.price > 0 &&
       quote.ts <= endTs &&
       endTs - quote.ts <= 10000 &&
@@ -170,6 +192,36 @@ export function computeOutcomesFromKlines(
       if (bar.low < minLow) minLow = bar.low
     }
 
+    const startGapMs = windowBars[0].openTs - sample.at
+    const endGapMs = endTs - lastBar.closeTs
+    let sampledEdges = 0
+    // A snapshot improves the lower bound on excursions but cannot prove
+    // continuous coverage. Never extrapolate across an interior candle gap.
+    const includeEdge = (
+      edge: BoundaryRange | undefined,
+      from: number,
+      to: number,
+    ) => {
+      if (
+        !edge ||
+        !(
+          to > from &&
+          edge.first >= from &&
+          edge.last <= to &&
+          edge.first <= edge.last &&
+          edge.low > 0 &&
+          edge.high >= edge.low &&
+          Number.isFinite(edge.high)
+        )
+      )
+        return
+      maxHigh = Math.max(maxHigh, edge.high)
+      minLow = Math.min(minLow, edge.low)
+      sampledEdges++
+    }
+    includeEdge(edges.start, sample.at, windowBars[0].openTs)
+    includeEdge(edges[horizon], lastBar.closeTs, endTs)
+
     const ret =
       (((useQuote ? quote.price : lastBar.close) - entry) / entry) * 100
     const maxUp = Math.max(0, ((maxHigh - entry) / entry) * 100)
@@ -180,18 +232,19 @@ export function computeOutcomesFromKlines(
     const mae = isDown ? maxUp : maxDown
 
     next[horizon] = {
-      ...(barMs !== BAR_5M_MS || partial
-        ? {
-            targetAt: endTs,
-            observedAt: useQuote ? quote.ts : lastBar.closeTs,
-            source: useQuote ? ('quote' as const) : ('candle' as const),
-            resolutionMs: barMs,
-            coverage: partial ? ('partial' as const) : ('complete' as const),
-          }
-        : {}),
-      ret: round2(ret),
-      mfe: round2(mfe),
-      mae: round2(mae),
+      metricVersion: 3,
+      targetAt: endTs,
+      observedAt: useQuote ? quote.ts : lastBar.closeTs,
+      source: useQuote ? 'quote' : 'candle',
+      resolutionMs: barMs,
+      coverage: partial ? 'partial' : 'complete',
+      barCoverageMs: windowBars.length * barMs,
+      startGapMs,
+      endGapMs,
+      sampledEdges,
+      ret,
+      mfe,
+      mae,
     }
   }
 
@@ -209,6 +262,19 @@ export interface GroupStats {
   total: number
   evaluated: number
   directionalCount: number
+  continuationCount: number
+  reversionCount: number
+  flatCount: number
+  flatRate: number | null
+  roundedZeroCount: number
+  excursionCount: number
+  partialCount: number
+  unknownCoverageCount: number
+  partialAvgMfe: number | null
+  partialAvgMae: number | null
+  quoteCount: number
+  candleCount: number
+  unknownEndpointCount: number
   /** Percentage (0-100) of directional samples continuing in signal direction. */
   continuationRate: number | null
   /** Percentage (0-100) reversing against signal direction. */
@@ -231,91 +297,76 @@ export function aggregateSamples(
   samples: SignalSample[],
   horizon: OutcomeHorizon,
 ): GroupStats {
-  const total = samples.length
-  const evaluatedSamples = samples.filter(
-    (sample) => sample.outcomes?.[horizon] !== undefined,
-  )
-  const evaluated = evaluatedSamples.length
-
-  if (!evaluated) {
-    return {
-      total,
-      evaluated: 0,
-      directionalCount: 0,
-      continuationRate: null,
-      reversionRate: null,
-      avgDirectionalRet: null,
-      medianDirectionalRet: null,
-      avgAbsMove: null,
-      avgMfe: null,
-      avgMae: null,
-      mfeMaeRatio: null,
-    }
-  }
-
-  const absMoves: number[] = []
-  const mfes: number[] = []
-  const maes: number[] = []
   const dirReturns: number[] = []
-
-  for (const sample of evaluatedSamples) {
-    const metric = sample.outcomes![horizon]!
-    absMoves.push(Math.abs(metric.ret))
-    if (metric.coverage !== 'partial') {
-      mfes.push(metric.mfe)
-      maes.push(metric.mae)
-    }
+  let evaluated = 0,
+    quoteCount = 0,
+    candleCount = 0,
+    roundedZeroCount = 0
+  let excursionCount = 0,
+    partialCount = 0,
+    abs = 0,
+    mfe = 0,
+    mae = 0,
+    partialMfe = 0,
+    partialMae = 0
+  for (const sample of samples) {
+    const metric = sample.outcomes?.[horizon]
+    if (!metric || !Number.isFinite(metric.ret)) continue
+    evaluated++
+    abs += Math.abs(metric.ret)
+    if (metric.source === 'quote') quoteCount++
+    if (metric.source === 'candle') candleCount++
     if (sample.direction !== 'neutral') {
       dirReturns.push(directionalReturnOf(metric, sample.direction))
+      if (!metric.metricVersion && metric.ret === 0) roundedZeroCount++
+    }
+    if (!Number.isFinite(metric.mfe) || !Number.isFinite(metric.mae)) continue
+    if (metric.coverage === 'complete') {
+      excursionCount++
+      mfe += metric.mfe
+      mae += metric.mae
+    } else if (metric.coverage === 'partial') {
+      partialCount++
+      partialMfe += metric.mfe
+      partialMae += metric.mae
     }
   }
-
-  const mean = (values: number[]) =>
-    values.reduce((sum, value) => sum + value, 0) / values.length
-
-  const avgAbsMove = round2(mean(absMoves))
-  const avgMfe = mfes.length ? round2(mean(mfes)) : null
-  const avgMae = maes.length ? round2(mean(maes)) : null
-  const mfeMaeRatio =
-    avgMfe != null && avgMae != null && avgMae > 0
-      ? round2(avgMfe / avgMae)
-      : null
-
   const directionalCount = dirReturns.length
-  if (!directionalCount) {
-    return {
-      total,
-      evaluated,
-      directionalCount: 0,
-      continuationRate: null,
-      reversionRate: null,
-      avgDirectionalRet: null,
-      medianDirectionalRet: null,
-      avgAbsMove,
-      avgMfe,
-      avgMae,
-      mfeMaeRatio,
-    }
-  }
-
-  const hits = dirReturns.filter((value) => value > 0).length
-  const continuationRate = round2((hits / directionalCount) * 100)
-  const reversionRate = round2(100 - continuationRate)
-  const avgDirectionalRet = round2(mean(dirReturns))
-  const med = medianOf(dirReturns)
-
+  const continuationCount = dirReturns.filter((value) => value > 0).length
+  const reversionCount = dirReturns.filter((value) => value < 0).length
+  const flatCount = directionalCount - continuationCount - reversionCount
+  const rate = (n: number) =>
+    directionalCount ? round2((100 * n) / directionalCount) : null
+  const avg = (sum: number, n: number) => (n ? round2(sum / n) : null)
+  const median = medianOf(dirReturns)
   return {
-    total,
+    total: samples.length,
     evaluated,
     directionalCount,
-    continuationRate,
-    reversionRate,
-    avgDirectionalRet,
-    medianDirectionalRet: med === null ? null : round2(med),
-    avgAbsMove,
-    avgMfe,
-    avgMae,
-    mfeMaeRatio,
+    continuationCount,
+    reversionCount,
+    flatCount,
+    roundedZeroCount,
+    continuationRate: rate(continuationCount),
+    reversionRate: rate(reversionCount),
+    flatRate: rate(flatCount),
+    avgDirectionalRet: avg(
+      dirReturns.reduce((a, b) => a + b, 0),
+      directionalCount,
+    ),
+    medianDirectionalRet: median === null ? null : round2(median),
+    avgAbsMove: avg(abs, evaluated),
+    quoteCount,
+    candleCount,
+    unknownEndpointCount: evaluated - quoteCount - candleCount,
+    excursionCount,
+    partialCount,
+    unknownCoverageCount: evaluated - excursionCount - partialCount,
+    avgMfe: avg(mfe, excursionCount),
+    avgMae: avg(mae, excursionCount),
+    partialAvgMfe: avg(partialMfe, partialCount),
+    partialAvgMae: avg(partialMae, partialCount),
+    mfeMaeRatio: mae > 0 ? round2(mfe / mae) : null,
   }
 }
 
@@ -424,6 +475,10 @@ export function filterSignalSamples(
 export type BreakdownSortKey =
   | 'total'
   | 'evaluated'
+  | 'directionalCount'
+  | 'excursionCount'
+  | 'reversionRate'
+  | 'flatRate'
   | 'continuationRate'
   | 'avgDirectionalRet'
   | 'medianDirectionalRet'
@@ -640,6 +695,18 @@ function escapeCsv(value: unknown) {
 }
 
 export function samplesToCsv(samples: SignalSample[]) {
+  const quality = [
+    'metricVersion',
+    'source',
+    'targetAt',
+    'observedAt',
+    'coverage',
+    'resolutionMs',
+    'barCoverageMs',
+    'startGapMs',
+    'endGapMs',
+    'sampledEdges',
+  ] as const
   const headers = [
     'id',
     'time_utc',
@@ -665,6 +732,7 @@ export function samplesToCsv(samples: SignalSample[]) {
     'h4_ret',
     'h4_mfe',
     'h4_mae',
+    ...ALL_HORIZONS.flatMap((h) => quality.map((k) => h + '_' + k)),
   ]
   const rows = samples.map((s) =>
     [
@@ -692,6 +760,9 @@ export function samplesToCsv(samples: SignalSample[]) {
       s.outcomes?.h4?.ret ?? '',
       s.outcomes?.h4?.mfe ?? '',
       s.outcomes?.h4?.mae ?? '',
+      ...ALL_HORIZONS.flatMap((h) =>
+        quality.map((k) => s.outcomes?.[h]?.[k] ?? ''),
+      ),
     ]
       .map(escapeCsv)
       .join(','),

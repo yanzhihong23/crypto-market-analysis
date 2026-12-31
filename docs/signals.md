@@ -338,3 +338,9 @@ contract returns alongside reference-relative results. A separate 30d view
 shows background coverage. Run `pnpm backtest --compare --days 7 --out backtest-reports/paired.json`
 for the additional comparison at 5m closes with automatic references and
 default asset groups. Include all reference legs in the requested universe.
+
+### Journal compatibility and metric denominators
+
+- IndexedDB v4 seeds a 30-minute per-instrument cooldown from recent live samples. Only the tab that commits the claim can emit. Clearing samples keeps cooldowns. Without IndexedDB the gate is local to the page.
+- New outcomes carry metricVersion 3 and preserve unrounded returns and excursions. Continuations, reversals and flats count positive, negative and zero directional returns separately. Their denominator is the number of evaluated directional samples. Legacy zeros may have been rounded.
+- Endpoint counts distinguish quotes, candles and unknown sources. Main excursions use complete paths only. Partial estimates combine contained candles and available boundary ticks. Each window records uncovered edge durations and how many edges were sampled. Ticks never fill an interior gap. Legacy paths with no coverage metadata remain unknown. Existing outcomes stay unchanged.

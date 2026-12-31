@@ -66,8 +66,19 @@ describe('signalAnalytics MFE/MAE and multi-dimensional report', () => {
       klines,
       t0 + 20 * 60_000,
     )
-    assert.deepEqual(upOutcomes.m5, { ret: 1, mfe: 1.5, mae: 2 })
-    assert.deepEqual(upOutcomes.m15, { ret: 2, mfe: 5, mae: 2 })
+    const prices = ({
+      ret,
+      mfe,
+      mae,
+    }: {
+      ret: number
+      mfe: number
+      mae: number
+    }) => ({ ret, mfe, mae })
+    assert.equal(upOutcomes.m5?.coverage, 'complete')
+    assert.equal(upOutcomes.m5?.barCoverageMs, BAR_5M)
+    assert.deepEqual(prices(upOutcomes.m5!), { ret: 1, mfe: 1.5, mae: 2 })
+    assert.deepEqual(prices(upOutcomes.m15!), { ret: 2, mfe: 5, mae: 2 })
     // Only 15m of bars exist -> h1 and h4 must stay undefined
     assert.equal(upOutcomes.h1, undefined)
     assert.equal(upOutcomes.h4, undefined)
@@ -78,7 +89,7 @@ describe('signalAnalytics MFE/MAE and multi-dimensional report', () => {
       klines,
       t0 + 20 * 60_000,
     )
-    assert.deepEqual(downOutcomes.m15, { ret: 2, mfe: 2, mae: 5 })
+    assert.deepEqual(prices(downOutcomes.m15!), { ret: 2, mfe: 2, mae: 5 })
   })
 
   it('aggregates tier lift, regimes, backdrop, session, distribution, and CSV export', () => {
