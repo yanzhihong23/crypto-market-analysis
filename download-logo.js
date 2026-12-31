@@ -12,12 +12,16 @@
  * use futures symbols (e.g. DISUSDT.png) so the card resolver matches exact.
  */
 
+import { Buffer } from 'node:buffer'
 import fs from 'fs'
+import http from 'node:http'
+import https from 'node:https'
 import path from 'path'
 import process from 'node:process'
 import { pipeline } from 'stream/promises'
+import zlib from 'node:zlib'
 
-import axios from 'axios'
+import { HttpsProxyAgent } from 'https-proxy-agent'
 
 const logoDirectory = './public/logos'
 const BNBSTATIC = 'https://bin.bnbstatic.com'
@@ -41,17 +45,82 @@ if (!fs.existsSync(logoDirectory)) {
 }
 
 // Clash Verge local proxy — same path as Chrome (default port 7897)
-const requestConfig = {
-  timeout: 30000,
-  proxy: { protocol: 'http', host: '127.0.0.1', port: 7897 },
+const REQUEST_TIMEOUT_MS = 30000
+const MAX_REDIRECTS = 5
+const proxyAgent = new HttpsProxyAgent('http://127.0.0.1:7897')
+
+function withParams(url, params) {
+  if (!params) return url
+  const parsed = new URL(url)
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue
+    parsed.searchParams.set(key, String(value))
+  }
+  return parsed.href
+}
+
+function decodeBody(res) {
+  const encoding = String(res.headers['content-encoding'] || '')
+    .trim()
+    .toLowerCase()
+  if (encoding === 'gzip') return res.pipe(zlib.createGunzip())
+  if (encoding === 'deflate') return res.pipe(zlib.createInflate())
+  if (encoding === 'br') return res.pipe(zlib.createBrotliDecompress())
+  return res
+}
+
+function requestOnce(url, headers) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url)
+    const lib = parsed.protocol === 'http:' ? http : https
+    const req = lib.request(
+      parsed,
+      {
+        method: 'GET',
+        headers,
+        agent: proxyAgent,
+      },
+      (res) => resolve(res),
+    )
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => {
+      req.destroy(new Error(`timeout after ${REQUEST_TIMEOUT_MS}ms`))
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+async function request(url, { headers, params } = {}) {
+  let current = withParams(url, params)
+  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+    const res = await requestOnce(current, headers)
+    const status = res.statusCode ?? 0
+    const location = res.headers.location
+    if (status >= 300 && status < 400 && location) {
+      res.resume()
+      current = new URL(location, current).href
+      continue
+    }
+    if (status < 200 || status >= 300) {
+      res.resume()
+      throw new Error(`HTTP ${status} for ${current}`)
+    }
+    return decodeBody(res)
+  }
+  throw new Error(`too many redirects for ${url}`)
+}
+
+async function readJson(stream) {
+  const chunks = []
+  for await (const chunk of stream) chunks.push(chunk)
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
 async function getJson(url, { retries = 3, params } = {}) {
   let lastErr
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const res = await axios.get(url, {
-        ...requestConfig,
+      const stream = await request(url, {
         params,
         headers: {
           'User-Agent': 'Mozilla/5.0',
@@ -59,7 +128,7 @@ async function getJson(url, { retries = 3, params } = {}) {
           clienttype: 'web',
         },
       })
-      return res.data
+      return await readJson(stream)
     } catch (err) {
       lastErr = err
       if (attempt < retries) {
@@ -150,20 +219,18 @@ async function downloadLogo(stem, url, { force = false } = {}) {
   const logoUrl = absoluteLogoUrl(url)
   if (!logoUrl) return 'no-url'
 
-  const response = await axios({
-    url: logoUrl,
-    method: 'GET',
-    responseType: 'stream',
-    ...requestConfig,
+  const stream = await request(logoUrl, {
     // FMP / CoinGecko may not need Binance client headers
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'image/*,*/*' },
   })
-  await pipeline(response.data, fs.createWriteStream(filePath))
+  await pipeline(stream, fs.createWriteStream(filePath))
   return 'ok'
 }
 
 async function fetchFuturesUsdtPerps() {
-  const data = await getJson('https://fapi.binance.com/fapi/v1/exchangeInfo')
+  // fapi.binance.com returns 451 from restricted locations; the same
+  // exchangeInfo payload is served on www.binance.com.
+  const data = await getJson('https://www.binance.com/fapi/v1/exchangeInfo')
   return (data.symbols || []).filter(
     (s) =>
       s.quoteAsset === 'USDT' &&
