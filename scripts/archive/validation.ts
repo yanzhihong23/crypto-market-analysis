@@ -237,6 +237,15 @@ const qualityShape = shape({
 
 export type ArchiveQuality = ReturnType<typeof qualityShape>
 
+export function expectedPoints(s: ArchiveSeries, observed: number) {
+  if (s.interval === 'event') return observed
+  const period =
+    s.dataset === 'settlement'
+      ? Number(s.interval.slice(0, -1)) * 3600000
+      : feeds[s.dataset][3]
+  return (s.to_ms - s.from_ms) / period
+}
+
 export function parseQuality(
   value: unknown,
   m: ArchiveManifest,
@@ -343,11 +352,13 @@ export function parseFact(
     'wrong source timestamp',
   )
   requireArchive(
-    f.recorded_ms >= f.received_ms &&
+    f.received_ms >= f.end_ms &&
+      f.recorded_ms >= f.received_ms &&
       f.usable_ms >= Math.max(f.end_ms, f.recorded_ms),
     'invalid availability',
   )
   if (period) {
+    requireArchive(f.end_ms <= s.to_ms, 'truncated grid interval')
     const offset = s.dataset === 'dailyOi' ? 28_800_000 : 0
     requireArchive(
       (f.event_ms + offset) % period === 0 && !f.subkey,

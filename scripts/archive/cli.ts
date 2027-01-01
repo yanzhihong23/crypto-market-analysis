@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, relative, resolve, isAbsolute } from 'node:path'
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { dirname, join, relative, resolve, isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 
 import { en, type Messages } from '../../src/i18n/en'
@@ -205,9 +213,17 @@ export async function archiveCli(args: string[]) {
       if (!isAbsolute(path) && !path.startsWith('../'))
         throw Error('Keep reports outside the snapshot')
       mkdirSync(dirname(dest), { recursive: true })
-      writeFileSync(dest, JSON.stringify(output, null, 2) + '\n', {
-        flag: 'wx',
-      })
+      const scratch = mkdtempSync(join(dirname(dest), '.archive-report-'))
+      try {
+        const staged = join(scratch, 'report.json')
+        writeFileSync(staged, JSON.stringify(output, null, 2) + '\n', {
+          flag: 'wx',
+          flush: true,
+        })
+        linkSync(staged, dest)
+      } finally {
+        rmSync(scratch, { recursive: true, force: true })
+      }
     }
     console.log(
       JSON.stringify(

@@ -13,6 +13,7 @@ import {
   type ArchiveMode,
   type ArchiveQuality,
   type ArchiveSeries,
+  expectedPoints,
   parseManifest,
   parseSeries,
   parseQuality,
@@ -182,6 +183,49 @@ const historical = `SELECT ending AS at_ms, body FROM fact f
  WHERE withdrawn=0 AND NOT EXISTS (SELECT 1 FROM fact n WHERE ${keyMatch})
  ORDER BY ending,seq,series,event,subkey`
 
+// Reconcile the quality ledger against the verified bytes, independently of
+// producer counters. Numeric ordinal order also handles a delayed predecessor.
+function reconcile(
+  db: DatabaseSync,
+  series: Map<string, ArchiveSeries>,
+  quality: ArchiveQuality,
+  hasBarriers: boolean,
+) {
+  const scan =
+    db.prepare(`SELECT event,subkey,visible,ending,withdrawn FROM fact
+    WHERE series=? ORDER BY event,subkey,seq`)
+  for (const q of quality.series) {
+    let keys = 0,
+      revisions = 0,
+      complete = 0,
+      onTime = 0
+    let priorEvent = -1,
+      priorSubkey = '',
+      final = 0,
+      timely = 0
+    for (const row of scan.iterate(q.series_id)) {
+      if (row.event !== priorEvent || row.subkey !== priorSubkey) {
+        complete += final
+        onTime += timely
+        final = timely = 0
+        keys++
+        priorEvent = Number(row.event)
+        priorSubkey = String(row.subkey)
+      } else revisions++
+      final = row.withdrawn === 0 ? 1 : 0
+      if (Number(row.visible) - Number(row.ending) <= q.deadline_ms)
+        timely = final
+    }
+    requireArchive(
+      q.revisions === revisions &&
+        q.complete === complete + final &&
+        (!hasBarriers || q.on_time === onTime + timely) &&
+        q.expected === expectedPoints(series.get(q.series_id)!, keys),
+      'quality disagrees with facts: ' + q.series_id,
+    )
+  }
+}
+
 /** Verify a local exchange package against a separately obtained manifest hash.
  * The anonymous index isolates the approved bytes from later file changes.
  * Release it with close() after consuming the snapshot. */
@@ -284,7 +328,10 @@ export async function openArchive(
           prev = f
           const seq = ordinal(f.seq)
           const at = barriers ? Number(published.get(seq)?.published) : 0
-          requireArchive(Number.isSafeInteger(at), 'unpublished fact')
+          requireArchive(
+            Number.isSafeInteger(at) && (!barriers || at >= f.recorded_ms),
+            'invalid fact publication barrier',
+          )
           add.run(
             f.series_id,
             f.event_ms,
@@ -299,6 +346,7 @@ export async function openArchive(
         budget,
       )
     }
+    reconcile(db, byId, quality, Boolean(barriers))
     db.exec('COMMIT; PRAGMA query_only=ON')
     return {
       manifest,

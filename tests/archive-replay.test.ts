@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it, type TestContext } from 'node:test'
@@ -127,7 +127,7 @@ it('keeps the archive CLI offline, rejects untrusted or incomplete input and ref
   const dir = mkdtempSync(join(tmpdir(), 'p2-cli-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const out = join(dir, 'report.json')
-  const run = (...args: string[]) =>
+  const run = (args: string[], injectWriteFailure = false) =>
     execFileSync(
       process.execPath,
       [
@@ -136,6 +136,23 @@ it('keeps the archive CLI offline, rejects untrusted or incomplete input and ref
         './scripts/ts-resolve-hook.mjs',
         '--import',
         'data:text/javascript,globalThis.fetch%3D()%3D%3E%7Bthrow%20Error(%22unexpected-network%22)%7D',
+        ...(injectWriteFailure
+          ? [
+              '--import',
+              'data:text/javascript,' +
+                encodeURIComponent(`
+                  import fs from 'node:fs'
+                  import { syncBuiltinESMExports } from 'node:module'
+                  const write = fs.writeFileSync
+                  fs.writeFileSync = (file, data, options) => {
+                    if (!String(file).endsWith('/report.json')) return write(file, data, options)
+                    write(file, String(data).slice(0, 16), options)
+                    throw Object.assign(new Error('simulated full disk'), { code: 'ENOSPC' })
+                  }
+                  syncBuiltinESMExports()
+                `),
+            ]
+          : []),
         'scripts/backtest-signals.ts',
         '--source',
         'archive',
@@ -146,14 +163,24 @@ it('keeps the archive CLI offline, rejects untrusted or incomplete input and ref
       { encoding: 'utf8', stdio: 'pipe' },
     )
   const args = ['--sha256', sha, '--coverage', 'available', '--out', out]
-  assert.throws(() => run('--sha256', '0'.repeat(64)), /digest|SHA|integrity/i)
-  assert.throws(() => run('--mode', 'historical', '--sha256', sha), /lag-ms/)
-  const first = JSON.parse(run(...args))
+  assert.throws(
+    () => run(['--sha256', '0'.repeat(64)]),
+    /digest|SHA|integrity/i,
+  )
+  assert.throws(() => run(['--mode', 'historical', '--sha256', sha]), /lag-ms/)
+  assert.throws(() => run(args, true), /ENOSPC/)
+  assert.throws(() => readFileSync(out), { code: 'ENOENT' })
+  assert.deepEqual(readdirSync(dir), [])
+  const first = JSON.parse(run(args))
   assert.equal(first.samples, 1)
-  assert.equal(JSON.parse(readFileSync(out, 'utf8')).samples.length, 1)
-  assert.throws(() => run(...args), /EEXIST/)
+  const saved = readFileSync(out, 'utf8')
+  assert.equal(JSON.parse(saved).samples.length, 1)
+  assert.throws(() => run(args), /EEXIST/)
+  assert.equal(readFileSync(out, 'utf8'), saved)
+  assert.deepEqual(readdirSync(dir), ['report.json'])
   assert.equal(
-    JSON.parse(run('--sha256', sha, '--coverage', 'available')).decisionDigest,
+    JSON.parse(run(['--sha256', sha, '--coverage', 'available']))
+      .decisionDigest,
     first.decisionDigest,
   )
 })

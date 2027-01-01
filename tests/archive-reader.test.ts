@@ -117,7 +117,9 @@ it('streams the pinned large-sequence fixture using completed barriers; historic
 })
 
 it('retains the verified snapshot after disk changes, including final withdrawals', async (t) => {
-  const { root, open, facts, replace } = sample(t)
+  const { root, open, facts, replace, quality } = sample(t)
+  Object.assign(quality.series[0], { complete: 0, revisions: 2 })
+  replace('quality.json', quality)
   replace('facts/oi.jsonl.gz', facts.slice(0, 3))
   const reader = await open()
   rmSync(join(root, 'facts'), { recursive: true })
@@ -127,7 +129,9 @@ it('retains the verified snapshot after disk changes, including final withdrawal
 })
 
 it('merges shards by effective publication and prevents a stale revision from undoing a correction', async (t) => {
-  const { open, facts, barriers, replace } = sample(t)
+  const { open, facts, barriers, replace, quality } = sample(t)
+  quality.series[0].on_time = 0
+  replace('quality.json', quality)
   facts[0].usable_ms = t0 + 130000
   barriers[3].published_ms = barriers[4].published_ms
   replace('barriers.jsonl.gz', barriers)
@@ -225,8 +229,11 @@ it('keeps settlement times as events and validates candle prices, units and clos
     dataset: 'settlement',
     unit: 'rate',
     interval: '4h',
+    to_ms: settlement.series[0].from_ms + 14400000,
     time_semantics: 'event',
   })
+  Object.assign(settlement.quality.series[0], { on_time: 0, revisions: 0 })
+  settlement.replace('quality.json', settlement.quality)
   settlement.replace('series.json', settlement.series)
   const first = settlement.facts[0]
   settlement.replace('facts/oi.jsonl.gz', [
@@ -272,4 +279,29 @@ it('keeps settlement times as events and validates candle prices, units and clos
     ])
     await assert.rejects(s.open(), /Archive:/)
   }
+})
+
+it('rejects contradictory coverage counters even after recomputing every file digest', async (t) => {
+  for (const patch of [
+    { complete: 0 },
+    { on_time: 0 },
+    { revisions: 4 },
+    { expected: 2 },
+  ]) {
+    const s = sample(t)
+    Object.assign(s.quality.series[0], patch)
+    s.replace('quality.json', s.quality)
+    await assert.rejects(s.open(), /quality/)
+  }
+})
+
+it('rejects a pre-close receipt or a publication barrier before the batch record', async (t) => {
+  const receipt = sample(t)
+  receipt.facts[0].received_ms = t0 - 1
+  receipt.replace('facts/oi.jsonl.gz', receipt.facts)
+  await assert.rejects(receipt.open(), /availability/)
+  const barrier = sample(t)
+  barrier.barriers[1].published_ms = t0 + 1000
+  barrier.replace('barriers.jsonl.gz', barrier.barriers)
+  await assert.rejects(barrier.open(), /barrier/)
 })
