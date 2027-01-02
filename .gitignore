@@ -31,3 +31,6 @@ dist-ssr
 .cache/
 backtest-reports/
 .signal-report/
+
+# Local Market Archive documentation and operational records.
+/docs/market-archive/
